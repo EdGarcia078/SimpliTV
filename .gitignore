@@ -47,3 +47,6 @@ Thumbs.db
 *.p12
 *.pfx
 secrets/
+
+# Local project context and work log
+/SIMPLITV_CONTEXT.local.md

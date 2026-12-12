@@ -30,8 +30,10 @@ async def lifespan(app: FastAPI):
         await channel_engine.initialize(session)
 
     media_watcher.start()
-    yield
-    media_watcher.stop()
+    try:
+        yield
+    finally:
+        await media_watcher.stop()
 
 
 app = FastAPI(
