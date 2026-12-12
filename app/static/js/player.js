@@ -81,6 +81,11 @@
   let metadataHandler = null;
   let speculativeSource = false;
   let switchTiming = null;
+  let userPaused = false;
+  let liveUpdatePending = false;
+  let resumePending = false;
+  let pageInactive = false;
+  let pageGeneration = 0;
 
   function markSwitch(stage) {
     if (!switchTiming) return;
@@ -147,6 +152,10 @@
     video.pause();
     video.removeAttribute('src');
     video.load();
+    mediaTitle.textContent = '—';
+    seasonMediaItem.textContent = '—';
+    episodeTitle.textContent = '';
+    nextBox.classList.add('hidden');
   }
 
   function startVideoSource(ep) {
@@ -157,6 +166,7 @@
       if (epoch !== sourceEpoch) return;
       video.removeEventListener('loadedmetadata', metadataHandler);
       metadataHandler = null;
+      if (userPaused || pageInactive || resumePending) return;
       markSwitch('loadedmetadata');
       try {
         const end = Number.isFinite(video.duration) ? Math.max(0, video.duration - 0.05) : Infinity;
@@ -166,14 +176,9 @@
         } else {
           video.currentTime = finalTarget;
         }
-        await video.play();
+        await playLiveSource(epoch);
       } catch (err) {
-        if (epoch !== sourceEpoch || err.name !== 'NotAllowedError') return;
-        setMuted(true, false, false);
-        try {
-          await video.play();
-          if (epoch === sourceEpoch) unmuteBanner.classList.remove('hidden');
-        } catch (_) { /* User gesture may still be required. */ }
+        console.warn('Could not position the live source:', err);
       }
     };
     video.addEventListener('loadedmetadata', metadataHandler);
@@ -181,6 +186,21 @@
     const fragment = target > 0 ? `#t=${target.toFixed(2)}` : '';
     video.src = `${ep.stream_url}${fragment}`;
     video.load();
+  }
+
+  async function playLiveSource(epoch) {
+    const canPlay = () => epoch === sourceEpoch && !userPaused && !pageInactive && !resumePending;
+    if (!canPlay()) return;
+    try {
+      await video.play();
+    } catch (err) {
+      if (!canPlay() || err.name !== 'NotAllowedError') return;
+      setMuted(true, false, false);
+      try {
+        await video.play();
+        if (canPlay() && video.muted) unmuteBanner.classList.remove('hidden');
+      } catch (_) { /* User gesture may still be required. */ }
+    }
   }
 
   let syncRequestedWhileFetching = false;
@@ -382,8 +402,56 @@
     muted: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.59 3L19 14.41 20.41 13 18 10.59 20.41 8.17 19 6.76l-2.41 2.41-2.42-2.41-1.41 1.41L15.17 10.59 12.76 13l1.41 1.41z"/></svg>',
     volume: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>',
     previous: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>',
-    next: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z"/></svg>'
+    next: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z"/></svg>',
+    paused: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>'
   };
+
+  let pauseFeedbackActive = false;
+
+  function showPausedFeedback() {
+    if (!actionFeedback || !actionFeedbackIcon || !actionFeedbackLabel) return;
+
+    pauseFeedbackActive = true;
+    clearTimeout(actionFeedbackTimer);
+    actionFeedbackIcon.innerHTML = FEEDBACK_ICONS.paused;
+    actionFeedbackLabel.textContent = liveUpdatePending
+      ? 'Transmisión pausada · Hay novedades'
+      : 'Transmisión pausada';
+    actionFeedback.classList.add('visible');
+  }
+
+  function clearPausedFeedback() {
+    if (!pauseFeedbackActive) return;
+
+    pauseFeedbackActive = false;
+    clearTimeout(actionFeedbackTimer);
+    actionFeedback.classList.remove('visible');
+  }
+
+  function clearPause() {
+    userPaused = false;
+    liveUpdatePending = false;
+    resumePending = false;
+    clearPausedFeedback();
+  }
+
+  function deferLiveUpdate() {
+    if (!userPaused) return false;
+    if (!liveUpdatePending) {
+      liveUpdatePending = true;
+      showPausedFeedback();
+    }
+    return true;
+  }
+
+  function resumeLive() {
+    if (!currentChannelId || pageInactive) return;
+    // A response requested before the pause may describe an older broadcast.
+    if (userPaused) cancelStateRequest();
+    clearPause();
+    resumePending = true;
+    syncWithChannel(true, true);
+  }
 
   function showActionFeedback(icon, label) {
     if (!actionFeedback || !actionFeedbackIcon || !actionFeedbackLabel) return;
@@ -398,7 +466,11 @@
     actionFeedback.classList.add('visible');
 
     actionFeedbackTimer = setTimeout(() => {
-      actionFeedback.classList.remove('visible');
+      if (userPaused) {
+        showPausedFeedback();
+      } else {
+        actionFeedback.classList.remove('visible');
+      }
     }, 1000);
   }
 
@@ -486,8 +558,10 @@
   }
 
   async function loadChannels() {
+    const generation = pageGeneration;
     try {
       const res = await fetch('/api/channels', { cache: 'no-store' });
+      if (generation !== pageGeneration || pageInactive) return [];
       if (res.status === 401) {
         window.location.href = '/login';
         return [];
@@ -497,6 +571,7 @@
       }
 
       const channels = await res.json();
+      if (generation !== pageGeneration || pageInactive) return [];
       if (isChannelSelectOpen()) closeChannelSelect();
       channelSelector.innerHTML = '';
 
@@ -536,15 +611,15 @@
   }
 
   async function refreshPlayerChannels(showInterface = true) {
-    stateRequest?.abort();
-    stateRequest = null;
-    isFetchingState = false;
-    syncRequestedWhileFetching = false;
+    const generation = pageGeneration;
+    cancelStateRequest();
     invalidateStateCache();
     const previousChannelId = currentChannelId == null ? null : Number(currentChannelId);
     const channels = await loadChannels();
+    if (generation !== pageGeneration || pageInactive) return;
 
     if (!channels.length || currentChannelId == null) {
+      clearPause();
       if (channelEventSource) {
         channelEventSource.close();
         channelEventSource = null;
@@ -557,6 +632,7 @@
 
     const channelChanged = previousChannelId !== Number(currentChannelId);
     if (channelChanged) {
+      clearPause();
       stopVideoSource();
     }
     connectChannelEvents();
@@ -565,10 +641,9 @@
 
   if (channelSelector) {
       channelSelector.addEventListener('change', (e) => {
-        stateRequest?.abort();
-        stateRequest = null;
-        isFetchingState = false;
-        syncRequestedWhileFetching = false;
+        const wasPaused = userPaused || resumePending;
+        clearPause();
+        cancelStateRequest();
         warmRequest?.abort();
         clearTimeout(nextMediaItemTimer);
         clearTimeout(emptyStatePollTimer);
@@ -577,7 +652,7 @@
         writePreference('channelId', currentChannelId);
         stopVideoSource();
         switchTiming = { start: performance.now(), cacheHit: false };
-        const cached = stateCache.get(currentChannelId);
+        const cached = wasPaused ? null : stateCache.get(currentChannelId);
         if (cached) {
           speculativeSource = true;
           switchTiming.cacheHit = true;
@@ -645,9 +720,17 @@
     });
   }
 
+  function cancelStateRequest() {
+    stateRequest?.abort();
+    stateRequest = null;
+    isFetchingState = false;
+    syncRequestedWhileFetching = false;
+  }
+
   // Fetch Channel State and Synchronize
   async function syncWithChannel(forceSeek = false, showInterface = false) {
-    if (!currentChannelId) return;
+    if (pageInactive || !currentChannelId) return;
+    if (deferLiveUpdate()) return;
     if (isFetchingState) {
       syncRequestedWhileFetching = true;
       return;
@@ -676,6 +759,7 @@
       }
 
       if (response.status === 403) {
+        clearPause();
         stopVideoSource();
         // Preferences may have changed in another tab/session. Rebuild the
         // selector from the server-authoritative visible channel list instead
@@ -685,16 +769,14 @@
         return;
       }
 
+      if (deferLiveUpdate()) return;
+
       if (response.status === 404) {
         invalidateStateCache();
         stopVideoSource();
         setEmptyStateMode('no-signal');
         emptyState.classList.remove('hidden');
         osdOverlay.classList.remove('hidden');
-        mediaTitle.textContent = '—';
-        seasonMediaItem.textContent = '—';
-        episodeTitle.textContent = '';
-        nextBox.classList.add('hidden');
         isFetchingState = false;
 
         // Auto poll until watcher detects files
@@ -714,6 +796,7 @@
       if (controller.signal.aborted || stateRequest !== controller || requestedChannelId !== Number(currentChannelId)) {
         return;
       }
+      if (deferLiveUpdate()) return;
       stateCache.put(requestedChannelId, state);
       markSwitch('stateReceived');
       emptyState.classList.add('hidden');
@@ -751,8 +834,15 @@
       }, remainingMs);
 
       // Handle video source loading or seeking
-      if (episodeChanged) {
+      const shouldResume = resumePending;
+      resumePending = false;
+      if (episodeChanged || (shouldResume && video.readyState < 1)) {
         startVideoSource(ep);
+      } else if (shouldResume) {
+        const end = Number.isFinite(video.duration) ? Math.max(0, video.duration - 0.05) : Infinity;
+        video.currentTime = Math.min(getExpectedServerOffset(), end);
+        video.playbackRate = 1;
+        playLiveSource(sourceEpoch);
       } else if (forceSeek) {
         const target = getExpectedServerOffset();
         // Do not discard a useful buffer just to correct a sub-second cache
@@ -765,7 +855,7 @@
         showOSD();
       }
     } catch (err) {
-      if (stateRequest === controller) {
+      if (stateRequest === controller && !deferLiveUpdate()) {
         stopVideoSource();
         invalidateStateCache();
         clearTimeout(emptyStatePollTimer);
@@ -840,6 +930,7 @@
   }
 
   async function handleRealtimeAccessUpdate() {
+    if (pageInactive) return;
     invalidateStateCache();
     // Coalesce bursts (for example an admin changing membership and grants in the
     // same save) so the player never runs overlapping selector/state rebuilds.
@@ -854,7 +945,7 @@
         accessRefreshQueued = false;
         await refreshPlayerChannels(false);
         await refreshUnlockedViewerPreferences();
-      } while (accessRefreshQueued);
+      } while (!pageInactive && accessRefreshQueued);
     } finally {
       accessRefreshInFlight = false;
     }
@@ -879,9 +970,7 @@
       source.close();
       if (channelEventSource) channelEventSource.close();
       if (catalogEventSource) catalogEventSource.close();
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
+      suspendPlayer();
       window.location.href = '/login';
     });
 
@@ -909,7 +998,7 @@
 
   // Drift Correction Logic (Small: ignore, Moderate: playbackRate, Large: seek)
   function applyDriftCorrection(expectedTime, immediateSeek = false) {
-    if (video.readyState < 2) return;
+    if (userPaused || video.readyState < 2) return;
 
     const actual = video.currentTime;
     const diff = expectedTime - actual;
@@ -940,6 +1029,7 @@
 
   // Timeupdate handler for progress bar and OSD display
   video.addEventListener('timeupdate', () => {
+    if (userPaused) return;
     const expected = getExpectedServerOffset();
     const current = video.currentTime;
     const duration = serverTotalDuration || video.duration || 1;
@@ -962,6 +1052,11 @@
 
   // After buffering or stall, resynchronize to live broadcast position
   video.addEventListener('playing', () => {
+    if (userPaused || pageInactive || resumePending) {
+      video.pause();
+      return;
+    }
+    clearPausedFeedback();
     markSwitch('playing');
     warmNeighbors();
     const expected = getExpectedServerOffset();
@@ -1499,7 +1594,7 @@
 
   // Sync button in OSD
   btnSync.addEventListener('click', () => {
-    syncWithChannel(true, true);
+    resumeLive();
   });
 
   if (btnAccount) {
@@ -1574,19 +1669,24 @@ window.addEventListener('keydown', (e) => {
 
     case ' ':
       e.preventDefault();
+      if (e.repeat || !currentChannelId) break;
 
-      if (video.paused) {
-        syncWithChannel(true);
+      if (userPaused || (video.paused && !resumePending)) {
+        resumeLive();
       } else {
+        userPaused = true;
+        resumePending = false;
         video.pause();
+        clearTimeout(warmTimer);
+        warmRequest?.abort();
+        showPausedFeedback();
       }
 
       showOSD();
       break;
 
     case 's':
-      // Resync manual: mostrar el OSD porque fue una acción del usuario.
-      syncWithChannel(true, true);
+      resumeLive();
       break;
 
     case 'i':
@@ -1609,11 +1709,28 @@ window.addEventListener('keydown', (e) => {
     }
   }, 30000);
 
-  // Initial Boot
-  checkAuth().then(async (authenticated) => {
+  function suspendPlayer() {
+    pageInactive = true;
+    pageGeneration++;
+    cancelStateRequest();
+    clearTimeout(nextMediaItemTimer);
+    clearTimeout(emptyStatePollTimer);
+    invalidateStateCache();
+    channelEventSource?.close();
+    accessEventSource?.close();
+    catalogEventSource?.close();
+    clearPause();
+    stopVideoSource();
+  }
+
+  async function bootPlayer() {
+    const generation = pageGeneration;
+    const authenticated = await checkAuth();
+    if (generation !== pageGeneration || pageInactive) return;
     if (authenticated) {
       restoreAudioPreferences();
       const channels = await loadChannels();
+      if (generation !== pageGeneration || pageInactive) return;
       if (channels.length > 0 && currentChannelId) {
         connectChannelEvents();
         syncWithChannel(true);
@@ -1625,5 +1742,13 @@ window.addEventListener('keydown', (e) => {
       connectAccessEvents();
       connectCatalogEvents();
     }
+  }
+
+  window.addEventListener('pagehide', suspendPlayer);
+  window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    pageInactive = false;
+    bootPlayer();
   });
+  bootPlayer();
 })();
