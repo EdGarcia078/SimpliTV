@@ -3,13 +3,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
+from sqlalchemy import delete
 from sqlmodel import Session, func, select
 
-from app.api.deps import get_current_admin
+from app.api.deps import get_current_admin, session_is_expired
 from app.api.media import to_media_item_read
-from app.core.security import hash_password, validate_new_password
+from app.core.config import settings
+from app.core.security import (
+    SESSION_COOKIE_NAME, as_utc, get_session_absolute_expiry, hash_password, session_token_matches,
+)
 from app.db.session import get_session
 from app.models.channel import Channel, ChannelRead
 from app.models.access import (AccessGroup, AccessGroupCreate, AccessGroupRead, AccessGroupUpdate, GroupChannelAccess, UserAccessGroup)
@@ -23,6 +27,7 @@ from app.models.user import (
     UserSession,
     UserUpdate,
 )
+from app.services.account_policy import AccountPolicy, DAY_MINUTES, POLICY_ID, validate_account_password
 from app.services.channel import channel_engine
 from app.services.access import (
     ensure_group_membership_removal_is_safe,
@@ -302,7 +307,7 @@ def create_user(
         )
 
     try:
-        validate_new_password(user_in.password)
+        validate_account_password(session, user_in.password, username)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -428,6 +433,89 @@ def update_user(
     )
 
 
+class AccountPolicyUpdate(BaseModel):
+    idle_minutes: int | None = Field(ge=1, le=365 * DAY_MINUTES, strict=True)
+    min_password_length: int = Field(ge=8, le=64, strict=True)
+
+
+@router.get("/account-policy")
+def read_account_policy(session: Session = Depends(get_session)):
+    policy = session.get(AccountPolicy, POLICY_ID)
+    return {
+        "idle_minutes": policy.idle_minutes if policy else settings.SESSION_EXPIRE_DAYS * DAY_MINUTES,
+        "min_password_length": policy.min_password_length if policy else AccountPolicy().min_password_length,
+        "absolute_days": settings.SESSION_ABSOLUTE_MAX_DAYS,
+    }
+
+
+@router.put("/account-policy")
+def save_account_policy(payload: AccountPolicyUpdate, session: Session = Depends(get_session)):
+    policy = session.get(AccountPolicy, POLICY_ID)
+    now = datetime.now(timezone.utc)
+    # Preserve valid legacy sessions and retire expired rows before relaxing any limit.
+    for active in session.exec(select(UserSession)):
+        if session_is_expired(active, now, policy):
+            session.delete(active)
+        elif policy is None:
+            absolute = active.absolute_expires_at or get_session_absolute_expiry(active.created_at)
+            active.absolute_expires_at = absolute
+            active.expires_at = absolute
+            active.last_activity_at = active.last_activity_at or now
+
+    if policy is None:
+        policy = AccountPolicy()
+    policy.idle_minutes = payload.idle_minutes
+    policy.min_password_length = payload.min_password_length
+    session.add(policy)
+    session.commit()
+    return read_account_policy(session)
+
+
+def _request_token(request: Request) -> str:
+    cookie = request.cookies.get(SESSION_COOKIE_NAME)
+    if cookie:
+        return cookie
+    authorization = request.headers.get("authorization", "")
+    return authorization[7:].strip() if authorization.startswith("Bearer ") else ""
+
+
+@router.get("/users/{user_id}/sessions")
+def list_user_sessions(user_id: int, request: Request, session: Session = Depends(get_session)):
+    if session.get(User, user_id) is None:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    token = _request_token(request)
+    now = datetime.now(timezone.utc)
+    policy = session.get(AccountPolicy, POLICY_ID)
+    rows = session.exec(
+        select(UserSession).where(UserSession.user_id == user_id).order_by(UserSession.created_at.desc())
+    )
+    return [
+        {
+            "id": row.public_id,
+            "user_agent": row.user_agent,
+            "created_at": as_utc(row.created_at),
+            "last_activity_at": as_utc(row.last_activity_at) if row.last_activity_at else None,
+            "current": bool(token and session_token_matches(row.session_token, token)),
+        }
+        for row in rows
+        if not session_is_expired(row, now, policy)
+    ]
+
+
+@router.delete("/users/{user_id}/sessions", status_code=204)
+def revoke_all_user_sessions(user_id: int, session: Session = Depends(get_session)):
+    session.execute(delete(UserSession).where(UserSession.user_id == user_id))
+    session.commit()
+
+
+@router.delete("/users/{user_id}/sessions/{session_id}", status_code=204)
+def revoke_user_session(user_id: int, session_id: str, session: Session = Depends(get_session)):
+    session.execute(delete(UserSession).where(
+        UserSession.user_id == user_id, UserSession.public_id == session_id
+    ))
+    session.commit()
+
+
 @router.post("/users/{user_id}/reset-password", summary="Reset User Password")
 def reset_password(
     user_id: int,
@@ -435,20 +523,13 @@ def reset_password(
     session: Session = Depends(get_session),
 ):
     """Reset password for a user."""
-    try:
-        validate_new_password(req.new_password)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
-
     target_user = session.get(User, user_id)
     if not target_user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Usuario no encontrado.",
-        )
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    try:
+        validate_account_password(session, req.new_password, target_user.username)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     target_user.password_hash = hash_password(req.new_password)
     target_user.must_change_password = False

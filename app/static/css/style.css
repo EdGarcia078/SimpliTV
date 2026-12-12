@@ -3983,3 +3983,27 @@ a {
   .channel-drag-handle { width: 36px; height: 36px; }
   .channel-order-col, .channel-drag-cell { width: 40px; }
 }
+
+.account-idle-fields {
+  display: flex;
+  gap: .5rem;
+}
+.account-idle-fields input {
+  width: 6rem;
+  flex: 0 0 auto;
+}
+.account-sessions-list {
+  display: grid;
+  gap: .75rem;
+  list-style: none;
+  padding: 0;
+}
+.account-sessions-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.account-sessions-list small {
+  display: block;
+}

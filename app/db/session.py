@@ -7,6 +7,7 @@ from sqlmodel import SQLModel, Session, create_engine, select
 from app.core.config import settings
 from app.core.security import hash_password, verify_password
 from app.models.user import User
+from app.services.account_policy import AccountPolicy  # noqa: F401
 # Import preference models before metadata.create_all() so their tables are registered.
 from app.models.preferences import UserPreference, UserBlockedChannel  # noqa: F401
 
@@ -99,11 +100,19 @@ def _migrate_session_security_fields() -> None:
     if "user_sessions" not in set(inspector.get_table_names()):
         return
     columns = {column["name"] for column in inspector.get_columns("user_sessions")}
-    if "absolute_expires_at" not in columns:
-        with engine.begin() as connection:
-            connection.exec_driver_sql(
-                "ALTER TABLE user_sessions ADD COLUMN absolute_expires_at DATETIME"
-            )
+    with engine.begin() as connection:
+        for name, column_type in (
+            ("absolute_expires_at", "DATETIME"),
+            ("last_activity_at", "DATETIME"),
+            ("user_agent", "TEXT"),
+            ("public_id", "TEXT"),
+        ):
+            if name not in columns:
+                connection.exec_driver_sql(
+                    f"ALTER TABLE user_sessions ADD COLUMN {name} {column_type}"
+                )
+        if "public_id" not in columns:
+            connection.exec_driver_sql("UPDATE user_sessions SET public_id = lower(hex(randomblob(16)))")
 
 
 def _mark_default_password_for_change(session: Session) -> None:

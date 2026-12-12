@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from typing import Optional
+from uuid import uuid4
 from sqlmodel import SQLModel, Field
 
 
@@ -40,6 +41,9 @@ class UserSession(SQLModel, table=True):
     )
     expires_at: datetime
     absolute_expires_at: Optional[datetime] = Field(default=None)
+    public_id: str = Field(default_factory=lambda: uuid4().hex)
+    last_activity_at: Optional[datetime] = Field(default=None)
+    user_agent: Optional[str] = Field(default=None)
 
 
 class UserRead(SQLModel):

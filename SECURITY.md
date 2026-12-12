@@ -20,7 +20,7 @@ No expongas una instalación nueva a Internet antes de completar ese primer camb
 - No existe registro público.
 - Solo un administrador puede crear usuarios, restablecer contraseñas y gestionar grupos/permisos.
 - No existe recuperación de contraseña por correo. Un espectador que pierda su contraseña debe contactar con el administrador.
-- Las contraseñas nuevas requieren al menos 12 caracteres y se almacenan con bcrypt.
+- En **Gestión de usuarios → Políticas de cuenta**, el administrador puede ajustar el mínimo de caracteres (12 inicialmente). Las contraseñas nuevas se cotejan con una lista local de valores comunes y previsibles y se almacenan con bcrypt, que admite hasta 72 bytes UTF‑8. La política se aplica también a restablecimientos y altas por CLI. Las credenciales existentes conservan su validez.
 
 ## Sesiones
 
@@ -28,7 +28,9 @@ Las cookies de sesión son `HttpOnly` y `SameSite=Lax`.
 
 Los tokens nuevos no se almacenan en texto plano en SQLite: el navegador conserva el token aleatorio y la base de datos guarda únicamente su SHA-256. Las sesiones antiguas creadas por versiones previas se migran automáticamente al formato hasheado cuando vuelven a utilizarse.
 
-Una sesión se renueva durante el uso normal, pero existe una expiración absoluta para evitar que la misma credencial pueda renovarse indefinidamente. Cambiar una contraseña revoca las demás sesiones del usuario.
+Al guardar las políticas de cuenta, el servidor aplica el plazo de inactividad elegido a las sesiones vigentes. La interacción con la interfaz y la reproducción activa registran actividad. Las consultas automáticas y la reproducción pausada dejan correr el plazo. Los clientes API externos pueden registrar actividad de forma explícita con `POST /api/auth/activity`. **Sin límite de inactividad** conserva el vencimiento absoluto de `SESSION_ABSOLUTE_MAX_DAYS` (30 días por defecto).
+
+La acción **Sesiones** permite revocar una sesión concreta o todas las sesiones de una cuenta. Las comprobaciones de acceso de reproducción también aplican la revocación. Cambiar una contraseña revoca las demás sesiones del usuario.
 
 ## Instalación doméstica por HTTP
 

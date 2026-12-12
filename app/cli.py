@@ -7,7 +7,8 @@ from sqlmodel import Session, select
 
 from app.db.session import create_db_and_tables, engine
 from app.models.user import User
-from app.core.security import hash_password, validate_new_password
+from app.core.security import hash_password
+from app.services.account_policy import validate_account_password
 
 
 def create_admin_cmd(args, session: Optional[Session] = None):
@@ -30,13 +31,12 @@ def create_admin_cmd(args, session: Optional[Session] = None):
             print("Error: Las contraseñas no coinciden.", file=sys.stderr)
             sys.exit(1)
 
-    try:
-        validate_new_password(password)
-    except ValueError as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        sys.exit(1)
-
     def _execute(s: Session):
+        try:
+            validate_account_password(s, password, username)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(1)
         existing = s.exec(select(User).where(User.username == username)).first()
         if existing:
             existing.password_hash = hash_password(password)

@@ -18,12 +18,6 @@
       errorBox.classList.remove('hidden');
       return;
     }
-    if (newPassword.length < 12) {
-      errorBox.textContent = 'La nueva contraseña debe tener al menos 12 caracteres.';
-      errorBox.classList.remove('hidden');
-      return;
-    }
-
     button.disabled = true;
     button.textContent = 'Guardando...';
     try {

@@ -1340,11 +1340,6 @@
         setSettingsMessage(profileSettingsMessage, 'Las nuevas contraseñas no coinciden.');
         return;
       }
-      if (newPassword && newPassword.length < 12) {
-        setSettingsMessage(profileSettingsMessage, 'La nueva contraseña debe tener al menos 12 caracteres.');
-        return;
-      }
-
       const submitButton = e.submitter;
       if (submitButton) submitButton.disabled = true;
       try {

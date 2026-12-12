@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import Cookie, Depends, Header, HTTPException, status
@@ -12,6 +12,23 @@ from app.core.security import (
 )
 from app.db.session import get_session
 from app.models.user import User, UserSession
+from app.services.account_policy import AccountPolicy, POLICY_ID
+
+
+def session_is_expired(row: UserSession, now: datetime, policy: AccountPolicy | None) -> bool:
+    absolute_expiry = (
+        as_utc(row.absolute_expires_at)
+        if row.absolute_expires_at is not None
+        else get_session_absolute_expiry(row.created_at)
+    )
+    if as_utc(row.expires_at) <= now or absolute_expiry <= now:
+        return True
+    return (
+        policy is not None
+        and policy.idle_minutes is not None
+        and as_utc(row.last_activity_at or row.created_at)
+        + timedelta(minutes=policy.idle_minutes) <= now
+    )
 
 
 def _find_valid_user_session(db: Session, token: str) -> Optional[UserSession]:
@@ -41,13 +58,12 @@ def _find_valid_user_session(db: Session, token: str) -> Optional[UserSession]:
     if user_session is None:
         return None
 
-    expires_at = as_utc(user_session.expires_at)
     absolute_expiry = (
         as_utc(user_session.absolute_expires_at)
         if user_session.absolute_expires_at is not None
         else get_session_absolute_expiry(user_session.created_at)
     )
-    if expires_at <= now or absolute_expiry <= now:
+    if session_is_expired(user_session, now, db.get(AccountPolicy, POLICY_ID)):
         db.delete(user_session)
         db.commit()
         return None

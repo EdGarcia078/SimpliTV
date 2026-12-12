@@ -202,11 +202,12 @@
                   </label>
                   <label class="settings-field">
                     <span>Nueva contraseña <small>(opcional)</small></span>
-                    <input id="settings-new-password" type="password" minlength="12" autocomplete="new-password" />
+                    <input id="settings-new-password" type="password" autocomplete="new-password" aria-describedby="password-byte-limit" />
+                    <small id="password-byte-limit">Máximo 72 bytes en UTF‑8.</small>
                   </label>
                   <label class="settings-field">
                     <span>Confirmar nueva contraseña</span>
-                    <input id="settings-confirm-password" type="password" minlength="12" autocomplete="new-password" />
+                    <input id="settings-confirm-password" type="password" autocomplete="new-password" />
                   </label>
                 </div>
                 <div id="profile-settings-message" class="settings-message hidden"></div>
@@ -262,6 +263,7 @@
   </div>
 
   <script src="/static/js/channel-state-cache.js"></script>
+  <script src="/static/js/session-activity.js" defer></script>
   <script src="/static/js/player.js"></script>
 </body>
 </html>

@@ -275,7 +275,7 @@ si el repositorio es privado.
 
 - **Pantalla Completa**: Tecla `F` o clic en el botón superior derecho.
 - **Silenciar / Activar Sonido**: Tecla `M` o clic en la pantalla.
-- **Pausar / Reanudar**: Tecla `Espacio`.
+- **Pausar / Reanudar en vivo**: Botón central en dispositivos móviles o tecla `Espacio`. La pausa conserva la imagen y los datos en pantalla. Al reanudar, cambiar de canal o volver al reproductor tras salir de la página, la reproducción se sintoniza con la emisión actual.
 - **Siguiente Episodio**: Tecla `N` (o automático al terminar el episodio).
 - **Mostrar/Ocultar OSD**: Tecla `I` o mover el ratón.
 

@@ -1821,6 +1821,148 @@
   // 3. GESTIÓN DE USUARIOS
   // =========================================================
 
+  async function accountRequest(url, options) {
+    const response = await fetch('/api/admin' + url, options);
+    if (handleAuthFailure(response)) throw new Error('La sesión ha terminado.');
+    if (response.status === 204) return;
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(typeof data.detail === 'string' ? data.detail : 'Revisa los valores e inténtalo de nuevo.');
+    }
+    return data;
+  }
+
+  const policyModal = document.getElementById('modal-account-policy');
+  const policyForm = document.getElementById('form-account-policy');
+  const policySave = policyForm.querySelector('[type="submit"]');
+  const policyStatus = document.getElementById('account-policy-status');
+  const idleUnit = document.getElementById('account-idle-unit');
+  const idleAmount = document.getElementById('account-idle-amount');
+  const passwordMinimum = document.getElementById('account-password-min');
+
+  function updateIdleInput() {
+    idleAmount.disabled = idleUnit.value === 'none';
+    idleAmount.hidden = idleAmount.disabled;
+    idleAmount.max = Math.floor(525600 / Number(idleUnit.value)) || 525600;
+  }
+
+  idleUnit.addEventListener('change', updateIdleInput);
+  document.getElementById('btn-account-policy').addEventListener('click', async () => {
+    policyModal.classList.remove('hidden');
+    policySave.disabled = true;
+    policyStatus.textContent = 'Cargando…';
+    try {
+      const policy = await accountRequest('/account-policy');
+      const minutes = policy.idle_minutes;
+      const unit = minutes === null ? 'none' : String([1440, 60, 1].find((value) => minutes % value === 0));
+      idleUnit.value = unit;
+      idleAmount.value = minutes === null ? 1 : minutes / Number(unit);
+      updateIdleInput();
+      passwordMinimum.value = policy.min_password_length;
+      document.getElementById('account-absolute-limit').textContent =
+        `Duración máxima: ${policy.absolute_days} días.`;
+      policyStatus.textContent = '';
+      policySave.disabled = false;
+    } catch (err) {
+      policyStatus.textContent = err.message;
+    }
+  });
+
+  policyForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    policySave.disabled = true;
+    policyStatus.textContent = '';
+    try {
+      await accountRequest('/account-policy', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          idle_minutes: idleUnit.value === 'none' ? null : Number(idleAmount.value) * Number(idleUnit.value),
+          min_password_length: Number(passwordMinimum.value),
+        }),
+      });
+      policyStatus.textContent = 'Cambios guardados.';
+    } catch (err) {
+      policyStatus.textContent = err.message;
+    } finally {
+      policySave.disabled = false;
+    }
+  });
+
+  const sessionsModal = document.getElementById('modal-user-sessions');
+  const sessionsList = document.getElementById('user-sessions-list');
+  const sessionsStatus = document.getElementById('user-sessions-status');
+  const revokeAll = document.getElementById('btn-revoke-all-sessions');
+  let sessionsRequest = 0;
+
+  function browserLabel(agent) {
+    if (!agent) return 'Navegador desconocido';
+    if (/smart-tv|smarttv|tizen|webos|hbbtv/i.test(agent)) return 'Televisor';
+    if (/Edg\//.test(agent)) return 'Edge';
+    if (/Firefox\//.test(agent)) return 'Firefox';
+    if (/Android/.test(agent)) return 'Android';
+    if (/Chrome\//.test(agent)) return 'Chrome';
+    if (/Safari\//.test(agent)) return 'Safari';
+    return 'Otro navegador';
+  }
+
+  async function showUserSessions(user) {
+    const requestId = ++sessionsRequest;
+    const url = `/users/${user.id}/sessions`;
+    sessionsModal.classList.remove('hidden');
+    document.getElementById('user-sessions-title').textContent = `Sesiones de ${user.username}`;
+    sessionsList.replaceChildren();
+    sessionsStatus.textContent = 'Cargando…';
+    revokeAll.disabled = true;
+    try {
+      const sessions = await accountRequest(url);
+      if (requestId !== sessionsRequest) return;
+      sessionsStatus.textContent = sessions.length ? '' : 'Sin sesiones activas.';
+
+      async function revoke(target) {
+        const closesCurrent = target ? target.current : sessions.some((session) => session.current);
+        const prompt = target ? '¿Cerrar esta sesión?' : '¿Cerrar todas las sesiones de esta cuenta?';
+        if (!confirm(closesCurrent ? prompt + ' También saldrás del panel.' : prompt)) return;
+        const buttons = [revokeAll, ...sessionsList.querySelectorAll('button')];
+        buttons.forEach((button) => { button.disabled = true; });
+        try {
+          await accountRequest(target ? url + '/' + encodeURIComponent(target.id) : url, { method: 'DELETE' });
+          if (closesCurrent) window.location.replace('/login?next=/admin');
+          else if (requestId === sessionsRequest && !sessionsModal.classList.contains('hidden')) {
+            await showUserSessions(user);
+          }
+        } catch (err) {
+          if (requestId !== sessionsRequest) return;
+          sessionsStatus.textContent = err.message;
+          buttons.forEach((button) => { button.disabled = false; });
+        }
+      }
+
+      for (const session of sessions) {
+        const item = document.createElement('li');
+        const info = document.createElement('div');
+        const label = document.createElement('strong');
+        label.textContent = browserLabel(session.user_agent) + (session.current ? ' · Esta sesión' : '');
+        const start = document.createElement('small');
+        start.textContent = 'Inicio: ' + formatDate(session.created_at);
+        const activity = document.createElement('small');
+        activity.textContent = 'Última actividad: ' + (session.last_activity_at ? formatDate(session.last_activity_at) : 'Sin registro');
+        info.append(label, start, activity);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-sm btn-outline';
+        button.textContent = 'Cerrar sesión';
+        button.addEventListener('click', () => revoke(session));
+        item.append(info, button);
+        sessionsList.append(item);
+      }
+      revokeAll.disabled = sessions.length === 0;
+      revokeAll.onclick = () => revoke();
+    } catch (err) {
+      if (requestId === sessionsRequest) sessionsStatus.textContent = err.message;
+    }
+  }
+
   async function loadUsers() {
     try {
       const res = await fetch(
@@ -1960,6 +2102,7 @@
           </td>
 
           <td class="action-buttons">
+            <button class="btn-sm btn-outline btn-user-sessions" type="button">Sesiones</button>
 
             <button
               class="btn-sm btn-outline btn-toggle-active"
@@ -2007,6 +2150,7 @@
           </td>
         `;
 
+        tr.querySelector('.btn-user-sessions').addEventListener('click', () => showUserSessions(u));
         tbody.appendChild(tr);
       });
 

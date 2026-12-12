@@ -28,15 +28,15 @@ _DUMMY_PASSWORD_HASH = bcrypt.hashpw(
 ).decode("utf-8")
 
 
-def validate_new_password(password: str) -> None:
+def validate_new_password(password: str, *, min_length: int = MIN_PASSWORD_LENGTH) -> None:
     """Validate a password before hashing it with bcrypt.
 
     Existing accounts with older/shorter passwords remain usable. The stronger
     policy applies only when a new password is created or set.
     """
-    if len(password) < MIN_PASSWORD_LENGTH:
+    if len(password) < min_length:
         raise ValueError(
-            f"La contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres."
+            f"La contraseña debe tener al menos {min_length} caracteres."
         )
     if len(password) > MAX_PASSWORD_LENGTH:
         raise ValueError(
@@ -44,7 +44,7 @@ def validate_new_password(password: str) -> None:
         )
     if len(password.encode("utf-8")) > BCRYPT_MAX_PASSWORD_BYTES:
         raise ValueError(
-            "La contraseña es demasiado larga para procesarse de forma segura con bcrypt."
+            "La contraseña no puede superar 72 bytes en UTF-8."
         )
 
 

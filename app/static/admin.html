@@ -162,7 +162,10 @@
       <section id="tab-users" class="tab-content">
         <div class="section-toolbar">
           <h2>Usuarios Registrados</h2>
-          <button id="btn-open-create-user" class="btn-primary" type="button">+ Crear Usuario</button>
+          <div class="action-buttons">
+            <button id="btn-account-policy" class="btn-outline" type="button">Políticas de cuenta</button>
+            <button id="btn-open-create-user" class="btn-primary" type="button">+ Crear Usuario</button>
+          </div>
         </div>
 
         <div class="table-responsive">
@@ -454,7 +457,8 @@
         </div>
         <div class="form-group">
           <label for="new-password">Contraseña</label>
-          <input type="password" id="new-password" required minlength="12" placeholder="Mínimo 12 caracteres" autocomplete="new-password" />
+          <input type="password" id="new-password" required autocomplete="new-password" aria-describedby="create-password-byte-limit" />
+          <small id="create-password-byte-limit">Máximo 72 bytes en UTF‑8.</small>
         </div>
         <div class="form-group">
           <label for="new-role">Rol</label>
@@ -513,6 +517,48 @@
     </div>
   </div>
 
+  <div id="modal-account-policy" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="account-policy-title">
+    <div class="modal-card">
+      <h3 id="account-policy-title">Políticas de cuenta</h3>
+      <form id="form-account-policy">
+        <div class="form-group">
+          <label for="account-idle-unit">Cierre por inactividad</label>
+          <div class="account-idle-fields">
+            <input id="account-idle-amount" type="number" min="1" max="525600" step="1" aria-label="Duración de la inactividad" required />
+            <select id="account-idle-unit">
+              <option value="1">Minutos</option>
+              <option value="60">Horas</option>
+              <option value="1440">Días</option>
+              <option value="none">Sin límite de inactividad</option>
+            </select>
+          </div>
+          <small id="account-absolute-limit"></small>
+        </div>
+        <div class="form-group">
+          <label for="account-password-min">Mínimo de caracteres para contraseñas nuevas</label>
+          <input id="account-password-min" type="number" min="8" max="64" step="1" required />
+        </div>
+        <p id="account-policy-status" role="status"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn-outline modal-close">Cerrar</button>
+          <button type="submit" class="btn-primary" disabled>Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-user-sessions" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="user-sessions-title">
+    <div class="modal-card">
+      <h3 id="user-sessions-title">Sesiones</h3>
+      <p id="user-sessions-status" role="status"></p>
+      <ul id="user-sessions-list" class="account-sessions-list"></ul>
+      <div class="modal-actions">
+        <button type="button" class="btn-outline modal-close">Cerrar</button>
+        <button id="btn-revoke-all-sessions" type="button" class="btn-sm btn-danger" disabled>Cerrar todas</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Restablecer Contraseña -->
   <div id="modal-reset-password" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="reset-password-title">
     <div class="modal-card">
@@ -522,7 +568,8 @@
         <input type="hidden" id="reset-user-id" />
         <div class="form-group">
           <label for="reset-new-password">Nueva Contraseña</label>
-          <input type="password" id="reset-new-password" required minlength="12" placeholder="Mínimo 12 caracteres" autocomplete="new-password" />
+          <input type="password" id="reset-new-password" required autocomplete="new-password" aria-describedby="password-byte-limit" />
+          <small id="password-byte-limit">Máximo 72 bytes en UTF‑8.</small>
         </div>
         <div id="reset-password-error" class="alert-error hidden"></div>
         <div class="modal-actions">
@@ -731,6 +778,7 @@
     </div>
   </div>
 
+  <script src="/static/js/session-activity.js" defer></script>
   <script src="/static/js/admin.js"></script>
 </body>
 </html>

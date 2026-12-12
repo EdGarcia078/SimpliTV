@@ -1,11 +1,12 @@
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import or_, update
 from sqlmodel import Session, select
 
 from app.api.deps import (
@@ -27,12 +28,12 @@ from app.core.security import (
     session_cookie_max_age,
     session_token_key,
     session_token_matches,
-    validate_new_password,
     verify_password,
 )
 from app.db.session import get_session
 from app.models.channel import Channel
 from app.models.user import LoginRequest, User, UserRead, UserSession
+from app.services.account_policy import AccountPolicy, POLICY_ID, validate_account_password
 from app.services.access_realtime import build_user_access_fingerprint
 from app.services.access import (
     channel_is_sensitive,
@@ -120,9 +121,9 @@ def _require_current_password(user: User, password: str) -> None:
         )
 
 
-def _validate_password_or_400(password: str) -> None:
+def _validate_password_or_400(db: Session, password: str, username: str) -> None:
     try:
-        validate_new_password(password)
+        validate_account_password(db, password, username)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -202,11 +203,14 @@ def login(
 
     token = generate_session_token()
     absolute_expiry = get_session_absolute_expiry(now)
-    expiry = get_session_expiry(now=now, absolute_expiry=absolute_expiry)
+    policy = session.get(AccountPolicy, POLICY_ID)
+    expiry = absolute_expiry if policy else get_session_expiry(now=now, absolute_expiry=absolute_expiry)
     user_session = UserSession(
         session_token=session_token_key(token),
         user_id=user.id,  # type: ignore[arg-type]
         created_at=now,
+        last_activity_at=now,
+        user_agent=request.headers.get("user-agent", "")[:256] or None,
         expires_at=expiry,
         absolute_expires_at=absolute_expiry,
     )
@@ -253,15 +257,47 @@ def get_me(
                 if active_session.absolute_expires_at is not None
                 else get_session_absolute_expiry(active_session.created_at)
             )
-            active_session.absolute_expires_at = absolute_expiry
-            active_session.expires_at = get_session_expiry(
-                absolute_expiry=absolute_expiry
-            )
-            session.add(active_session)
-            session.commit()
-            _set_session_cookie(response, session_cookie, active_session.expires_at)
+            if session.get(AccountPolicy, POLICY_ID) is None:
+                active_session.expires_at = get_session_expiry(absolute_expiry=absolute_expiry)
+                session.add(active_session)
+                session.commit()
+                _set_session_cookie(response, session_cookie, active_session.expires_at)
+            else:
+                _set_session_cookie(response, session_cookie, absolute_expiry)
 
     return _user_read(current_user)
+
+
+@router.post("/activity", status_code=204)
+def record_activity(
+    response: Response,
+    session_cookie: Optional[str] = Cookie(None, alias=SESSION_COOKIE_NAME),
+    authorization: Optional[str] = Header(None),
+    session: Session = Depends(get_session),
+) -> None:
+    token = _request_session_token(session_cookie, authorization)
+    active = _find_valid_user_session(session, token) if token else None
+    user = session.get(User, active.user_id) if active else None
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=401, detail="Autenticación requerida.")
+
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(seconds=10)
+    absolute_expiry = as_utc(active.absolute_expires_at)
+    if active.last_activity_at is None or as_utc(active.last_activity_at) <= cutoff:
+        session.execute(
+            update(UserSession)
+            .where(
+                UserSession.id == active.id,
+                UserSession.public_id == active.public_id,
+                or_(UserSession.last_activity_at.is_(None), UserSession.last_activity_at <= cutoff),
+            )
+            .values(last_activity_at=now),
+            execution_options={"synchronize_session": False},
+        )
+        session.commit()
+    if session_cookie and session.get(AccountPolicy, POLICY_ID) is not None:
+        _set_session_cookie(response, session_cookie, absolute_expiry)
 
 
 @router.post(
@@ -284,7 +320,7 @@ def change_default_password(
         )
 
     _require_current_password(current_user, payload.current_password)
-    _validate_password_or_400(payload.new_password)
+    _validate_password_or_400(session, payload.new_password, current_user.username)
     if verify_password(payload.new_password, current_user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -406,7 +442,7 @@ def update_me(
             changed = True
 
     if payload.new_password is not None and payload.new_password != "":
-        _validate_password_or_400(payload.new_password)
+        _validate_password_or_400(session, payload.new_password, current_user.username)
         if verify_password(payload.new_password, current_user.password_hash):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

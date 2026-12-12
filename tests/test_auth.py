@@ -206,7 +206,7 @@ def test_admin_create_user(admin_client, test_db: Session):
         "/api/admin/users",
         json={
             "username": "new_viewer",
-            "password": "password1234",
+            "password": "Willow trail at sunset",
             "role": "user",
             "group_id": group.id,
         },
@@ -220,7 +220,7 @@ def test_admin_create_user(admin_client, test_db: Session):
     # Verify user and mandatory membership in DB
     user_db = test_db.exec(select(User).where(User.username == "new_viewer")).first()
     assert user_db is not None
-    assert user_db.password_hash != "password1234"
+    assert user_db.password_hash != "Willow trail at sunset"
     membership = test_db.exec(
         select(UserAccessGroup).where(
             UserAccessGroup.user_id == user_db.id,
@@ -233,7 +233,7 @@ def test_admin_create_user(admin_client, test_db: Session):
 def test_admin_cannot_create_viewer_without_group(admin_client):
     res = admin_client.post(
         "/api/admin/users",
-        json={"username": "orphan_viewer", "password": "password1234", "role": "user"},
+        json={"username": "orphan_viewer", "password": "Willow trail at sunset", "role": "user"},
     )
     assert res.status_code == 400
     assert "grupo" in res.json()["detail"].lower()
@@ -242,7 +242,7 @@ def test_admin_cannot_create_viewer_without_group(admin_client):
 def test_admin_can_create_admin_without_group(admin_client):
     res = admin_client.post(
         "/api/admin/users",
-        json={"username": "second_admin", "password": "password1234", "role": "admin"},
+        json={"username": "second_admin", "password": "Willow trail at sunset", "role": "admin"},
     )
     assert res.status_code == 201
     assert res.json()["role"] == "admin"
