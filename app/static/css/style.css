@@ -2425,6 +2425,93 @@ a {
   margin-top: 0;
 }
 
+#media-defaults-forms {
+  max-width: 52rem;
+  margin-top: 1rem;
+}
+
+.media-default-panel > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.media-default-panel > form {
+  margin-top: 1rem;
+}
+
+.media-default-editor {
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.media-default-field {
+  margin-bottom: .8rem;
+}
+
+.media-default-field label > :is(input, select, textarea) {
+  display: block;
+  margin-top: .3rem;
+}
+
+.media-default-field textarea {
+  width: 100%;
+  padding: .65rem .8rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, .35);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.media-default-group {
+  min-inline-size: 0;
+  padding: .6rem clamp(.45rem, 2vw, 1rem);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+.media-default-group > legend {
+  padding-inline: .3rem;
+}
+
+.media-default-actions,
+.media-default-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+}
+
+.media-default-choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  margin-bottom: 0;
+}
+
+.media-default-choices label > input {
+  width: auto;
+  margin: 0;
+}
+
+.media-default-entry {
+  padding: .65rem;
+  margin-bottom: .65rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+.media-default-status {
+  margin-top: .6rem;
+  white-space: pre-line;
+}
+
+.media-default-status:empty {
+  display: none;
+}
+
 .config-section-heading {
   align-items: flex-start;
   margin-bottom: .9rem;

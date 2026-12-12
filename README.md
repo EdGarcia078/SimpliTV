@@ -63,6 +63,19 @@ Este proyecto está optimizado para ejecutarse eficientemente en hardware de rec
 
 La configuración vive junto al contenido para que copiar/exportar una carpeta de canal conserve su comportamiento. SQLite sigue siendo un índice/estado operativo del servidor, pero las reglas de programación de los canales portables se leen del filesystem. El panel de administración es la interfaz normal para editar estas reglas; no es necesario escribir YAML manualmente.
 
+### Valores predeterminados para nuevos YAML
+
+En el panel de administración, abre **Configuraciones** y despliega **Canales**, **Series** o **Franquicias**. Puedes elegir, por ejemplo, el orden de reproducción de las series y franquicias. Guarda cada sección por separado. **Usar valores de fábrica** carga los valores originales en el formulario para que puedas revisarlos y guardarlos.
+
+SimpliTV guarda las preferencias por instalación en SQLite y las aplica cuando genera un YAML faltante. Los archivos que ya existen conservan sus valores, incluidos los YAML que importas junto con sus carpetas. El sistema toma el nombre de la carpeta y asigna la versión del formato. Las referencias de programación y los pesos de películas individuales se interpretan como rutas relativas a cada canal.
+
+#### Cómo añadir una opción a un YAML
+
+1. Declara el campo en el modelo correspondiente de [app/services/media_config.py](app/services/media_config.py) o en uno de sus modelos anidados. Define su tipo, sus validaciones y un valor compatible con archivos anteriores mediante `Field(default=...)` o `Field(default_factory=...)`. Usa `title` y `description` en español para mostrar un nombre y, si hace falta, una indicación en el panel.
+2. Para añadir un valor a un selector, amplía el `Literal` o el `Enum` que define las opciones del campo. El editor lee esas opciones del JSON Schema de Pydantic. El texto del valor funciona como etiqueta desde el primer momento. Añade una traducción a `mediaDefaultLabels` en [app/static/js/admin.js](app/static/js/admin.js) si el valor es una clave técnica.
+3. Si el campo se genera automáticamente en la raíz del YAML, marca el campo con `json_schema_extra={"x-generated": True}` y asígnale su valor en el modelo o en la función `default_*_config` correspondiente. El panel y la API lo excluyen de las preferencias.
+4. Conecta la nueva opción al comportamiento que controla y verifica que el panel la exponga, que un YAML recién generado la incluya y que los valores ya guardados se conserven. Una opción configurable nueva hereda el valor de fábrica automáticamente, incluso en instalaciones que ya tengan preferencias. Las estructuras complejas sin un control específico se pueden editar en JSON.
+
 ### `series.yaml`
 
 Se crea automáticamente en cada serie con estos valores:

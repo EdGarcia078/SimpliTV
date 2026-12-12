@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import delete
 from sqlmodel import Session, func, select
 
@@ -56,6 +56,7 @@ from app.services.media_config import (
     save_franchise_config,
     save_series_config,
 )
+from app.services.media_defaults import MediaConfigKind, media_defaults_for_admin, save_media_defaults
 from app.services.scanner import bump_library_revision
 
 
@@ -64,6 +65,27 @@ router = APIRouter(
     tags=["Admin"],
     dependencies=[Depends(get_current_admin)],
 )
+
+
+@router.get("/media-defaults/{kind}")
+def get_media_defaults(kind: MediaConfigKind, session: Session = Depends(get_session)):
+    return media_defaults_for_admin(session, kind)
+
+
+@router.put("/media-defaults/{kind}")
+def update_media_defaults(
+    kind: MediaConfigKind, payload: dict, session: Session = Depends(get_session),
+):
+    try:
+        save_media_defaults(session, kind, payload)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=exc.errors(include_url=False, include_context=False, include_input=False),
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return media_defaults_for_admin(session, kind)
 
 
 # ==========================================================

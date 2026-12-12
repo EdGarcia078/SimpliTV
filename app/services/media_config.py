@@ -6,11 +6,14 @@ library scan: they are logged and default values are used for that read.
 """
 from __future__ import annotations
 
+import errno
 import logging
+import shutil
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Literal, Optional
+from uuid import uuid4
 
 import yaml
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
@@ -47,36 +50,36 @@ def _unique_strings(values: list[str]) -> list[str]:
 
 
 class StartMediaItemConfig(BaseModel):
-    mode: StartMode = "any"
+    mode: StartMode = Field(default="any", title="Inicio del bloque")
 
 
 class PlaybackConfig(BaseModel):
-    mode: PlaybackMode = "random"
+    mode: PlaybackMode = Field(default="random", title="Orden de reproducción")
 
 
 class SeriesConfig(BaseModel):
-    version: int = CONFIG_VERSION
-    name: str = ""
-    episodes_per_airing: int = Field(default=1, ge=1, le=100)
-    start_episode: StartMediaItemConfig = Field(default_factory=StartMediaItemConfig)
-    playback: PlaybackConfig = Field(default_factory=PlaybackConfig)
+    version: int = Field(default=CONFIG_VERSION, json_schema_extra={"x-generated": True})
+    name: str = Field(default="", json_schema_extra={"x-generated": True})
+    episodes_per_airing: int = Field(default=1, ge=1, le=100, title="Episodios por emisión")
+    start_episode: StartMediaItemConfig = Field(default_factory=StartMediaItemConfig, title="Episodio inicial")
+    playback: PlaybackConfig = Field(default_factory=PlaybackConfig, title="Reproducción")
     # Relative weight used only when this series competes with other series.
-    selection_weight: int = Field(default=1, ge=1, le=1000)
+    selection_weight: int = Field(default=1, ge=1, le=1000, title="Peso de selección")
 
 
 class FranchiseConfig(BaseModel):
-    version: int = CONFIG_VERSION
-    name: str
-    playback: PlaybackConfig = Field(default_factory=PlaybackConfig)
+    version: int = Field(default=CONFIG_VERSION, json_schema_extra={"x-generated": True})
+    name: str = Field(json_schema_extra={"x-generated": True})
+    playback: PlaybackConfig = Field(default_factory=PlaybackConfig, title="Reproducción")
     # Relative weight used when this franchise competes with other movie programs.
-    selection_weight: int = Field(default=1, ge=1, le=1000)
+    selection_weight: int = Field(default=1, ge=1, le=1000, title="Peso de selección")
 
 
 class ContentWeights(BaseModel):
     """Relative type weights; values do not need to sum to 100."""
 
-    series: int = Field(default=1, ge=1, le=1000)
-    movies: int = Field(default=1, ge=1, le=1000)
+    series: int = Field(default=1, ge=1, le=1000, title="Series")
+    movies: int = Field(default=1, ge=1, le=1000, title="Películas")
 
 
 SelectionMode = Literal["off", "all", "only", "except"]
@@ -85,8 +88,8 @@ SelectionMode = Literal["off", "all", "only", "except"]
 class SeriesProgramming(BaseModel):
     """One mutually-exclusive rule controlling series eligibility in a slot."""
 
-    mode: SelectionMode = "all"
-    items: list[str] = Field(default_factory=list)
+    mode: SelectionMode = Field(default="all", title="Modo de selección")
+    items: list[str] = Field(default_factory=list, title="Rutas de series")
 
     @field_validator("items")
     @classmethod
@@ -105,9 +108,9 @@ class SeriesProgramming(BaseModel):
 class MoviesProgramming(BaseModel):
     """One mutually-exclusive rule controlling movie eligibility in a slot."""
 
-    mode: SelectionMode = "all"
-    franchises: list[str] = Field(default_factory=list)
-    movies: list[str] = Field(default_factory=list)
+    mode: SelectionMode = Field(default="all", title="Modo de selección")
+    franchises: list[str] = Field(default_factory=list, title="Rutas de franquicias")
+    movies: list[str] = Field(default_factory=list, title="Rutas de películas sueltas")
 
     @field_validator("franchises", "movies")
     @classmethod
@@ -125,8 +128,8 @@ class MoviesProgramming(BaseModel):
 
 
 class SlotProgramming(BaseModel):
-    series: SeriesProgramming = Field(default_factory=SeriesProgramming)
-    movies: MoviesProgramming = Field(default_factory=MoviesProgramming)
+    series: SeriesProgramming = Field(default_factory=SeriesProgramming, title="Series")
+    movies: MoviesProgramming = Field(default_factory=MoviesProgramming, title="Películas")
 
     @model_validator(mode="after")
     def validate_something_enabled(self):
@@ -136,13 +139,16 @@ class SlotProgramming(BaseModel):
 
 
 class ScheduleSlot(BaseModel):
-    start: str
-    end: str
+    start: str = Field(title="Inicio", json_schema_extra={"format": "time"})
+    end: str = Field(title="Fin", json_schema_extra={"format": "time"})
     # Days describe when the slot STARTS. A Friday 22:00 -> 02:00 slot therefore
     # also matches Saturday 01:00, because that broadcast window began Friday.
-    days: list[Weekday] = Field(default_factory=lambda: list(ALL_WEEKDAYS))
-    programming: SlotProgramming = Field(default_factory=SlotProgramming)
-    weights: ContentWeights = Field(default_factory=ContentWeights)
+    days: list[Weekday] = Field(
+        default_factory=lambda: list(ALL_WEEKDAYS), title="Días de inicio",
+        json_schema_extra={"uniqueItems": True, "default": list(ALL_WEEKDAYS)},
+    )
+    programming: SlotProgramming = Field(default_factory=SlotProgramming, title="Programación de la franja")
+    weights: ContentWeights = Field(default_factory=ContentWeights, title="Pesos por tipo")
 
     @model_validator(mode="before")
     @classmethod
@@ -209,9 +215,12 @@ class ScheduleSlot(BaseModel):
 
 
 class ChannelScheduleConfig(BaseModel):
-    default: list[ContentType] = Field(default_factory=lambda: ["series", "movies"])
-    default_weights: ContentWeights = Field(default_factory=ContentWeights)
-    slots: list[ScheduleSlot] = Field(default_factory=list)
+    default: list[ContentType] = Field(
+        default_factory=lambda: ["series", "movies"], title="Tipos de contenido",
+        json_schema_extra={"uniqueItems": True},
+    )
+    default_weights: ContentWeights = Field(default_factory=ContentWeights, title="Pesos por tipo")
+    slots: list[ScheduleSlot] = Field(default_factory=list, title="Franjas horarias")
 
     @field_validator("default")
     @classmethod
@@ -222,14 +231,18 @@ class ChannelScheduleConfig(BaseModel):
 
 
 class ChannelConfig(BaseModel):
-    version: int = CONFIG_VERSION
-    name: str
-    sensitive_content: bool = False
-    schedule: ChannelScheduleConfig = Field(default_factory=ChannelScheduleConfig)
+    version: int = Field(default=CONFIG_VERSION, json_schema_extra={"x-generated": True})
+    name: str = Field(json_schema_extra={"x-generated": True})
+    sensitive_content: bool = Field(default=False, title="Contenido sensible")
+    schedule: ChannelScheduleConfig = Field(default_factory=ChannelScheduleConfig, title="Programación")
     # Loose movies intentionally do not receive movie.yaml yet. Their relative
     # selection weights live in the channel config so the complete channel remains
     # portable while avoiding one config file per standalone movie.
-    loose_movie_weights: dict[str, int] = Field(default_factory=dict)
+    loose_movie_weights: dict[str, int] = Field(
+        default_factory=dict,
+        title="Pesos de películas sueltas",
+        description="Usa rutas relativas al canal, como Movies/Akira.mp4, y pesos entre 1 y 1000.",
+    )
 
     @field_validator("loose_movie_weights")
     @classmethod
@@ -290,12 +303,12 @@ def _yaml_dict(model: BaseModel) -> dict:
     return model.model_dump(mode="json")
 
 
-def _write_yaml(path: Path, model: BaseModel) -> Path:
+def _write_yaml(path: Path, model: BaseModel, *, create_only: bool = False) -> Path:
     """Atomically persist a validated portable configuration file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_name(f".{path.name}.tmp")
+    tmp_path = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
     try:
-        with tmp_path.open("w", encoding="utf-8") as handle:
+        with tmp_path.open("x", encoding="utf-8") as handle:
             yaml.safe_dump(
                 _yaml_dict(model),
                 handle,
@@ -303,7 +316,23 @@ def _write_yaml(path: Path, model: BaseModel) -> Path:
                 sort_keys=False,
                 default_flow_style=False,
             )
-        tmp_path.replace(path)
+        if create_only:
+            try:
+                path.hardlink_to(tmp_path)
+            except OSError as exc:
+                if exc.errno not in {errno.ENOSYS, errno.ENOTSUP, errno.EPERM}:
+                    raise
+                # Some media volumes do not support hard links. The exclusive
+                # open still guarantees that an imported file wins the race.
+                with tmp_path.open("rb") as source, path.open("xb") as target:
+                    try:
+                        shutil.copyfileobj(source, target)
+                        target.flush()
+                    except OSError:
+                        path.unlink(missing_ok=True)
+                        raise
+        else:
+            tmp_path.replace(path)
         logger.info("Saved portable media config: %s", path)
         return path
     finally:
@@ -314,30 +343,29 @@ def _write_yaml(path: Path, model: BaseModel) -> Path:
                 pass
 
 
-def _write_yaml_if_missing(path: Path, model: BaseModel) -> bool:
-    if path.exists():
-        return False
-    _write_yaml(path, model)
-    logger.info("Created default media config: %s", path)
-    return True
-
-
-def ensure_channel_config(channel_dir: Path) -> Path:
-    path = channel_dir / CHANNEL_CONFIG_FILENAME
-    _write_yaml_if_missing(path, default_channel_config(channel_dir.name))
+def _ensure_config(path: Path, factory, defaults: dict | None) -> Path:
+    if not path.exists():
+        model = factory(path.parent.name)
+        if defaults:
+            model = type(model).model_validate({**_yaml_dict(model), **defaults})
+        try:
+            _write_yaml(path, model, create_only=True)
+        except FileExistsError:
+            # An import or another caller may have created the config meanwhile.
+            pass
     return path
 
 
-def ensure_series_config(series_dir: Path) -> Path:
-    path = series_dir / SERIES_CONFIG_FILENAME
-    _write_yaml_if_missing(path, default_series_config(series_dir.name))
-    return path
+def ensure_channel_config(channel_dir: Path, defaults: dict | None = None) -> Path:
+    return _ensure_config(channel_dir / CHANNEL_CONFIG_FILENAME, default_channel_config, defaults)
 
 
-def ensure_franchise_config(franchise_dir: Path) -> Path:
-    path = franchise_dir / FRANCHISE_CONFIG_FILENAME
-    _write_yaml_if_missing(path, default_franchise_config(franchise_dir.name))
-    return path
+def ensure_series_config(series_dir: Path, defaults: dict | None = None) -> Path:
+    return _ensure_config(series_dir / SERIES_CONFIG_FILENAME, default_series_config, defaults)
+
+
+def ensure_franchise_config(franchise_dir: Path, defaults: dict | None = None) -> Path:
+    return _ensure_config(franchise_dir / FRANCHISE_CONFIG_FILENAME, default_franchise_config, defaults)
 
 
 def _needs_defaults_rewrite(raw: object, model: BaseModel) -> bool:
@@ -409,8 +437,8 @@ def _load_yaml_model(path: Path, model_type, fallback: BaseModel, *, rewrite_def
         return fallback.model_copy(deep=True)
 
 
-def load_channel_config(channel_dir: Path) -> ChannelConfig:
-    path = ensure_channel_config(channel_dir)
+def load_channel_config(channel_dir: Path, defaults: dict | None = None) -> ChannelConfig:
+    path = ensure_channel_config(channel_dir, defaults)
     return _load_yaml_model(
         path,
         ChannelConfig,
@@ -419,8 +447,8 @@ def load_channel_config(channel_dir: Path) -> ChannelConfig:
     )
 
 
-def load_series_config(series_dir: Path) -> SeriesConfig:
-    path = ensure_series_config(series_dir)
+def load_series_config(series_dir: Path, defaults: dict | None = None) -> SeriesConfig:
+    path = ensure_series_config(series_dir, defaults)
     config = _load_yaml_model(
         path,
         SeriesConfig,
@@ -435,8 +463,8 @@ def load_series_config(series_dir: Path) -> SeriesConfig:
     return config
 
 
-def load_franchise_config(franchise_dir: Path) -> FranchiseConfig:
-    path = ensure_franchise_config(franchise_dir)
+def load_franchise_config(franchise_dir: Path, defaults: dict | None = None) -> FranchiseConfig:
+    path = ensure_franchise_config(franchise_dir, defaults)
     return _load_yaml_model(
         path,
         FranchiseConfig,

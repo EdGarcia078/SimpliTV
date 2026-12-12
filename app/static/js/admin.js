@@ -423,8 +423,255 @@
           searchInput ? searchInput.value.trim() : ''
         );
       }
+
+      if (targetId === 'tab-configuration') {
+        loadMediaDefaultsForms();
+      }
     });
   });
+
+  const mediaDefaultLabels = {
+    random: 'Aleatorio', sequential: 'Secuencial', any: 'Cualquiera', even: 'Par', odd: 'Impar',
+    series: 'Series', movies: 'Películas', all: 'Todo', off: 'Desactivado',
+    only: 'Solo las rutas indicadas', except: 'Excepto las rutas indicadas',
+    monday: 'Lunes', tuesday: 'Martes', wednesday: 'Miércoles', thursday: 'Jueves',
+    friday: 'Viernes', saturday: 'Sábado', sunday: 'Domingo',
+  };
+
+  function defaultsElement(tag, text, className) {
+    const element = document.createElement(tag);
+    if (text) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  }
+
+  function defaultsButton(text, className = 'btn-sm btn-outline') {
+    const button = defaultsElement('button', text, className);
+    button.type = 'button';
+    return button;
+  }
+
+  function renderDefaultField(parent, schema, value, definitions, title, required = false) {
+    const reference = schema.$ref && definitions[schema.$ref.split('/').pop()];
+    const field = { ...reference, ...schema };
+    const choices = field.enum || ('const' in field ? [field.const] : null);
+    const label = title ?? field.title;
+    const initial = value === undefined ? field.default : value;
+    const container = defaultsElement('div', '', 'form-group media-default-field');
+    parent.append(container);
+
+    if (field.properties) {
+      const group = label ? defaultsElement('fieldset', '', 'media-default-group') : container;
+      if (label) {
+        group.append(defaultsElement('legend', label));
+        container.append(group);
+      }
+      const fields = Object.entries(field.properties).map(([key, child]) => {
+        const childLabel = child.title || key.replace(/_/g, ' ');
+        return [key, renderDefaultField(group, child, initial?.[key], definitions, childLabel, field.required?.includes(key))];
+      });
+      return () => Object.fromEntries(fields.map(([key, read]) => [key, read()])
+        .filter(([, entry]) => entry !== undefined));
+    }
+
+    if (field.type === 'array' && field.items) {
+      const group = defaultsElement('fieldset', '', 'media-default-group');
+      group.append(defaultsElement('legend', label));
+      container.append(group);
+      if (field.description) group.append(defaultsElement('p', field.description, 'text-muted'));
+      const itemSchema = field.items;
+      if (field.uniqueItems && itemSchema.enum) {
+        const options = defaultsElement('div', '', 'media-default-choices');
+        group.append(options);
+        const checks = itemSchema.enum.map((option) => {
+          const checkbox = defaultsElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.checked = initial?.includes(option) || false;
+          const caption = defaultsElement('label');
+          caption.append(checkbox, mediaDefaultLabels[option] || String(option));
+          options.append(caption);
+          return [option, checkbox];
+        });
+        return () => checks.filter(([, checkbox]) => checkbox.checked).map(([option]) => option);
+      }
+
+      const list = defaultsElement('div');
+      const readers = new Map();
+      function addItem(entry) {
+        const row = defaultsElement('div', '', 'media-default-entry');
+        const fields = defaultsElement('div');
+        const actions = defaultsElement('div', '', 'media-default-actions');
+        const up = defaultsButton('Subir');
+        const down = defaultsButton('Bajar');
+        const remove = defaultsButton('Quitar');
+        up.addEventListener('click', () => {
+          if (row.previousElementSibling) list.insertBefore(row, row.previousElementSibling);
+        });
+        down.addEventListener('click', () => {
+          if (row.nextElementSibling) list.insertBefore(row.nextElementSibling, row);
+        });
+        remove.addEventListener('click', () => {
+          readers.delete(row);
+          row.remove();
+        });
+        actions.append(up, down, remove);
+        row.append(fields, actions);
+        list.append(row);
+        readers.set(row, renderDefaultField(fields, itemSchema, entry, definitions, 'Elemento', true));
+      }
+      const add = defaultsButton('Añadir');
+      add.addEventListener('click', () => addItem(undefined));
+      group.append(list, add);
+      (initial || []).forEach(addItem);
+      return () => {
+        if (initial === undefined && !list.children.length && !required) return undefined;
+        return Array.from(list.children, (row) => readers.get(row)());
+      };
+    }
+
+    const caption = defaultsElement('label', label);
+    let input;
+    let read;
+    if (choices) {
+      input = defaultsElement('select');
+      if (initial === undefined) input.add(new Option('Selecciona un valor', ''));
+      choices.forEach((choice, index) => {
+        input.add(new Option(mediaDefaultLabels[choice] || String(choice), String(index)));
+      });
+      input.value = initial === undefined ? '' : String(choices.indexOf(initial));
+      read = () => input.value === '' ? undefined : choices[Number(input.value)];
+    } else if (field.type === 'boolean') {
+      input = defaultsElement('select');
+      if (initial === undefined) input.add(new Option('Predeterminado', ''));
+      input.add(new Option('Sí', 'true'));
+      input.add(new Option('No', 'false'));
+      input.value = initial === undefined ? '' : String(initial);
+      read = () => input.value === '' ? undefined : input.value === 'true';
+    } else if (['integer', 'number', 'string'].includes(field.type)) {
+      input = defaultsElement('input');
+      const numeric = field.type !== 'string';
+      input.type = numeric ? 'number' : field.format === 'time' ? 'time' : 'text';
+      input.value = initial ?? '';
+      if (numeric) {
+        input.step = field.type === 'integer' ? '1' : 'any';
+        if (field.minimum !== undefined) input.min = field.minimum;
+        if (field.maximum !== undefined) input.max = field.maximum;
+      }
+      read = () => {
+        if (input.value === '' && initial === undefined && !required) return undefined;
+        return numeric ? input.valueAsNumber : input.value;
+      };
+    } else {
+      input = defaultsElement('textarea');
+      input.rows = 4;
+      input.spellcheck = false;
+      input.value = initial === undefined ? '' : JSON.stringify(initial, null, 2);
+      const hint = field.description ? `${field.description} Formato JSON.` : 'Formato JSON.';
+      field.description = hint;
+      read = () => {
+        if (!input.value.trim() && !required && initial === undefined) return undefined;
+        try {
+          return JSON.parse(input.value);
+        } catch {
+          input.focus();
+          throw new Error(`${label}: introduce un valor JSON válido.`);
+        }
+      };
+    }
+    input.required = required || initial !== undefined && input.type === 'number';
+    caption.append(input);
+    container.append(caption);
+    if (field.description) container.append(defaultsElement('p', field.description, 'text-muted'));
+    return read;
+  }
+
+  async function requestMediaDefaults(kind, values) {
+    const response = await fetch(`/api/admin/media-defaults/${kind}`, values === undefined ? {} : {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(values),
+    });
+    const data = await readResponseData(response);
+    if (!response.ok) {
+      handleAuthFailure(response);
+      throw new Error(getErrorMessage(data, 'No se pudo acceder a los valores predeterminados.'));
+    }
+    return data;
+  }
+
+  function loadMediaDefaultsForms() {
+    const panel = document.getElementById('media-defaults-forms');
+    if (panel.childElementCount) return;
+
+    [['channel', 'Canales'], ['series', 'Series'], ['franchise', 'Franquicias']]
+      .forEach(([kind, label], index) => {
+        const section = defaultsElement('details', '', 'config-section media-default-panel');
+        section.open = index === 0;
+        const form = defaultsElement('form');
+        const editor = defaultsElement('fieldset', '', 'media-default-editor');
+        const fields = defaultsElement('div');
+        const actions = defaultsElement('div', '', 'media-default-actions');
+        const reset = defaultsButton('Usar valores de fábrica');
+        const save = defaultsElement('button', 'Guardar', 'btn-primary');
+        const status = defaultsElement('p', '', 'media-default-status');
+        const retry = defaultsButton('Reintentar');
+        let config;
+        let read;
+
+        status.setAttribute('role', 'status');
+        save.type = 'submit';
+        actions.append(reset, save);
+        editor.append(fields, actions);
+        form.append(editor, status, retry);
+        section.append(defaultsElement('summary', label), form);
+        panel.append(section);
+
+        function showValues(values) {
+          fields.replaceChildren();
+          read = renderDefaultField(fields, config.schema, values, config.schema.$defs || {}, '');
+        }
+
+        async function load() {
+          editor.hidden = true;
+          retry.hidden = true;
+          status.textContent = 'Cargando…';
+          try {
+            config = await requestMediaDefaults(kind);
+            showValues(config.values);
+            editor.hidden = false;
+            status.textContent = config.invalid_saved_values
+              ? 'Las preferencias guardadas dejaron de ser válidas. Se muestran los valores de fábrica.'
+              : '';
+          } catch (error) {
+            status.textContent = error.message;
+            retry.hidden = false;
+          }
+        }
+
+        retry.addEventListener('click', load);
+        reset.addEventListener('click', () => {
+          showValues(config.factory);
+          status.textContent = 'Guarda para aplicar los valores de fábrica.';
+        });
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          if (!read || editor.disabled) return;
+          try {
+            const values = read();
+            editor.disabled = true;
+            status.textContent = 'Guardando…';
+            config = await requestMediaDefaults(kind, values);
+            showValues(config.values);
+            status.textContent = 'Valores predeterminados guardados.';
+          } catch (error) {
+            status.textContent = error.message;
+          } finally {
+            editor.disabled = false;
+          }
+        });
+        load();
+      });
+  }
 
   // =========================================================
   // 1. DASHBOARD

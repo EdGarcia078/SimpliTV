@@ -19,9 +19,11 @@ from app.services.media_config import (
     ensure_franchise_config,
     ensure_series_config,
     load_channel_config,
+    load_franchise_config,
     load_series_config,
     save_channel_config,
 )
+from app.services.media_defaults import MediaDefaults, read_media_defaults
 from app.services.metadata import extract_metadata
 
 logger = logging.getLogger(__name__)
@@ -136,9 +138,9 @@ def _is_temporary_name(name: str) -> bool:
     return name.casefold().endswith(_TEMPORARY_SUFFIXES)
 
 
-def _prepare_channel_directory(channel_dir: Path) -> None:
+def _prepare_channel_directory(channel_dir: Path, defaults: MediaDefaults) -> None:
     """Prepare the canonical channel scaffold without activating an empty channel."""
-    load_channel_config(channel_dir)
+    load_channel_config(channel_dir, defaults.get("channel"))
     existing_dirs = [p for p in channel_dir.iterdir() if p.is_dir()]
 
     # Reuse case-insensitive user-created folders instead of creating both
@@ -163,18 +165,13 @@ def _prepare_channel_directory(channel_dir: Path) -> None:
     if series_root.exists():
         for series_dir in series_root.iterdir():
             if not _is_temporary_name(series_dir.name) and series_dir.is_dir():
-                ensure_series_config(series_dir)
+                ensure_series_config(series_dir, defaults.get("series"))
 
     # Canonical Movies children are franchises. Loose movie files need no config.
     if movies_root.exists():
         for franchise_dir in movies_root.iterdir():
             if not _is_temporary_name(franchise_dir.name) and franchise_dir.is_dir():
-                ensure_franchise_config(franchise_dir)
-
-def _resolve_channel_identity(channel_dir: Path) -> tuple[str, str]:
-    config = load_channel_config(channel_dir)
-    configured_name = config.name.strip() or channel_dir.name
-    return channel_dir.name, configured_name
+                ensure_franchise_config(franchise_dir, defaults.get("franchise"))
 
 
 def _get_or_create_channel(session: Session, channel_folder: str, channel_name: str) -> Channel:
@@ -293,7 +290,9 @@ def _allocate_media_id(session: Session) -> int:
     return allocated
 
 
-def parse_media_path(file_path: Path, root_dir: Path) -> Optional[ParsedMedia]:
+def parse_media_path(
+    file_path: Path, root_dir: Path, *, defaults: MediaDefaults | None = None,
+) -> Optional[ParsedMedia]:
     """Parse only the canonical SimpliTV media hierarchy.
 
     Canonical:
@@ -321,7 +320,10 @@ def parse_media_path(file_path: Path, root_dir: Path) -> Optional[ParsedMedia]:
     if not channel_dir.is_dir():
         return None
 
-    channel_folder, channel_name = _resolve_channel_identity(channel_dir)
+    defaults = defaults or {}
+    channel_folder = channel_dir.name
+    config = load_channel_config(channel_dir, defaults.get("channel"))
+    channel_name = config.name.strip() or channel_folder
     category = parts[1].casefold()
 
     if category == "movies":
@@ -337,8 +339,8 @@ def parse_media_path(file_path: Path, root_dir: Path) -> Optional[ParsedMedia]:
         # Channel/Movies/Franchise/file.ext
         if len(parts) == 4:
             franchise_dir = root_dir / parts[0] / parts[1] / parts[2]
-            ensure_franchise_config(franchise_dir)
-            franchise_name = load_channel_safe_franchise_name(franchise_dir)
+            franchise_config = load_franchise_config(franchise_dir, defaults.get("franchise"))
+            franchise_name = franchise_config.name.strip() or franchise_dir.name
             return ParsedMedia(
                 channel_folder=channel_folder,
                 channel_name=channel_name,
@@ -353,8 +355,7 @@ def parse_media_path(file_path: Path, root_dir: Path) -> Optional[ParsedMedia]:
         if len(parts) not in {4, 5}:
             return None
         series_dir = root_dir / parts[0] / parts[1] / parts[2]
-        ensure_series_config(series_dir)
-        series_config = load_series_config(series_dir)
+        series_config = load_series_config(series_dir, defaults.get("series"))
         show_name = series_config.name.strip() or series_dir.name
 
         if len(parts) == 4:
@@ -382,15 +383,6 @@ def parse_media_path(file_path: Path, root_dir: Path) -> Optional[ParsedMedia]:
         )
 
     return None
-
-
-def load_channel_safe_franchise_name(franchise_dir: Path) -> str:
-    # Imported lazily to keep scanner imports focused and avoid unnecessary YAML
-    # parsing for loose movies.
-    from app.services.media_config import load_franchise_config
-
-    config = load_franchise_config(franchise_dir)
-    return config.name.strip() or franchise_dir.name
 
 
 def _is_temporary_media_file(path: Path) -> bool:
@@ -648,6 +640,7 @@ async def move_indexed_path(
             return False
 
         moving_ids = {item.id for item in rows}
+        defaults = read_media_defaults(session)
         planned: list[tuple[MediaItem, Path, str, ParsedMedia]] = []
         for item in rows:
             suffix = item.relative_path[len(source_rel):].lstrip("/")
@@ -655,7 +648,7 @@ async def move_indexed_path(
             new_path = root / new_rel
             if not new_path.is_file():
                 return False
-            parsed = parse_media_path(new_path, root)
+            parsed = parse_media_path(new_path, root, defaults=defaults)
             if parsed is None:
                 return False
             conflict = session.exec(
@@ -715,13 +708,14 @@ async def _upsert_episode_file_unlocked(
     except ValueError:
         return None
 
-    parsed = parse_media_path(resolved_path, target_dir)
+    defaults = read_media_defaults(session)
+    parsed = parse_media_path(resolved_path, target_dir, defaults=defaults)
     if parsed is None:
         logger.warning("Ignoring media outside supported hierarchy: %s", rel_path)
         return None
 
     channel_dir = target_dir / parsed.channel_folder
-    _prepare_channel_directory(channel_dir)
+    _prepare_channel_directory(channel_dir, defaults)
     channel = _get_or_create_channel(session, parsed.channel_folder, parsed.channel_name)
 
     ep_num = parsed.episode_number
@@ -877,6 +871,7 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
     channels_added = 0
     channels_deleted = 0
     found_relative_paths: set[str] = set()
+    defaults = read_media_defaults(session)
     _ensure_channel_identity_counter(session)
     _ensure_media_identity_counter(session)
 
@@ -886,7 +881,7 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
     for channel_dir in sorted(
         p for p in target_dir.iterdir() if not _is_temporary_name(p.name) and p.is_dir()
     ):
-        _prepare_channel_directory(channel_dir)
+        _prepare_channel_directory(channel_dir, defaults)
 
     media_files: list[Path] = []
     walk_errors: list[OSError] = []
@@ -908,7 +903,7 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
             rel_path = file_path.relative_to(target_dir).as_posix()
         except ValueError:
             continue
-        parsed = parse_media_path(file_path, target_dir)
+        parsed = parse_media_path(file_path, target_dir, defaults=defaults)
         if parsed is None:
             logger.warning("Ignoring media outside the canonical hierarchy: %s", rel_path)
             continue
