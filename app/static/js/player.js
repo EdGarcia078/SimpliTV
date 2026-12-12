@@ -58,6 +58,7 @@
   const actionFeedback = document.getElementById('action-feedback');
   const actionFeedbackIcon = document.getElementById('action-feedback-icon');
   const actionFeedbackLabel = document.getElementById('action-feedback-label');
+  const btnPlaybackToggle = document.getElementById('btn-playback-toggle');
 
   // State
   let currentUser = null;
@@ -433,6 +434,20 @@
     liveUpdatePending = false;
     resumePending = false;
     clearPausedFeedback();
+    updatePlaybackButton();
+  }
+
+  function updatePlaybackButton() {
+    if (!btnPlaybackToggle) return;
+    const label = userPaused ? 'Reanudar en vivo' : 'Pausar transmisión';
+    const shortLabel = userPaused ? 'Reanudar' : 'Pausar';
+    btnPlaybackToggle.classList.toggle('is-paused', userPaused);
+    btnPlaybackToggle.setAttribute('aria-label', label);
+    btnPlaybackToggle.setAttribute('title', label);
+    btnPlaybackToggle.setAttribute('aria-pressed', String(userPaused));
+    btnPlaybackToggle.disabled = !currentChannelId || pageInactive;
+    const visibleLabel = btnPlaybackToggle.querySelector('.playback-toggle-label');
+    if (visibleLabel) visibleLabel.textContent = shortLabel;
   }
 
   function deferLiveUpdate() {
@@ -451,6 +466,24 @@
     clearPause();
     resumePending = true;
     syncWithChannel(true, true);
+  }
+
+  function togglePlayback() {
+    if (!currentChannelId || pageInactive) return;
+    if (userPaused || (video.paused && !resumePending)) {
+      resumeLive();
+      showOSD();
+      return;
+    }
+
+    userPaused = true;
+    resumePending = false;
+    video.pause();
+    clearTimeout(warmTimer);
+    warmRequest?.abort();
+    updatePlaybackButton();
+    showPausedFeedback();
+    showOSD();
   }
 
   function showActionFeedback(icon, label) {
@@ -577,6 +610,7 @@
 
       if (!channels.length) {
         currentChannelId = null;
+        updatePlaybackButton();
         closeChannelSelect({ restoreTimer: false });
         channelSelect.classList.add('hidden');
         channelNameDisplay.style.display = 'inline';
@@ -597,6 +631,7 @@
       const savedChannel = channels.find(ch => String(ch.id) === savedChannelId);
       const selectedChannel = currentChannel || savedChannel || channels[0];
       currentChannelId = Number(selectedChannel.id);
+      updatePlaybackButton();
       channelSelector.value = String(currentChannelId);
       writePreference('channelId', currentChannelId);
 
@@ -648,6 +683,7 @@
         clearTimeout(nextMediaItemTimer);
         clearTimeout(emptyStatePollTimer);
         currentChannelId = Number(e.target.value);
+        updatePlaybackButton();
         syncChannelSelect();
         writePreference('channelId', currentChannelId);
         stopVideoSource();
@@ -1566,6 +1602,12 @@
   video.addEventListener('webkitendfullscreen', unlockFullscreenOrientation);
 
   btnFullscreen.addEventListener('click', toggleFullscreen);
+  if (btnPlaybackToggle) {
+    btnPlaybackToggle.addEventListener('click', (event) => {
+      event.stopPropagation();
+      togglePlayback();
+    });
+  }
   btnMute.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleMute();
@@ -1598,6 +1640,7 @@
   });
 
   updateMuteButton();
+  updatePlaybackButton();
 
   // Sync button in OSD
   btnSync.addEventListener('click', () => {
@@ -1677,19 +1720,7 @@ window.addEventListener('keydown', (e) => {
     case ' ':
       e.preventDefault();
       if (e.repeat || !currentChannelId) break;
-
-      if (userPaused || (video.paused && !resumePending)) {
-        resumeLive();
-      } else {
-        userPaused = true;
-        resumePending = false;
-        video.pause();
-        clearTimeout(warmTimer);
-        warmRequest?.abort();
-        showPausedFeedback();
-      }
-
-      showOSD();
+      togglePlayback();
       break;
 
     case 's':
