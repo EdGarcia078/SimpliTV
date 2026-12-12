@@ -1577,6 +1577,13 @@
       setVolume(Number(e.target.value) / 100, true);
       showOSD();
     });
+    volumeSlider.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        changeVolume(e.key === 'ArrowUp' ? 1 : -1);
+        showOSD();
+      }
+    });
     volumeSlider.addEventListener('click', (e) => e.stopPropagation());
   }
   btnChannelPrev.addEventListener('click', (e) => {
