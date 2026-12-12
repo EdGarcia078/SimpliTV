@@ -126,6 +126,16 @@ def _canonical_folder_name(path: Path) -> str:
     return path.name.casefold()
 
 
+_TEMPORARY_SUFFIXES = (
+    ".extracting", ".optimizing", ".converting",
+    ".part", ".partial", ".crdownload", ".download",
+)
+
+
+def _is_temporary_name(name: str) -> bool:
+    return name.casefold().endswith(_TEMPORARY_SUFFIXES)
+
+
 def _prepare_channel_directory(channel_dir: Path) -> None:
     """Prepare the canonical channel scaffold without activating an empty channel."""
     load_channel_config(channel_dir)
@@ -152,13 +162,13 @@ def _prepare_channel_directory(channel_dir: Path) -> None:
     # Canonical Series children are always series, even while empty.
     if series_root.exists():
         for series_dir in series_root.iterdir():
-            if series_dir.is_dir():
+            if not _is_temporary_name(series_dir.name) and series_dir.is_dir():
                 ensure_series_config(series_dir)
 
     # Canonical Movies children are franchises. Loose movie files need no config.
     if movies_root.exists():
         for franchise_dir in movies_root.iterdir():
-            if franchise_dir.is_dir():
+            if not _is_temporary_name(franchise_dir.name) and franchise_dir.is_dir():
                 ensure_franchise_config(franchise_dir)
 
 def _resolve_channel_identity(channel_dir: Path) -> tuple[str, str]:
@@ -304,6 +314,9 @@ def parse_media_path(file_path: Path, root_dir: Path) -> Optional[ParsedMedia]:
     if len(parts) < 2:
         return None
 
+    if any(_is_temporary_name(part) for part in parts[:-1]) or _is_temporary_media_file(file_path):
+        return None
+
     channel_dir = root_dir / parts[0]
     if not channel_dir.is_dir():
         return None
@@ -380,11 +393,20 @@ def load_channel_safe_franchise_name(franchise_dir: Path) -> str:
     return config.name.strip() or franchise_dir.name
 
 
+def _is_temporary_media_file(path: Path) -> bool:
+    stem = path.stem.casefold()
+    return (
+        _is_temporary_name(path.name)
+        or _is_temporary_name(stem)
+        or ".optimizing" in stem
+        or ".converting" in stem
+    )
+
+
 def _valid_media_file(path: Path) -> bool:
     return (
         path.is_file()
-        and ".optimizing" not in path.stem
-        and ".converting" not in path.stem
+        and not _is_temporary_media_file(path)
         and path.suffix.lower() in settings.SUPPORTED_EXTENSIONS
     )
 
@@ -577,6 +599,11 @@ async def move_indexed_path(
         source_parts = Path(source_rel).parts
         destination_parts = Path(destination_rel).parts
         if not source_parts or not destination_parts:
+            return False
+
+        if any(_is_temporary_name(part) for part in destination_parts) or (
+            destination.is_file() and _is_temporary_media_file(destination)
+        ):
             return False
 
         channel_move = len(source_parts) == 1 and len(destination_parts) == 1
@@ -856,12 +883,15 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
     # Every top-level directory is a prepared channel candidate. It receives the
     # portable scaffold immediately but is activated in SQLite only after at
     # least one canonical media file is found.
-    for channel_dir in sorted(p for p in target_dir.iterdir() if p.is_dir()):
+    for channel_dir in sorted(
+        p for p in target_dir.iterdir() if not _is_temporary_name(p.name) and p.is_dir()
+    ):
         _prepare_channel_directory(channel_dir)
 
     media_files: list[Path] = []
     walk_errors: list[OSError] = []
-    for root, _, files in os.walk(target_dir, onerror=walk_errors.append):
+    for root, directories, files in os.walk(target_dir, onerror=walk_errors.append):
+        directories[:] = [name for name in directories if not _is_temporary_name(name)]
         for file_name in sorted(files):
             file_path = Path(root) / file_name
             if _valid_media_file(file_path):
