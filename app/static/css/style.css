@@ -549,61 +549,42 @@ video#tv-player {
   left: 50%;
   top: 50%;
   z-index: 30;
-  display: flex;
-  width: 92px;
-  height: 92px;
+  display: none;
+  width: 56px;
+  height: 56px;
   padding: 0;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.25rem;
   transform: translate(-50%, -50%);
-  border: 1px solid rgba(255, 255, 255, 0.58);
-  border-radius: 50%;
+  border: 0;
+  border-radius: 0;
   color: #fff;
-  background: linear-gradient(145deg, rgba(39, 43, 52, 0.76), rgba(10, 11, 15, 0.82));
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: transparent;
+  box-shadow: none;
   cursor: pointer;
   pointer-events: auto;
-  transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.playback-toggle::before {
-  position: absolute;
-  inset: -7px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: inherit;
-  content: "";
-}
-
-.playback-toggle:hover {
-  transform: translate(-50%, -50%) scale(1.06);
-  background: linear-gradient(145deg, rgba(55, 60, 71, 0.9), rgba(14, 15, 20, 0.92));
-  box-shadow: 0 15px 42px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  transition: transform 0.12s ease, opacity 0.12s ease;
 }
 
 .playback-toggle:active {
-  transform: translate(-50%, -50%) scale(0.96);
+  transform: translate(-50%, -50%) scale(0.9);
 }
 
 .playback-toggle:focus-visible {
-  outline: 3px solid var(--primary-accent);
-  outline-offset: 8px;
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 .playback-toggle:disabled {
-  opacity: 0.45;
+  visibility: hidden;
   cursor: not-allowed;
 }
 
 .playback-toggle-icon {
-  width: 31px;
-  height: 31px;
+  width: 34px;
+  height: 34px;
   fill: currentColor;
-  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.9));
 }
 
 .playback-play-icon,
@@ -616,11 +597,8 @@ video#tv-player {
   margin-left: 3px;
 }
 
-.playback-toggle-label {
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.025em;
-  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+.action-feedback.pause-feedback {
+  z-index: 30;
 }
 
 .osd-overlay.hidden .playback-toggle {
@@ -630,6 +608,17 @@ video#tv-player {
 @media (prefers-reduced-motion: reduce) {
   .playback-toggle {
     transition: none;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .playback-toggle {
+    display: flex;
+  }
+
+  .action-feedback.pause-feedback.visible {
+    visibility: hidden;
+    opacity: 0;
   }
 }
 
@@ -1869,16 +1858,6 @@ a {
     min-width: 96px;
     max-width: calc(100vw - 2rem);
     padding: 0.8rem 1rem;
-  }
-
-  .playback-toggle {
-    width: 82px;
-    height: 82px;
-  }
-
-  .playback-toggle-icon {
-    width: 28px;
-    height: 28px;
   }
 
   .empty-state {

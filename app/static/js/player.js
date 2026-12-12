@@ -414,6 +414,7 @@
 
     pauseFeedbackActive = true;
     clearTimeout(actionFeedbackTimer);
+    actionFeedback.classList.add('pause-feedback');
     actionFeedbackIcon.innerHTML = FEEDBACK_ICONS.paused;
     actionFeedbackLabel.textContent = liveUpdatePending
       ? 'Transmisión pausada · Hay novedades'
@@ -427,6 +428,7 @@
     pauseFeedbackActive = false;
     clearTimeout(actionFeedbackTimer);
     actionFeedback.classList.remove('visible');
+    actionFeedback.classList.remove('pause-feedback');
   }
 
   function clearPause() {
@@ -440,14 +442,11 @@
   function updatePlaybackButton() {
     if (!btnPlaybackToggle) return;
     const label = userPaused ? 'Reanudar en vivo' : 'Pausar transmisión';
-    const shortLabel = userPaused ? 'Reanudar' : 'Pausar';
     btnPlaybackToggle.classList.toggle('is-paused', userPaused);
     btnPlaybackToggle.setAttribute('aria-label', label);
     btnPlaybackToggle.setAttribute('title', label);
     btnPlaybackToggle.setAttribute('aria-pressed', String(userPaused));
     btnPlaybackToggle.disabled = !currentChannelId || pageInactive;
-    const visibleLabel = btnPlaybackToggle.querySelector('.playback-toggle-label');
-    if (visibleLabel) visibleLabel.textContent = shortLabel;
   }
 
   function deferLiveUpdate() {
