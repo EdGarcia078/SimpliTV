@@ -8,7 +8,7 @@ from sqlmodel import Session
 
 from app.db.session import get_session
 from app.main import app
-from app.services.media_config import PlaybackConfig, SeriesConfig
+from app.services.media_config import ChannelConfig, PlaybackConfig, SeriesConfig, save_channel_config
 from app.services.media_defaults import (
     CONFIG_FACTORIES,
     MediaConfigDefaults,
@@ -59,6 +59,60 @@ def test_admin_validates_and_persists_only_overrides(defaults_client, test_db, n
     assert client.post("/api/auth/login", json={"username": normal_user.username, "password": "viewer123"}).status_code == 200
     assert client.get(url).status_code == 403
     assert client.put(url, json={}).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_channel_local_settings_are_not_inherited(defaults_client, test_db, tmp_path):
+    url = "/api/admin/media-defaults/channel"
+    slots = [{"start": "20:00", "end": "22:00"}]
+    weights = {"Movies/Loose.mp4": 9}
+    test_db.add(MediaConfigDefaults(kind="channel", overrides={
+        "sensitive_content": True,
+        "schedule": {"default_weights": {"series": 7}, "slots": slots},
+        "loose_movie_weights": weights,
+    }))
+    test_db.commit()
+
+    settings = defaults_client.get(url).json()
+    assert not settings["invalid_saved_values"]
+    assert "loose_movie_weights" not in settings["schema"]["properties"]
+    schedule_properties = settings["schema"]["$defs"]["ChannelScheduleConfig"]["properties"]
+    assert set(schedule_properties) == {"default", "default_weights"}
+    for values in (settings["values"], settings["factory"]):
+        assert "loose_movie_weights" not in values
+        assert "slots" not in values["schedule"]
+    assert settings["values"]["sensitive_content"] is True
+    assert settings["values"]["schedule"]["default_weights"] == {"series": 7, "movies": 1}
+
+    for changes, field in (
+        ({"schedule": {"slots": []}}, "schedule.slots"),
+        ({"loose_movie_weights": {}}, "loose_movie_weights"),
+    ):
+        response = defaults_client.put(url, json=changes)
+        assert response.status_code == 422
+        assert field in response.json()["detail"]
+
+    existing_channel = tmp_path / "Existing channel"
+    existing_path = save_channel_config(existing_channel, ChannelConfig.model_validate({
+        "name": existing_channel.name, "schedule": {"slots": slots}, "loose_movie_weights": weights,
+    }))
+    original = existing_path.read_bytes()
+    new_channel = tmp_path / "New channel"
+    new_channel.mkdir()
+    await scan_library(test_db, tmp_path)
+
+    assert existing_path.read_bytes() == original
+    new_config = yaml.safe_load((new_channel / "channel.yaml").read_bytes())
+    assert new_config["schedule"]["slots"] == []
+    assert new_config["loose_movie_weights"] == {}
+    assert new_config["sensitive_content"] is True
+    assert new_config["schedule"]["default_weights"] == {"series": 7, "movies": 1}
+
+    assert defaults_client.put(url, json=settings["values"]).status_code == 200
+    with Session(test_db.get_bind()) as saved:
+        assert saved.get(MediaConfigDefaults, "channel").overrides == {
+            "sensitive_content": True, "schedule": {"default_weights": {"series": 7}},
+        }
 
 
 @pytest.mark.asyncio

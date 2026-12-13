@@ -69,12 +69,15 @@ En el panel de administración, abre **Configuraciones** y despliega **Canales**
 
 SimpliTV guarda las preferencias por instalación en SQLite y las aplica cuando genera un YAML faltante. Los archivos que ya existen conservan sus valores, incluidos los YAML que importas junto con sus carpetas. El sistema toma el nombre de la carpeta y asigna la versión del formato. Las referencias de programación y los pesos de películas individuales se interpretan como rutas relativas a cada canal.
 
+Las franjas horarias y los pesos de películas sueltas se ajustan en la configuración de cada canal porque dependen de su programación y catálogo. Al generar un `channel.yaml`, SimpliTV omite las preferencias globales antiguas para esos campos y empieza con ambos vacíos.
+
 #### Cómo añadir una opción a un YAML
 
 1. Declara el campo en el modelo correspondiente de [app/services/media_config.py](app/services/media_config.py) o en uno de sus modelos anidados. Define su tipo, sus validaciones y un valor compatible con archivos anteriores mediante `Field(default=...)` o `Field(default_factory=...)`. Usa `title` y `description` en español para mostrar un nombre y, si hace falta, una indicación en el panel.
 2. Para añadir un valor a un selector, amplía el `Literal` o el `Enum` que define las opciones del campo. El editor lee esas opciones del JSON Schema de Pydantic. El texto del valor funciona como etiqueta desde el primer momento. Añade una traducción a `mediaDefaultLabels` en [app/static/js/admin.js](app/static/js/admin.js) si el valor es una clave técnica.
 3. Si el campo se genera automáticamente en la raíz del YAML, marca el campo con `json_schema_extra={"x-generated": True}` y asígnale su valor en el modelo o en la función `default_*_config` correspondiente. El panel y la API lo excluyen de las preferencias.
-4. Conecta la nueva opción al comportamiento que controla y verifica que el panel la exponga, que un YAML recién generado la incluya y que los valores ya guardados se conserven. Una opción configurable nueva hereda el valor de fábrica automáticamente, incluso en instalaciones que ya tengan preferencias. Las estructuras complejas sin un control específico se pueden editar en JSON.
+4. Si el campo depende de la programación, el catálogo o las rutas de una carpeta concreta, márcalo con `json_schema_extra={"x-local-only": True}` en el modelo correspondiente, incluso si el campo es anidado. **Configuraciones** aplica esa marca al construir el formulario y validar preferencias. El campo sigue disponible en el YAML de cada carpeta.
+5. Conecta la nueva opción al comportamiento que controla y verifica que aparezca en el editor que corresponde a su alcance, que un YAML recién generado la incluya y que los valores ya guardados se conserven. Las opciones reutilizables aparecen automáticamente en **Configuraciones** y heredan el valor de fábrica en instalaciones que ya tengan preferencias. Las estructuras complejas sin un control específico se pueden editar en JSON.
 
 ### `series.yaml`
 

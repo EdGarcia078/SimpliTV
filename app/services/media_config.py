@@ -220,7 +220,10 @@ class ChannelScheduleConfig(BaseModel):
         json_schema_extra={"uniqueItems": True},
     )
     default_weights: ContentWeights = Field(default_factory=ContentWeights, title="Pesos por tipo")
-    slots: list[ScheduleSlot] = Field(default_factory=list, title="Franjas horarias")
+    slots: list[ScheduleSlot] = Field(
+        default_factory=list, title="Franjas horarias",
+        json_schema_extra={"x-local-only": True},
+    )
 
     @field_validator("default")
     @classmethod
@@ -242,6 +245,7 @@ class ChannelConfig(BaseModel):
         default_factory=dict,
         title="Pesos de películas sueltas",
         description="Usa rutas relativas al canal, como Movies/Akira.mp4, y pesos entre 1 y 1000.",
+        json_schema_extra={"x-local-only": True},
     )
 
     @field_validator("loose_movie_weights")
