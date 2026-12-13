@@ -42,7 +42,9 @@ from app.services.access import (
     get_or_create_user_preference,
     get_user_blocked_channel_ids,
     replace_user_blocked_channels,
+    user_can_access_channel,
 )
+from app.services.viewer_presence import report_playback
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -274,6 +276,7 @@ def record_activity(
     response: Response,
     session_cookie: Optional[str] = Cookie(None, alias=SESSION_COOKIE_NAME),
     authorization: Optional[str] = Header(None),
+    playback_channel: Optional[str] = Header(None, alias="X-SimpliTV-Playback-Channel"),
     session: Session = Depends(get_session),
 ) -> None:
     token = _request_session_token(session_cookie, authorization)
@@ -286,7 +289,7 @@ def record_activity(
     cutoff = now - timedelta(seconds=10)
     absolute_expiry = as_utc(active.absolute_expires_at)
     if active.last_activity_at is None or as_utc(active.last_activity_at) <= cutoff:
-        session.execute(
+        result = session.execute(
             update(UserSession)
             .where(
                 UserSession.id == active.id,
@@ -297,6 +300,18 @@ def record_activity(
             execution_options={"synchronize_session": False},
         )
         session.commit()
+        if (
+            result.rowcount == 1 and active.id is not None and not user.must_change_password
+            and playback_channel and len(playback_channel) <= 19
+            and playback_channel.isascii() and playback_channel.isdecimal()
+        ):
+            channel_id = int(playback_channel)
+            if (
+                0 < channel_id <= 2**63 - 1
+                and session.get(Channel, channel_id) is not None
+                and user_can_access_channel(session, user, channel_id)
+            ):
+                report_playback(active.id, active.public_id, channel_id)
     if session_cookie and session.get(AccountPolicy, POLICY_ID) is not None:
         _set_session_cookie(response, session_cookie, absolute_expiry)
 

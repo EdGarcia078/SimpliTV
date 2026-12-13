@@ -1,12 +1,12 @@
 import asyncio
-from datetime import datetime, timedelta, timezone
+from shutil import disk_usage
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import delete
-from sqlalchemy.orm import aliased
 from sqlmodel import Session, func, select
 
 from app.api.deps import get_current_admin, session_is_expired
@@ -16,7 +16,7 @@ from app.core.security import (
     SESSION_COOKIE_NAME, as_utc, get_session_absolute_expiry, hash_password, session_token_matches,
 )
 from app.db.session import get_session
-from app.models.channel import Channel, ChannelRead, ChannelState
+from app.models.channel import Channel, ChannelRead
 from app.models.access import (AccessGroup, AccessGroupCreate, AccessGroupRead, AccessGroupUpdate, GroupChannelAccess, UserAccessGroup)
 from app.models.media import MediaItem, MediaItemRead
 from app.models.preferences import UserBlockedChannel, UserPreference
@@ -59,6 +59,7 @@ from app.services.media_config import (
 )
 from app.services.media_defaults import MediaConfigKind, media_defaults_for_admin, save_media_defaults
 from app.services.scanner import bump_library_revision
+from app.services.viewer_presence import recent_sessions
 
 
 router = APIRouter(
@@ -737,8 +738,14 @@ def get_admin_stats(session: Session = Depends(get_session)):
         select(func.count(User.id)).where(User.is_active == True)  # noqa: E712
     ).one() or 0
 
+    try:
+        media_free_bytes = disk_usage(settings.MEDIA_DIR).free
+    except OSError:
+        media_free_bytes = None
+
     return {
         "media": {
+            "free_bytes": media_free_bytes,
             "total_episodes": total_items,
             "series_episodes": series_episodes,
             "total_movies": total_movies,
@@ -753,66 +760,14 @@ def get_admin_stats(session: Session = Depends(get_session)):
     }
 
 
-@router.get("/dashboard/broadcast")
-async def dashboard_broadcast(session: Session = Depends(get_session)):
-    """Read the mosaic in one query and advance only channels past their boundary."""
-    upcoming = aliased(MediaItem)
-    stmt = (
-        select(Channel, ChannelState, MediaItem, upcoming)
-        .select_from(Channel)
-        .outerjoin(ChannelState, ChannelState.channel_id == Channel.id)
-        .outerjoin(MediaItem, MediaItem.id == ChannelState.current_episode_id)
-        .outerjoin(upcoming, upcoming.id == ChannelState.next_episode_id)
-        .order_by(Channel.display_order, Channel.id)
-    )
-    now = datetime.now(timezone.utc)
-    rows = session.exec(stmt).all()
-    expired_ids = [
-        channel.id for channel, state, current, _ in rows
-        if state and current and channel.id is not None
-        and as_utc(state.started_at) + timedelta(seconds=state.duration) <= now
-    ]
-    for channel_id in expired_ids:
-        await channel_engine.get_current_state(session, channel_id)
-    if expired_ids:
-        session.expire_all()
-        rows = session.exec(stmt).all()
-
-    channels = []
-    snapshot_time = datetime.now(timezone.utc)
-    for channel, state, current, next_item in rows:
-        ends_at = as_utc(state.started_at) + timedelta(seconds=state.duration) if state and current else None
-        channels.append({
-            "id": channel.id,
-            "name": channel.name,
-            "current": _dashboard_media(current),
-            "started_at": as_utc(state.started_at) if state and current else None,
-            "next": _dashboard_media(next_item) if current else None,
-            "remaining_seconds": max(0, (ends_at - snapshot_time).total_seconds()) if ends_at else None,
-        })
-
+@router.get("/dashboard/processing")
+def dashboard_processing():
     job = normalization_manager.get_active_job()
     kind = "Normalización"
     if job is None:
         job = optimization_manager.get_active_job()
         kind = "Optimización"
-    return {
-        "channels": channels,
-        "job": {"kind": kind, "progress": job.progress} if job else None,
-    }
-
-
-def _dashboard_media(item: MediaItem | None) -> dict | None:
-    if item is None:
-        return None
-    return {
-        "id": item.id,
-        "media_title": item.media_title,
-        "episode_title": item.episode_title,
-        "media_type": item.media_type,
-        "season_number": item.season_number,
-        "episode_number": item.episode_number,
-    }
+    return {"job": {"kind": kind, "progress": job.progress} if job else None}
 
 
 @router.get(
@@ -1126,7 +1081,31 @@ async def admin_channel_now_playing(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"El canal '{channel.name}' no tiene una emisión activa.",
         )
-    return state
+    return {**state.model_dump(), "recent_viewers": _recent_channel_viewers(session, channel_id)}
+
+
+def _recent_channel_viewers(session: Session, channel_id: int) -> list[str]:
+    watching = recent_sessions(channel_id)
+    if not watching:
+        return []
+
+    session_ids = {session_id for session_id, _ in watching}
+    rows = session.exec(
+        select(UserSession, User.username)
+        .join(User, User.id == UserSession.user_id)
+        .where(
+            UserSession.id.in_(session_ids),
+            User.is_active.is_(True),
+            User.must_change_password.is_(False),
+        )
+    ).all()
+    policy = session.get(AccountPolicy, POLICY_ID)
+    now = datetime.now(timezone.utc)
+    return sorted({
+        username for active, username in rows
+        if (active.id, active.public_id) in watching
+        and not session_is_expired(active, now, policy)
+    }, key=str.casefold)
 
 
 @router.post(

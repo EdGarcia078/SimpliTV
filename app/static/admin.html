@@ -72,10 +72,10 @@
             </div>
 
             <div class="dashboard-broadcast-toolbar">
-              <p id="dashboard-broadcast-status" class="text-muted" role="status">Consultando canales…</p>
+              <p id="dashboard-broadcast-status" class="text-muted" role="status">Consultando emisión…</p>
+              <button id="dashboard-manage" class="btn-outline btn-sm" type="button" disabled>Administrar canal</button>
               <button id="dashboard-refresh" class="btn-outline btn-sm" type="button">Actualizar</button>
             </div>
-            <div id="dashboard-channels" class="dashboard-channels"></div>
             <div class="broadcast-details">
               <div class="detail-row">
                 <span class="label">Contenido Actual:</span>
@@ -90,10 +90,23 @@
                 <span id="dash-progress" class="val font-mono">00:00 / 00:00</span>
               </div>
               <div class="detail-row">
+                <span class="label">Tiempo restante</span>
+                <span id="dash-remaining" class="val font-mono">—</span>
+              </div>
+              <div class="detail-row">
+                <span class="label">Hora estimada del próximo cambio</span>
+                <time id="dash-transition" class="val">—</time>
+              </div>
+              <div class="detail-row">
                 <span class="label">Siguiente Programado:</span>
                 <span id="dash-next" class="val text-muted">—</span>
               </div>
             </div>
+            <details id="dashboard-viewers" class="dashboard-viewers" hidden>
+              <summary id="dashboard-viewer-count"></summary>
+              <p id="dashboard-viewer-names"></p>
+              <small class="text-muted">Reproducción detectada en los últimos 45 segundos.</small>
+            </details>
           </div>
 
           <!-- Quick Metrics -->
@@ -117,6 +130,7 @@
                 <span class="stat-lbl">Horas de Contenido</span>
               </div>
             </div>
+            <p class="text-muted dashboard-storage">Espacio libre en el volumen de medios · <strong id="stat-free-space">—</strong></p>
           </div>
 
           <div class="admin-card">

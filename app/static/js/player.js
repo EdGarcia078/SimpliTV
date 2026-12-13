@@ -166,6 +166,7 @@
     currentMediaItemId = null;
     currentBroadcastStartedAt = null;
     confirmedSourceChannelId = null;
+    delete video.dataset.playbackChannel;
     lastDriftSeekAt = -Infinity;
     recoveringLivePosition = false;
     video.pause();
@@ -908,6 +909,7 @@
       const broadcastRestarted = !episodeChanged && currentBroadcastStartedAt !== state.started_at;
       currentMediaItemId = ep.id;
       confirmedSourceChannelId = requestedChannelId;
+      video.dataset.playbackChannel = String(requestedChannelId);
       currentBroadcastStartedAt = state.started_at;
       serverTotalDuration = state.duration;
       initialServerOffset = state.current_time;
