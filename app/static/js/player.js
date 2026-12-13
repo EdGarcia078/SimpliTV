@@ -64,6 +64,7 @@
   let currentUser = null;
   let currentChannelId = null;
   let currentMediaItemId = null;
+  let currentBroadcastStartedAt = null;
   let serverTotalDuration = 0;
   let clientFetchTimestamp = null;
   let initialServerOffset = 0;
@@ -80,7 +81,6 @@
   const warmAttempts = new Map();
   let sourceEpoch = 0;
   let metadataHandler = null;
-  let speculativeSource = false;
   let switchTiming = null;
   let userPaused = false;
   let liveUpdatePending = false;
@@ -145,11 +145,11 @@
   }
 
   function stopVideoSource() {
-    speculativeSource = false;
     sourceEpoch++;
     if (metadataHandler) video.removeEventListener('loadedmetadata', metadataHandler);
     metadataHandler = null;
     currentMediaItemId = null;
+    currentBroadcastStartedAt = null;
     video.pause();
     video.removeAttribute('src');
     video.load();
@@ -159,10 +159,16 @@
     nextBox.classList.add('hidden');
   }
 
+  function seekToLivePosition(expectedTime) {
+    const end = Number.isFinite(video.duration) ? Math.max(0, video.duration - 0.05) : Infinity;
+    const target = Math.max(0, Math.min(expectedTime, end));
+    if (video.currentTime !== target) video.currentTime = target;
+    if (video.playbackRate !== 1) video.playbackRate = 1;
+  }
+
   function startVideoSource(ep) {
     const epoch = ++sourceEpoch;
     if (metadataHandler) video.removeEventListener('loadedmetadata', metadataHandler);
-    const target = getExpectedServerOffset();
     metadataHandler = async () => {
       if (epoch !== sourceEpoch) return;
       video.removeEventListener('loadedmetadata', metadataHandler);
@@ -170,13 +176,8 @@
       if (userPaused || pageInactive || resumePending) return;
       markSwitch('loadedmetadata');
       try {
-        const end = Number.isFinite(video.duration) ? Math.max(0, video.duration - 0.05) : Infinity;
-        const finalTarget = Math.max(0, Math.min(getExpectedServerOffset(), end));
-        if (typeof video.fastSeek === 'function') {
-          video.fastSeek(finalTarget);
-        } else {
-          video.currentTime = finalTarget;
-        }
+        // Position once using the latest offset after metadata becomes available.
+        seekToLivePosition(getExpectedServerOffset());
         await playLiveSource(epoch);
       } catch (err) {
         console.warn('Could not position the live source:', err);
@@ -184,8 +185,7 @@
     };
     video.addEventListener('loadedmetadata', metadataHandler);
     video.playbackRate = 1;
-    const fragment = target > 0 ? `#t=${target.toFixed(2)}` : '';
-    video.src = `${ep.stream_url}${fragment}`;
+    video.src = ep.stream_url;
     video.load();
   }
 
@@ -466,7 +466,7 @@
     if (userPaused) cancelStateRequest();
     clearPause();
     resumePending = true;
-    syncWithChannel(true, true);
+    syncWithChannel(true);
   }
 
   function togglePlayback() {
@@ -672,7 +672,7 @@
       stopVideoSource();
     }
     connectChannelEvents();
-    await syncWithChannel(channelChanged, showInterface);
+    await syncWithChannel(showInterface);
   }
 
   if (channelSelector) {
@@ -691,16 +691,16 @@
         switchTiming = { start: performance.now(), cacheHit: false };
         const cached = wasPaused ? null : stateCache.get(currentChannelId);
         if (cached) {
-          speculativeSource = true;
           switchTiming.cacheHit = true;
           currentMediaItemId = cached.episode.id;
+          currentBroadcastStartedAt = cached.started_at;
           serverTotalDuration = cached.duration;
           initialServerOffset = cached.current_time;
           clientFetchTimestamp = Date.now();
           startVideoSource(cached.episode);
         }
         connectChannelEvents();
-        syncWithChannel(true);
+        syncWithChannel();
       });
   }
 
@@ -765,7 +765,7 @@
   }
 
   // Fetch Channel State and Synchronize
-  async function syncWithChannel(forceSeek = false, showInterface = false) {
+  async function syncWithChannel(showInterface = false) {
     if (pageInactive || !currentChannelId) return;
     if (deferLiveUpdate()) return;
     if (isFetchingState) {
@@ -818,9 +818,7 @@
 
         // Auto poll until watcher detects files
         clearTimeout(emptyStatePollTimer);
-        emptyStatePollTimer = setTimeout(() => {
-          syncWithChannel(true);
-        }, 3500);
+        emptyStatePollTimer = setTimeout(syncWithChannel, 3500);
         return;
       }
 
@@ -840,7 +838,9 @@
 
       const ep = state.episode;
       const episodeChanged = currentMediaItemId !== ep.id;
+      const broadcastRestarted = !episodeChanged && currentBroadcastStartedAt !== state.started_at;
       currentMediaItemId = ep.id;
+      currentBroadcastStartedAt = state.started_at;
       serverTotalDuration = state.duration;
       initialServerOffset = state.current_time;
       clientFetchTimestamp = Date.now();
@@ -866,27 +866,20 @@
       // Schedule next episode transition when remaining time expires
       clearTimeout(nextMediaItemTimer);
       const remainingMs = Math.max(1000, state.remaining_time * 1000 + 400);
-      nextMediaItemTimer = setTimeout(() => {
-        syncWithChannel(true);
-      }, remainingMs);
+      nextMediaItemTimer = setTimeout(syncWithChannel, remainingMs);
 
       // Handle video source loading or seeking
       const shouldResume = resumePending;
       resumePending = false;
       if (episodeChanged || (shouldResume && video.readyState < 1)) {
         startVideoSource(ep);
-      } else if (shouldResume) {
-        const end = Number.isFinite(video.duration) ? Math.max(0, video.duration - 0.05) : Infinity;
-        video.currentTime = Math.min(getExpectedServerOffset(), end);
-        video.playbackRate = 1;
+      } else if ((shouldResume || broadcastRestarted) && video.readyState >= 1) {
+        // A channel can start a new airing of the same file, including after a skip.
+        seekToLivePosition(getExpectedServerOffset());
         playLiveSource(sourceEpoch);
-      } else if (forceSeek) {
-        const target = getExpectedServerOffset();
-        // Do not discard a useful buffer just to correct a sub-second cache
-        // estimate. loadedmetadata uses the updated offset if still loading.
-        applyDriftCorrection(target, !speculativeSource);
+      } else {
+        applyDriftCorrection(getExpectedServerOffset());
       }
-      speculativeSource = false;
 
       if (showInterface) {
         showOSD();
@@ -896,7 +889,7 @@
         stopVideoSource();
         invalidateStateCache();
         clearTimeout(emptyStatePollTimer);
-        emptyStatePollTimer = setTimeout(() => syncWithChannel(true), 3500);
+        emptyStatePollTimer = setTimeout(syncWithChannel, 3500);
         if (err.name !== 'AbortError') console.error('Channel synchronization error:', err);
       }
     } finally {
@@ -908,7 +901,7 @@
         syncRequestedWhileFetching = false;
         // Run after the current promise unwinds so an event received during a
         // fetch cannot be lost. Administrative skips therefore always win.
-        setTimeout(() => syncWithChannel(true), 0);
+        setTimeout(syncWithChannel, 0);
       }
     }
   }
@@ -928,9 +921,8 @@
     channelEventSource = source;
 
     source.addEventListener('channel-update', () => {
-      // Do not trust event payloads as playback state. Re-fetch the canonical
-      // state and force a seek/source change immediately.
-      syncWithChannel(true);
+      // Re-fetch canonical state even on reconnects and preview-only revisions.
+      if (channelEventSource === source) syncWithChannel();
     });
 
     source.onerror = () => {
@@ -1035,20 +1027,14 @@
 
   // Drift Correction Logic (Small: ignore, Moderate: playbackRate, Large: seek)
   function applyDriftCorrection(expectedTime, immediateSeek = false) {
-    if (userPaused || video.readyState < 2) return;
+    if (userPaused || video.seeking || video.ended || video.readyState < 2) return;
 
     const actual = video.currentTime;
     const diff = expectedTime - actual;
     const absDiff = Math.abs(diff);
 
     if (immediateSeek || absDiff > 8.0) {
-      // Large drift or explicit seek request -> jump directly
-      if (typeof video.fastSeek === 'function') {
-        video.fastSeek(expectedTime);
-      } else {
-        video.currentTime = expectedTime;
-      }
-      video.playbackRate = 1.0;
+      seekToLivePosition(expectedTime);
     } else if (absDiff >= 2.0 && absDiff <= 8.0) {
       // Moderate drift -> gentle speed correction without audible glitch
       if (diff > 0) {
@@ -1079,12 +1065,12 @@
     const remaining = Math.max(0, duration - current);
     timeRemaining.textContent = formatTime(remaining);
 
-    applyDriftCorrection(expected, false);
+    applyDriftCorrection(expected);
   });
 
   // When episode naturally ends
   video.addEventListener('ended', () => {
-    syncWithChannel(true);
+    syncWithChannel();
   });
 
   // After buffering or stall, resynchronize to live broadcast position
@@ -1739,7 +1725,7 @@ window.addEventListener('keydown', (e) => {
     if (!document.hidden && !video.paused) {
       // Fallback health check. Normally channel changes arrive instantly by SSE,
       // but this also recovers clients behind proxies that interrupt event streams.
-      syncWithChannel(false);
+      syncWithChannel();
     }
   }, 30000);
 
@@ -1767,7 +1753,7 @@ window.addEventListener('keydown', (e) => {
       if (generation !== pageGeneration || pageInactive) return;
       if (channels.length > 0 && currentChannelId) {
         connectChannelEvents();
-        syncWithChannel(true);
+        syncWithChannel();
       } else {
         setEmptyStateMode('no-channels');
         emptyState.classList.remove('hidden');
