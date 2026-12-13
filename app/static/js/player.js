@@ -374,6 +374,7 @@
     osdOverlay.classList.remove('hidden');
     document.body.style.cursor = 'default';
     channelSelect.classList.add('open');
+    channelSelect.closest('.channel-badge')?.classList.add('channel-select-open');
     channelSelectButton.setAttribute('aria-expanded', 'true');
     channelSelectMenu.classList.remove('hidden');
     syncChannelSelect();
@@ -385,6 +386,7 @@
   function closeChannelSelect({ restoreTimer = true } = {}) {
     if (!channelSelect || !channelSelectButton || !channelSelectMenu) return;
     channelSelect.classList.remove('open');
+    channelSelect.closest('.channel-badge')?.classList.remove('channel-select-open');
     channelSelectButton.setAttribute('aria-expanded', 'false');
     channelSelectMenu.classList.add('hidden');
     if (restoreTimer) showOSD();
