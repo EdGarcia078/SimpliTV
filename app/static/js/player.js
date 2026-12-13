@@ -65,12 +65,15 @@
   let currentChannelId = null;
   let currentMediaItemId = null;
   let currentBroadcastStartedAt = null;
+  let confirmedSourceChannelId = null;
   let serverTotalDuration = 0;
   let clientFetchTimestamp = null;
   let initialServerOffset = 0;
   let nextMediaItemTimer = null;
   let periodicSyncTimer = null;
   let emptyStatePollTimer = null;
+  let channelListRetryTimer = null;
+  let controlFailureTimer = null;
   let osdTimer = null;
   let isFetchingState = false;
   const stateCache = new ChannelStateCache();
@@ -87,6 +90,16 @@
   let resumePending = false;
   let pageInactive = false;
   let pageGeneration = 0;
+  let lastDriftSeekAt = -Infinity;
+  let recoveringLivePosition = false;
+
+  const CONTROL_REQUEST_TIMEOUT_MS = 8000;
+  const CONTROL_RETRY_MS = 3500;
+  const CONTROL_FAILURE_GRACE_MS = 5000;
+  const DRIFT_BUFFER_SECONDS = 3;
+  const DRIFT_SEEK_BUFFER_SECONDS = 1.5;
+  const DRIFT_SEEK_COOLDOWN_MS = 6000;
+  const DRIFT_HARD_LIMIT_SECONDS = 12;
 
   function markSwitch(stage) {
     if (!switchTiming) return;
@@ -145,11 +158,16 @@
   }
 
   function stopVideoSource() {
+    clearTimeout(controlFailureTimer);
+    controlFailureTimer = null;
     sourceEpoch++;
     if (metadataHandler) video.removeEventListener('loadedmetadata', metadataHandler);
     metadataHandler = null;
     currentMediaItemId = null;
     currentBroadcastStartedAt = null;
+    confirmedSourceChannelId = null;
+    lastDriftSeekAt = -Infinity;
+    recoveringLivePosition = false;
     video.pause();
     video.removeAttribute('src');
     video.load();
@@ -160,6 +178,7 @@
   }
 
   function seekToLivePosition(expectedTime) {
+    recoveringLivePosition = false;
     const end = Number.isFinite(video.duration) ? Math.max(0, video.duration - 0.05) : Infinity;
     const target = Math.max(0, Math.min(expectedTime, end));
     if (video.currentTime !== target) video.currentTime = target;
@@ -168,6 +187,7 @@
 
   function startVideoSource(ep) {
     const epoch = ++sourceEpoch;
+    lastDriftSeekAt = -Infinity;
     if (metadataHandler) video.removeEventListener('loadedmetadata', metadataHandler);
     metadataHandler = async () => {
       if (epoch !== sourceEpoch) return;
@@ -210,6 +230,7 @@
   let catalogEventSource = null;
   let accessRefreshInFlight = false;
   let accessRefreshQueued = false;
+  let accessVerificationPending = false;
   let actionFeedbackTimer = null;
   let preferencesPassword = null;
   let viewerPreferences = null;
@@ -593,19 +614,24 @@
 
   async function loadChannels() {
     const generation = pageGeneration;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), CONTROL_REQUEST_TIMEOUT_MS);
     try {
-      const res = await fetch('/api/channels', { cache: 'no-store' });
+      const res = await fetch('/api/channels', { cache: 'no-store', signal: controller.signal });
       if (generation !== pageGeneration || pageInactive) return [];
       if (res.status === 401) {
+        stopVideoSource();
         window.location.href = '/login';
         return [];
       }
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+        console.warn('Could not refresh channels:', res.status);
+        return isTransientControlStatus(res.status) ? null : [];
       }
 
       const channels = await res.json();
       if (generation !== pageGeneration || pageInactive) return [];
+      if (!Array.isArray(channels)) return null;
       if (isChannelSelectOpen()) closeChannelSelect();
       channelSelector.innerHTML = '';
 
@@ -642,17 +668,49 @@
       return channels;
     } catch (err) {
       console.error('Error loading channels', err);
-      return [];
+      return null;
+    } finally {
+      clearTimeout(timeout);
     }
   }
 
-  async function refreshPlayerChannels(showInterface = true) {
+  function isTransientControlStatus(status) {
+    return status === 408 || status === 429 || (status >= 500 && status < 600);
+  }
+
+  function preserveSourceDuringControlRetry() {
+    const remainingMs = (serverTotalDuration - getExpectedServerOffset()) * 1000;
+    if (confirmedSourceChannelId !== Number(currentChannelId) || video.ended || video.error || remainingMs <= 0) {
+      return false;
+    }
+    if (controlFailureTimer === null) {
+      controlFailureTimer = setTimeout(() => {
+        invalidateStateCache();
+        stopVideoSource();
+      }, Math.min(remainingMs, CONTROL_FAILURE_GRACE_MS));
+    }
+    return true;
+  }
+
+  function retryChannelList(showInterface, accessChanged = false) {
+    // A failed request cannot confirm access after an explicit account update.
+    if (accessChanged || !preserveSourceDuringControlRetry()) stopVideoSource();
+    clearTimeout(channelListRetryTimer);
+    channelListRetryTimer = setTimeout(() => refreshPlayerChannels(showInterface, accessChanged), CONTROL_RETRY_MS);
+  }
+
+  async function refreshPlayerChannels(showInterface = true, accessChanged = false) {
     const generation = pageGeneration;
+    clearTimeout(channelListRetryTimer);
     cancelStateRequest();
     invalidateStateCache();
     const previousChannelId = currentChannelId == null ? null : Number(currentChannelId);
     const channels = await loadChannels();
     if (generation !== pageGeneration || pageInactive) return;
+    if (channels === null) {
+      retryChannelList(showInterface, accessChanged || accessVerificationPending);
+      return;
+    }
 
     if (!channels.length || currentChannelId == null) {
       clearPause();
@@ -776,7 +834,8 @@
     const requestedChannelId = Number(currentChannelId);
     const controller = new AbortController();
     stateRequest = controller;
-    const timeout = setTimeout(() => controller.abort(), 8000);
+    const timeout = setTimeout(() => controller.abort(), CONTROL_REQUEST_TIMEOUT_MS);
+    let transientFailure = true;
 
     try {
       const response = await fetch(`/api/channels/${requestedChannelId}/now-playing`, { cache: 'no-store', signal: controller.signal });
@@ -818,20 +877,28 @@
 
         // Auto poll until watcher detects files
         clearTimeout(emptyStatePollTimer);
-        emptyStatePollTimer = setTimeout(syncWithChannel, 3500);
+        emptyStatePollTimer = setTimeout(syncWithChannel, CONTROL_RETRY_MS);
         return;
       }
 
       if (!response.ok) {
+        transientFailure = isTransientControlStatus(response.status);
         throw new Error(`HTTP ${response.status}`);
       }
 
-      clearTimeout(emptyStatePollTimer);
       const state = await response.json();
       if (controller.signal.aborted || stateRequest !== controller || requestedChannelId !== Number(currentChannelId)) {
         return;
       }
       if (deferLiveUpdate()) return;
+      if (!state?.episode?.stream_url || !Number.isFinite(state.current_time) ||
+          !Number.isFinite(state.duration) || !Number.isFinite(state.remaining_time)) {
+        throw new Error('Incomplete channel state');
+      }
+      transientFailure = false;
+      clearTimeout(emptyStatePollTimer);
+      clearTimeout(controlFailureTimer);
+      controlFailureTimer = null;
       stateCache.put(requestedChannelId, state);
       markSwitch('stateReceived');
       emptyState.classList.add('hidden');
@@ -840,6 +907,7 @@
       const episodeChanged = currentMediaItemId !== ep.id;
       const broadcastRestarted = !episodeChanged && currentBroadcastStartedAt !== state.started_at;
       currentMediaItemId = ep.id;
+      confirmedSourceChannelId = requestedChannelId;
       currentBroadcastStartedAt = state.started_at;
       serverTotalDuration = state.duration;
       initialServerOffset = state.current_time;
@@ -886,10 +954,12 @@
       }
     } catch (err) {
       if (stateRequest === controller && !deferLiveUpdate()) {
-        stopVideoSource();
-        invalidateStateCache();
+        if (!transientFailure || !preserveSourceDuringControlRetry()) {
+          stopVideoSource();
+          invalidateStateCache();
+        }
         clearTimeout(emptyStatePollTimer);
-        emptyStatePollTimer = setTimeout(syncWithChannel, 3500);
+        emptyStatePollTimer = setTimeout(syncWithChannel, CONTROL_RETRY_MS);
         if (err.name !== 'AbortError') console.error('Channel synchronization error:', err);
       }
     } finally {
@@ -958,8 +1028,9 @@
     }
   }
 
-  async function handleRealtimeAccessUpdate() {
+  async function handleRealtimeAccessUpdate(accessChanged = false) {
     if (pageInactive) return;
+    if (accessChanged) accessVerificationPending = true;
     invalidateStateCache();
     // Coalesce bursts (for example an admin changing membership and grants in the
     // same save) so the player never runs overlapping selector/state rebuilds.
@@ -972,7 +1043,9 @@
     try {
       do {
         accessRefreshQueued = false;
-        await refreshPlayerChannels(false);
+        const verifyAccess = accessVerificationPending;
+        accessVerificationPending = false;
+        await refreshPlayerChannels(false, verifyAccess);
         await refreshUnlockedViewerPreferences();
       } while (!pageInactive && accessRefreshQueued);
     } finally {
@@ -992,7 +1065,7 @@
     accessEventSource = source;
 
     source.addEventListener('access-update', () => {
-      handleRealtimeAccessUpdate();
+      handleRealtimeAccessUpdate(true);
     });
 
     source.addEventListener('session-invalid', () => {
@@ -1025,29 +1098,42 @@
     };
   }
 
-  // Drift Correction Logic (Small: ignore, Moderate: playbackRate, Large: seek)
-  function applyDriftCorrection(expectedTime, immediateSeek = false) {
-    if (userPaused || video.seeking || video.ended || video.readyState < 2) return;
-
-    const actual = video.currentTime;
-    const diff = expectedTime - actual;
-    const absDiff = Math.abs(diff);
-
-    if (immediateSeek || absDiff > 8.0) {
-      seekToLivePosition(expectedTime);
-    } else if (absDiff >= 2.0 && absDiff <= 8.0) {
-      // Moderate drift -> gentle speed correction without audible glitch
-      if (diff > 0) {
-        video.playbackRate = 1.06;
-      } else {
-        video.playbackRate = 0.94;
-      }
-    } else {
-      // Small drift (< 2s) -> normal speed
-      if (video.playbackRate !== 1.0) {
-        video.playbackRate = 1.0;
+  function bufferedSecondsAhead(ranges, position) {
+    for (let i = 0; i < ranges.length; i++) {
+      if (ranges.start(i) <= position && position < ranges.end(i)) {
+        return ranges.end(i) - position;
       }
     }
+    return 0;
+  }
+
+  function applyDriftCorrection(expectedTime, recovering = false) {
+    if (userPaused || video.seeking || video.ended || video.readyState < 2) return;
+    const diff = expectedTime - video.currentTime;
+    const absDiff = Math.abs(diff);
+    if (absDiff <= 3) recoveringLivePosition = false;
+    else if (recovering) recoveringLivePosition = true;
+    let rate = 1;
+
+    if (absDiff >= 2) {
+      const ranges = video.buffered;
+      const playbackBuffer = bufferedSecondsAhead(ranges, video.currentTime);
+      const needsSeek = absDiff > 8 || recoveringLivePosition;
+      if (needsSeek && performance.now() - lastDriftSeekAt >= DRIFT_SEEK_COOLDOWN_MS) {
+        const liveBuffer = bufferedSecondsAhead(ranges, expectedTime);
+        // A large delay may need a fresh Range request after playback stabilizes.
+        const canLeaveBuffer = absDiff > DRIFT_HARD_LIMIT_SECONDS && playbackBuffer >= DRIFT_BUFFER_SECONDS;
+        if (liveBuffer >= DRIFT_SEEK_BUFFER_SECONDS || canLeaveBuffer) {
+          lastDriftSeekAt = performance.now();
+          seekToLivePosition(expectedTime);
+          return;
+        }
+      }
+      if (playbackBuffer >= DRIFT_BUFFER_SECONDS) {
+        rate = diff > 0 ? 1.06 : 0.94;
+      }
+    }
+    if (video.playbackRate !== rate) video.playbackRate = rate;
   }
 
   // Timeupdate handler for progress bar and OSD display
@@ -1082,11 +1168,7 @@
     clearPausedFeedback();
     markSwitch('playing');
     warmNeighbors();
-    const expected = getExpectedServerOffset();
-    const diff = Math.abs(expected - video.currentTime);
-    if (diff > 3.0) {
-      applyDriftCorrection(expected, true);
-    }
+    applyDriftCorrection(getExpectedServerOffset(), true);
   });
 
   function isViewerSettingsOpen() {
@@ -1735,6 +1817,8 @@ window.addEventListener('keydown', (e) => {
     cancelStateRequest();
     clearTimeout(nextMediaItemTimer);
     clearTimeout(emptyStatePollTimer);
+    clearTimeout(channelListRetryTimer);
+    accessVerificationPending = false;
     invalidateStateCache();
     channelEventSource?.close();
     accessEventSource?.close();
@@ -1751,7 +1835,9 @@ window.addEventListener('keydown', (e) => {
       restoreAudioPreferences();
       const channels = await loadChannels();
       if (generation !== pageGeneration || pageInactive) return;
-      if (channels.length > 0 && currentChannelId) {
+      if (channels === null) {
+        retryChannelList(false);
+      } else if (channels.length > 0 && currentChannelId) {
         connectChannelEvents();
         syncWithChannel();
       } else {
