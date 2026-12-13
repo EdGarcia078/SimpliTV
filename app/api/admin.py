@@ -1,11 +1,12 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import delete
+from sqlalchemy.orm import aliased
 from sqlmodel import Session, func, select
 
 from app.api.deps import get_current_admin, session_is_expired
@@ -15,7 +16,7 @@ from app.core.security import (
     SESSION_COOKIE_NAME, as_utc, get_session_absolute_expiry, hash_password, session_token_matches,
 )
 from app.db.session import get_session
-from app.models.channel import Channel, ChannelRead
+from app.models.channel import Channel, ChannelRead, ChannelState
 from app.models.access import (AccessGroup, AccessGroupCreate, AccessGroupRead, AccessGroupUpdate, GroupChannelAccess, UserAccessGroup)
 from app.models.media import MediaItem, MediaItemRead
 from app.models.preferences import UserBlockedChannel, UserPreference
@@ -722,13 +723,13 @@ def get_admin_stats(session: Session = Depends(get_session)):
     total_movies = session.exec(
         select(func.count(MediaItem.id)).where(MediaItem.media_type == "movie")
     ).one() or 0
-    unique_series = len(
-        session.exec(
-            select(MediaItem.media_title)
-            .where(MediaItem.media_type == "episode")
-            .distinct()
-        ).all()
+    series = (
+        select(MediaItem.channel_id, MediaItem.media_title)
+        .where(MediaItem.media_type == "episode")
+        .distinct()
+        .subquery()
     )
+    unique_series = session.exec(select(func.count()).select_from(series)).one()
     total_duration = session.exec(select(func.sum(MediaItem.duration))).one() or 0.0
 
     total_users = session.exec(select(func.count(User.id))).one() or 0
@@ -749,6 +750,68 @@ def get_admin_stats(session: Session = Depends(get_session)):
             "total_users": total_users,
             "active_users": active_users,
         },
+    }
+
+
+@router.get("/dashboard/broadcast")
+async def dashboard_broadcast(session: Session = Depends(get_session)):
+    """Read the mosaic in one query and advance only channels past their boundary."""
+    upcoming = aliased(MediaItem)
+    stmt = (
+        select(Channel, ChannelState, MediaItem, upcoming)
+        .select_from(Channel)
+        .outerjoin(ChannelState, ChannelState.channel_id == Channel.id)
+        .outerjoin(MediaItem, MediaItem.id == ChannelState.current_episode_id)
+        .outerjoin(upcoming, upcoming.id == ChannelState.next_episode_id)
+        .order_by(Channel.display_order, Channel.id)
+    )
+    now = datetime.now(timezone.utc)
+    rows = session.exec(stmt).all()
+    expired_ids = [
+        channel.id for channel, state, current, _ in rows
+        if state and current and channel.id is not None
+        and as_utc(state.started_at) + timedelta(seconds=state.duration) <= now
+    ]
+    for channel_id in expired_ids:
+        await channel_engine.get_current_state(session, channel_id)
+    if expired_ids:
+        session.expire_all()
+        rows = session.exec(stmt).all()
+
+    channels = []
+    snapshot_time = datetime.now(timezone.utc)
+    for channel, state, current, next_item in rows:
+        ends_at = as_utc(state.started_at) + timedelta(seconds=state.duration) if state and current else None
+        channels.append({
+            "id": channel.id,
+            "name": channel.name,
+            "current": _dashboard_media(current),
+            "started_at": as_utc(state.started_at) if state and current else None,
+            "next": _dashboard_media(next_item) if current else None,
+            "remaining_seconds": max(0, (ends_at - snapshot_time).total_seconds()) if ends_at else None,
+        })
+
+    job = normalization_manager.get_active_job()
+    kind = "Normalización"
+    if job is None:
+        job = optimization_manager.get_active_job()
+        kind = "Optimización"
+    return {
+        "channels": channels,
+        "job": {"kind": kind, "progress": job.progress} if job else None,
+    }
+
+
+def _dashboard_media(item: MediaItem | None) -> dict | None:
+    if item is None:
+        return None
+    return {
+        "id": item.id,
+        "media_title": item.media_title,
+        "episode_title": item.episode_title,
+        "media_type": item.media_type,
+        "season_number": item.season_number,
+        "episode_number": item.episode_number,
     }
 
 

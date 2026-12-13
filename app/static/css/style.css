@@ -4099,3 +4099,56 @@ a {
 .account-sessions-list small {
   display: block;
 }
+
+.dashboard-broadcast-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-bottom: .75rem;
+}
+
+.dashboard-channels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+
+.dashboard-channel {
+  min-width: 0;
+  padding: .85rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-channel p {
+  margin: .4rem 0;
+}
+
+.dashboard-channel p strong {
+  color: var(--text-muted);
+  margin-right: .3rem;
+}
+
+.dashboard-channel .action-buttons {
+  flex-wrap: wrap;
+  margin-top: .65rem;
+}
+
+#dashboard-job:not([hidden]),
+#dashboard-update:not([hidden]) {
+  margin-top: .75rem;
+}
+
+#tab-dashboard .stats-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+#tab-dashboard .stat-box {
+  overflow-wrap: anywhere;
+}

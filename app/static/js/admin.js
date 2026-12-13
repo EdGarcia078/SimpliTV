@@ -136,6 +136,7 @@
   }
 
   function setDashboardEmpty(message = 'Sin emisión activa') {
+    detailClock = null;
     document.getElementById('dash-media').textContent = message;
     document.getElementById('dash-episode').textContent = '—';
     document.getElementById('dash-progress').textContent =
@@ -217,6 +218,7 @@
 
       await loadSelectedChannelState();
       connectCatalogEvents();
+      refreshBroadcastMosaic();
     } catch (err) {
       console.error(
         'Error inicializando panel administrativo:',
@@ -253,6 +255,8 @@
 
   async function loadSystemUpdateStatus() {
     if (!systemUpdateButton) return;
+    const notice = document.getElementById('dashboard-update');
+    notice.hidden = true;
 
     setSystemUpdateButton({
       label: 'Comprobando...',
@@ -271,6 +275,11 @@
       if (!res.ok) {
         throw new Error(getErrorMessage(data, 'No se pudo comprobar la actualización.'));
       }
+
+      notice.hidden = !data.update_available;
+      notice.textContent = data.can_update
+        ? 'Actualización pendiente. Disponible en la barra superior.'
+        : 'Actualización pendiente. Revisa el estado en la barra superior.';
 
       if (data.can_update) {
         setSystemUpdateButton({
@@ -388,7 +397,9 @@
         target.classList.add('active');
       }
 
+      clearTimeout(broadcastTimer);
       if (targetId === 'tab-dashboard') {
+        refreshBroadcastMosaic();
         await loadDashboardStats();
 
         if (channelsCache.length === 0) {
@@ -702,7 +713,8 @@
 
       document.getElementById(
         'stat-total-episodes'
-      ).textContent = data.media?.total_episodes ?? 0;
+      ).textContent = data.media?.series_episodes ?? '—';
+      document.getElementById('stat-total-movies').textContent = data.media?.total_movies ?? '—';
 
       document.getElementById(
         'stat-unique-series'
@@ -713,8 +725,8 @@
       ).textContent = `${data.media?.total_duration_hours ?? 0}h`;
 
       document.getElementById(
-        'stat-total-users'
-      ).textContent = data.users?.total_users ?? 0;
+        'stat-inactive-users'
+      ).textContent = data.users.total_users - data.users.active_users;
 
       document.getElementById(
         'stat-active-users'
@@ -726,6 +738,108 @@
       );
     }
   }
+
+  let broadcastTimer;
+  let broadcastLoading = false;
+  let mosaicSignature;
+  let selectedBroadcastSignature;
+  let detailRequest = 0;
+  let detailClock;
+  let skipInProgress = false;
+
+  function dashboardVisible() {
+    return !document.hidden && document.getElementById('tab-dashboard').classList.contains('active');
+  }
+
+  function mosaicTitle(item) {
+    if (!item) return '—';
+    return [item.media_title, item.media_type === 'episode' ? formatEpisodeDescriptor(item, true) : '',
+      item.episode_title].filter(Boolean).join(' · ');
+  }
+
+  function renderBroadcastMosaic(channels) {
+    const signature = JSON.stringify(channels.map(({ id, name, current, next }) => [id, name, current, next]));
+    if (signature === mosaicSignature) return;
+    mosaicSignature = signature;
+    document.getElementById('dashboard-channels').innerHTML = channels.map(channel => `
+      <article class="dashboard-channel">
+        <h4>${escapeHtml(channel.name)}</h4>
+        <p><strong>Ahora</strong> ${channel.current ? escapeHtml(mosaicTitle(channel.current)) : 'Sin emisión'}</p>
+        <p><strong>Siguiente</strong> ${escapeHtml(mosaicTitle(channel.next))}</p>
+        <div class="action-buttons">
+          <button class="btn-outline btn-sm" type="button" data-detail="${channel.id}">Ver detalles</button>
+          <button class="btn-outline btn-sm" type="button" data-manage="${channel.id}">Administrar</button>
+        </div>
+      </article>`).join('');
+  }
+
+  async function refreshBroadcastMosaic() {
+    clearTimeout(broadcastTimer);
+    if (currentUser?.role !== 'admin' || !dashboardVisible() || broadcastLoading) return;
+
+    broadcastLoading = true;
+    let delay = 15000;
+    const status = document.getElementById('dashboard-broadcast-status');
+    try {
+      const res = await fetch('/api/admin/dashboard/broadcast', { cache: 'no-store' });
+      if (handleAuthFailure(res)) return;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const { channels, job } = await res.json();
+      renderBroadcastMosaic(channels);
+      status.textContent = channels.length
+        ? `Actualizado a las ${new Date().toLocaleTimeString()}`
+        : 'No hay canales disponibles';
+
+      const jobButton = document.getElementById('dashboard-job');
+      jobButton.hidden = !job;
+      if (job) jobButton.textContent = `${job.kind} en curso · ${job.progress}% · Ver biblioteca`;
+
+      for (const channel of channels) {
+        if (channel.remaining_seconds !== null) {
+          delay = Math.min(delay, Math.max(5000, channel.remaining_seconds * 1000 + 250));
+        }
+      }
+
+      const selected = channels.find(channel => channel.id === currentDashboardChannelId);
+      const signature = JSON.stringify(selected && [selected.id, selected.started_at, selected.current, selected.next]);
+      if (signature !== selectedBroadcastSignature && dashboardVisible()) {
+        selectedBroadcastSignature = signature;
+        await loadSelectedChannelState();
+      }
+    } catch (err) {
+      status.textContent = 'No se pudo actualizar la emisión. Se conserva la última consulta.';
+      console.error('Error consultando el mosaico:', err);
+    } finally {
+      broadcastLoading = false;
+      if (dashboardVisible()) broadcastTimer = setTimeout(refreshBroadcastMosaic, delay);
+    }
+  }
+
+  document.getElementById('dashboard-channels').addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (button?.dataset.manage) {
+      openChannelConfigModal(Number(button.dataset.manage));
+    } else if (button?.dataset.detail) {
+      const selector = document.getElementById('admin-dash-channel');
+      if (!Array.from(selector.options).some(option => option.value === button.dataset.detail)) return;
+      selector.value = button.dataset.detail;
+      loadSelectedChannelState();
+      selector.focus();
+    }
+  });
+
+  document.getElementById('dashboard-refresh').addEventListener('click', refreshBroadcastMosaic);
+  document.getElementById('dashboard-job').addEventListener('click', () => {
+    document.querySelector('[data-tab="tab-library"]').click();
+  });
+  document.addEventListener('visibilitychange', refreshBroadcastMosaic);
+
+  setInterval(() => {
+    if (!detailClock || !dashboardVisible() || detailClock.channelId !== currentDashboardChannelId) return;
+    const { offset, duration, received } = detailClock;
+    const elapsed = Math.min(duration, offset + (performance.now() - received) / 1000);
+    document.getElementById('dash-progress').textContent = `${formatTime(elapsed)} / ${formatTime(duration)}`;
+  }, 1000);
 
   async function loadSelectedChannelState() {
     const selector =
@@ -751,11 +865,16 @@
     }
 
     currentDashboardChannelId = channelId;
+    if (detailClock?.channelId !== channelId) {
+      setDashboardEmpty('Consultando emisión…');
+      document.getElementById('btn-skip-episode').disabled = true;
+    }
 
     await loadChannelNowPlaying(channelId);
   }
 
   async function loadChannelNowPlaying(channelId) {
+    const request = ++detailRequest;
     const skipButton =
       document.getElementById('btn-skip-episode');
 
@@ -771,6 +890,8 @@
       if (handleAuthFailure(res)) {
         return;
       }
+
+      if (request !== detailRequest || channelId !== currentDashboardChannelId) return;
 
       if (res.status === 404) {
         const data = await readResponseData(res);
@@ -808,6 +929,7 @@
       }
 
       const state = await res.json();
+      if (request !== detailRequest || channelId !== currentDashboardChannelId) return;
       const ep = state.episode;
 
       if (!ep) {
@@ -834,6 +956,7 @@
             ep.episode_title ? ` — ${ep.episode_title}` : ''
           }`;
 
+      detailClock = { channelId, offset: state.current_time, duration: state.duration, received: performance.now() };
       document.getElementById(
         'dash-progress'
       ).textContent =
@@ -857,8 +980,9 @@
           'Final de cola / sin siguiente episodio';
       }
 
-      skipButton.disabled = false;
+      skipButton.disabled = skipInProgress;
     } catch (err) {
+      if (request !== detailRequest || channelId !== currentDashboardChannelId) return;
       console.error(
         'Error cargando estado del canal:',
         err
@@ -932,8 +1056,7 @@
         const originalText =
           button.textContent;
 
-        let stateReloaded = false;
-
+        skipInProgress = true;
         button.disabled = true;
         button.textContent = 'Saltando...';
 
@@ -981,7 +1104,7 @@
             ),
           ]);
 
-          stateReloaded = true;
+          refreshBroadcastMosaic();
         } catch (err) {
           console.error(
             'Error al saltar episodio:',
@@ -995,12 +1118,8 @@
           button.textContent =
             originalText;
 
-          if (
-            !stateReloaded &&
-            channelsCache.length > 0
-          ) {
-            button.disabled = false;
-          }
+          skipInProgress = false;
+          button.disabled = detailClock?.channelId !== currentDashboardChannelId;
         }
       }
     );
@@ -4309,6 +4428,7 @@
           loadGroups(),
         ]);
         await loadSelectedChannelState();
+        refreshBroadcastMosaic();
       } while (catalogRefreshQueued);
     } finally {
       catalogRefreshInFlight = false;

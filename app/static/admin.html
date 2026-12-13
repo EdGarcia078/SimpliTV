@@ -54,7 +54,7 @@
           <!-- Live Channel Card -->
           <div class="admin-card card-broadcast">
             <div class="card-header">
-              <h3>📡 Emisión Global del Canal</h3>
+              <h3>Emisión</h3>
 
               <select
                 id="admin-dash-channel"
@@ -67,10 +67,15 @@
               </select>
 
               <button id="btn-skip-episode" class="btn-accent btn-sm" type="button" disabled>
-                ⏭ Saltar Episodio
+                Saltar episodio
               </button>
             </div>
 
+            <div class="dashboard-broadcast-toolbar">
+              <p id="dashboard-broadcast-status" class="text-muted" role="status">Consultando canales…</p>
+              <button id="dashboard-refresh" class="btn-outline btn-sm" type="button">Actualizar</button>
+            </div>
+            <div id="dashboard-channels" class="dashboard-channels"></div>
             <div class="broadcast-details">
               <div class="detail-row">
                 <span class="label">Contenido Actual:</span>
@@ -96,32 +101,38 @@
             <h3>📊 Resumen de Biblioteca</h3>
             <div class="stats-row">
               <div class="stat-box">
-                <span id="stat-total-episodes" class="stat-num">0</span>
-                <span class="stat-lbl">Contenidos</span>
+                <span id="stat-total-episodes" class="stat-num">—</span>
+                <span class="stat-lbl">Episodios</span>
               </div>
               <div class="stat-box">
-                <span id="stat-unique-series" class="stat-num">0</span>
+                <span id="stat-total-movies" class="stat-num">—</span>
+                <span class="stat-lbl">Películas</span>
+              </div>
+              <div class="stat-box">
+                <span id="stat-unique-series" class="stat-num">—</span>
                 <span class="stat-lbl">Series</span>
               </div>
               <div class="stat-box">
-                <span id="stat-total-hours" class="stat-num">0h</span>
+                <span id="stat-total-hours" class="stat-num">—</span>
                 <span class="stat-lbl">Horas de Contenido</span>
               </div>
             </div>
           </div>
 
           <div class="admin-card">
-            <h3>👥 Usuarios</h3>
+            <h3>Acceso y operación</h3>
             <div class="stats-row">
               <div class="stat-box">
-                <span id="stat-total-users" class="stat-num">0</span>
-                <span class="stat-lbl">Total Registrados</span>
+                <span id="stat-inactive-users" class="stat-num">—</span>
+                <span class="stat-lbl">Cuentas deshabilitadas</span>
               </div>
               <div class="stat-box">
-                <span id="stat-active-users" class="stat-num">0</span>
-                <span class="stat-lbl">Usuarios Activos</span>
+                <span id="stat-active-users" class="stat-num">—</span>
+                <span class="stat-lbl">Cuentas habilitadas</span>
               </div>
             </div>
+            <button id="dashboard-job" class="btn-outline btn-sm" type="button" hidden></button>
+            <p id="dashboard-update" class="text-muted" hidden></p>
           </div>
         </div>
       </section>
