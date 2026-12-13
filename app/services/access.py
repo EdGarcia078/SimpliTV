@@ -99,9 +99,15 @@ def get_player_channel_ids(session: Session, user: User) -> set[int]:
 
 def user_can_access_channel(session: Session, user: User, channel_id: int) -> bool:
     """Apply group grants, user blocks, and sensitive-content preference."""
-    base = get_accessible_channel_ids(session, user)
-    if base is not None and channel_id not in base:
-        return False
+    if user.role != "admin":
+        grant = session.exec(
+            select(UserAccessGroup.group_id)
+            .join(GroupChannelAccess, GroupChannelAccess.group_id == UserAccessGroup.group_id)
+            .where(UserAccessGroup.user_id == user.id, GroupChannelAccess.channel_id == channel_id)
+            .limit(1)
+        ).first()
+        if grant is None:
+            return False
 
     blocked = session.get(UserBlockedChannel, (user.id, channel_id))
     if blocked is not None:

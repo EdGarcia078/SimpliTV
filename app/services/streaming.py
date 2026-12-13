@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.models.media import MediaItem
 
 RANGE_HEADER_REGEX = re.compile(r"^bytes=(\d*)-(\d*)$")
+INITIAL_CHUNK_LIMITS = (64 * 1024, 256 * 1024)
 
 
 def validate_file_safety(file_path: str | Path) -> Path:
@@ -119,11 +120,13 @@ async def file_chunk_generator(
                     break
                 bytes_since_access_check = 0
 
-            # Smaller initial reads for every Range request, without changing
-            # response headers, byte coverage or authorization frequency.
-            initial_limit = (64 * 1024, 256 * 1024)
-            read_size = min(chunk_size, bytes_remaining,
-                            initial_limit[block_index] if block_index < 2 else chunk_size)
+            # Preserve fast startup and stop exactly at the authorization budget,
+            # even when the next sustained read would cross it.
+            read_size = min(chunk_size, bytes_remaining)
+            if block_index < len(INITIAL_CHUNK_LIMITS):
+                read_size = min(read_size, INITIAL_CHUNK_LIMITS[block_index])
+            if access_check is not None and access_check_interval_bytes > 0:
+                read_size = min(read_size, access_check_interval_bytes - bytes_since_access_check)
             chunk = await f.read(read_size)
             if not chunk:
                 break

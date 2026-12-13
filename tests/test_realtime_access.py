@@ -1,6 +1,8 @@
+import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import get_ident
+from unittest.mock import Mock
 
 import pytest
 import yaml
@@ -8,16 +10,22 @@ from fastapi import Request
 from sqlmodel import Session, select
 
 from app.api.auth import access_events
-from app.core.security import generate_session_token, get_session_expiry, hash_password
+from app.api.channels import catalog_events
+from app.core.security import (
+    generate_session_token, get_session_absolute_expiry, get_session_expiry,
+    hash_password, session_token_key,
+)
 from app.models.access import AccessGroup, GroupChannelAccess, UserAccessGroup
 from app.models.channel import Channel
 from app.models.preferences import UserBlockedChannel, UserPreference
 from app.models.user import User, UserSession
+from app.services.access import user_can_access_channel
 from app.services.access_realtime import (
     build_user_access_fingerprint,
     build_user_access_snapshot,
 )
 from app.services.media_config import ensure_channel_config
+from app.services.scanner import bump_library_revision, get_library_revision
 
 
 def _channel(
@@ -78,6 +86,8 @@ def test_access_fingerprint_tracks_preferences_groups_and_sensitive_yaml(
     initial = build_user_access_snapshot(test_db, viewer)
     initial_fp = build_user_access_fingerprint(test_db, viewer)
     assert initial["visible_channel_ids"] == [channel_a.id]
+    assert user_can_access_channel(test_db, viewer, channel_a.id)
+    assert not user_can_access_channel(test_db, viewer, channel_b.id)
 
     # Personal channel block: another device must observe the preference change
     # even though the viewer/group objects themselves did not change.
@@ -86,6 +96,7 @@ def test_access_fingerprint_tracks_preferences_groups_and_sensitive_yaml(
     blocked_fp = build_user_access_fingerprint(test_db, viewer)
     assert blocked_fp != initial_fp
     assert build_user_access_snapshot(test_db, viewer)["visible_channel_ids"] == []
+    assert not user_can_access_channel(test_db, viewer, channel_a.id)
 
     test_db.delete(test_db.get(UserBlockedChannel, (viewer.id, channel_a.id)))
     test_db.commit()
@@ -99,6 +110,8 @@ def test_access_fingerprint_tracks_preferences_groups_and_sensitive_yaml(
     group_fp = build_user_access_fingerprint(test_db, viewer)
     assert group_fp != initial_fp
     assert build_user_access_snapshot(test_db, viewer)["visible_channel_ids"] == [channel_b.id]
+    assert not user_can_access_channel(test_db, viewer, channel_a.id)
+    assert user_can_access_channel(test_db, viewer, channel_b.id)
 
     # Editing the portable channel.yaml sensitivity flag must also be visible to
     # the realtime detector, even though that operation does not touch SQLite.
@@ -112,6 +125,7 @@ def test_access_fingerprint_tracks_preferences_groups_and_sensitive_yaml(
     sensitive_fp = build_user_access_fingerprint(test_db, viewer)
     assert sensitive_fp != group_fp
     assert build_user_access_snapshot(test_db, viewer)["visible_channel_ids"] == []
+    assert not user_can_access_channel(test_db, viewer, channel_b.id)
 
     # Enabling sensitive mode on another device restores B and changes the same
     # account-wide fingerprint.
@@ -120,6 +134,7 @@ def test_access_fingerprint_tracks_preferences_groups_and_sensitive_yaml(
     sensitive_mode_fp = build_user_access_fingerprint(test_db, viewer)
     assert sensitive_mode_fp != sensitive_fp
     assert build_user_access_snapshot(test_db, viewer)["visible_channel_ids"] == [channel_b.id]
+    assert user_can_access_channel(test_db, viewer, channel_b.id)
 
 
 @pytest.mark.asyncio
@@ -191,3 +206,46 @@ async def test_access_sse_sends_authoritative_revision_on_every_connection(
     assert await iterator.__anext__() == "event: session-invalid\ndata: {}\n\n"
     with pytest.raises(StopAsyncIteration):
         await iterator.__anext__()
+
+
+@pytest.mark.asyncio
+async def test_catalog_sse_shares_revision_and_checks_each_session(test_db, monkeypatch):
+    viewer = _viewer(test_db)
+    tokens = [generate_session_token() for _ in range(3)]
+    now = datetime.now(timezone.utc)
+    sessions = [UserSession(
+        user_id=viewer.id,
+        session_token=session_token_key(token),
+        expires_at=get_session_expiry(),
+        absolute_expires_at=get_session_absolute_expiry(now),
+    ) for token in tokens]
+    test_db.add_all(sessions)
+    test_db.commit()
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    revision_read = Mock(wraps=get_library_revision)
+    monkeypatch.setattr("app.api.channels.get_library_revision", revision_read)
+    streams = []
+    for token in tokens:
+        request = Request({"type": "http", "headers": []}, receive=receive)
+        response = await catalog_events(request, token, None, viewer, test_db)
+        stream = response.body_iterator
+        streams.append(stream)
+        assert "retry: 1000" in await anext(stream)
+        assert await anext(stream) == "event: catalog-update\ndata: 0\n\n"
+
+    revision_read.reset_mock()
+    bump_library_revision(test_db)
+    test_db.delete(sessions[-1])
+    test_db.commit()
+
+    try:
+        events = await asyncio.wait_for(
+            asyncio.gather(*(anext(stream, None) for stream in streams)), timeout=3,
+        )
+        assert events == ["event: catalog-update\ndata: 1\n\n"] * 2 + [None]
+        assert revision_read.call_count == 1
+    finally:
+        await asyncio.gather(*(stream.aclose() for stream in streams))

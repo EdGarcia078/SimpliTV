@@ -1,9 +1,12 @@
 import asyncio
 import logging
 import time
+from collections.abc import Collection
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional, Tuple
+from threading import Lock
+from typing import Dict, List, Optional
+from sqlalchemy.engine import Connection, Engine
 from sqlmodel import Session, select
 
 from app.core.config import settings
@@ -20,6 +23,11 @@ logger = logging.getLogger(__name__)
 NEIGHBOR_CACHE_MAX_SIZE = 8
 NEIGHBOR_CACHE_TTL = 20.0
 NEIGHBOR_BUFFER_END = 15.0
+NEIGHBOR_WARM_COALESCE_SECONDS = 0.25
+
+NeighborCacheKey = tuple[Engine | Connection, int, tuple[int, ...] | None]
+NeighborWarmingKey = tuple[asyncio.AbstractEventLoop, Engine | Connection, int, tuple[int, ...]]
+NeighborMedia = tuple[NowPlayingResponse, str, str, float]
 
 
 # Prevent corrupt one-second metadata or a wildly incorrect system clock from
@@ -71,13 +79,19 @@ class ChannelEngine:
         self._initialized: bool = False
         self._global_lock = asyncio.Lock()
         self._subscribers: Dict[int, set[asyncio.Queue[int]]] = {}
-        self._neighbor_cache: Dict[Tuple[int, Tuple[int, ...]], Tuple[float, List[NowPlayingResponse], float]] = {}
+        self._neighbor_cache: dict[NeighborCacheKey, tuple[float, List[NowPlayingResponse], float]] = {}
+        self._neighbor_cache_lock = Lock()
+        self._neighbor_warming_tasks: dict[NeighborWarmingKey, asyncio.Task[None]] = {}
 
     def reset(self) -> None:
         """Reset in-memory state (useful for test isolation)."""
         self._channels.clear()
         self._subscribers.clear()
-        self._neighbor_cache.clear()
+        with self._neighbor_cache_lock:
+            self._neighbor_cache.clear()
+        for task in self._neighbor_warming_tasks.values():
+            task.cancel()
+        self._neighbor_warming_tasks.clear()
         self._initialized = False
 
 
@@ -748,20 +762,27 @@ class ChannelEngine:
         self,
         session: Session,
         current_channel_id: int,
-        allowed_channel_ids: Optional[list[int]] = None,
+        allowed_channel_ids: Collection[int] | None = None,
     ) -> List[NowPlayingResponse]:
         """
-        Fetch neighbor states (up to 2 previous, 2 next relative to active channel)
-        in a single batched query. Results cached in LRU cache (max 8 entries, 20s TTL).
+        Fetch up to two states before and after the active channel, using the
+        existing short-lived neighbor cache.
         """
         if not self._initialized:
             await self.initialize(session)
+        return self._get_neighbor_states_batched(session, current_channel_id, allowed_channel_ids)
 
+    def _get_neighbor_states_batched(
+        self, session: Session, channel_id: int, allowed_channel_ids: Collection[int] | None,
+    ) -> list[NowPlayingResponse]:
         now = datetime.now(timezone.utc)
-        cache_key = (current_channel_id, tuple(sorted(allowed_channel_ids)) if allowed_channel_ids is not None else ())
+        allowed_key = tuple(sorted(allowed_channel_ids)) if allowed_channel_ids is not None else None
+        cache_key = (session.get_bind(), channel_id, allowed_key)
 
-        if cache_key in self._neighbor_cache:
-            ts, states, valid_until = self._neighbor_cache[cache_key]
+        with self._neighbor_cache_lock:
+            cached = self._neighbor_cache.get(cache_key)
+        if cached is not None:
+            ts, states, valid_until = cached
             now_ts = time.monotonic()
             if (now_ts - ts) < NEIGHBOR_CACHE_TTL and now_ts < valid_until:
                 return states
@@ -777,10 +798,10 @@ class ChannelEngine:
             return []
 
         channel_ids = [c.id for c in all_channels]
-        if current_channel_id not in channel_ids:
+        if channel_id not in channel_ids:
             return []
 
-        idx = channel_ids.index(current_channel_id)
+        idx = channel_ids.index(channel_id)
         n = len(channel_ids)
         if n <= 1:
             return []
@@ -835,39 +856,79 @@ class ChannelEngine:
         buffer_limit = max(0.0, min_remaining - NEIGHBOR_BUFFER_END)
         valid_until = now_ts + min(NEIGHBOR_CACHE_TTL, buffer_limit)
 
-        if len(self._neighbor_cache) >= NEIGHBOR_CACHE_MAX_SIZE:
-            first_k = next(iter(self._neighbor_cache))
-            self._neighbor_cache.pop(first_k, None)
-
-        self._neighbor_cache[cache_key] = (now_ts, neighbor_states, valid_until)
+        with self._neighbor_cache_lock:
+            if len(self._neighbor_cache) >= NEIGHBOR_CACHE_MAX_SIZE:
+                first_key = next(iter(self._neighbor_cache))
+                self._neighbor_cache.pop(first_key)
+            self._neighbor_cache[cache_key] = (now_ts, neighbor_states, valid_until)
         return neighbor_states
+
+    def queue_neighbor_warming(
+        self, bind: Engine | Connection, channel_id: int, allowed_channel_ids: Collection[int],
+    ) -> None:
+        if len(allowed_channel_ids) < 2 or channel_id not in allowed_channel_ids:
+            return
+        allowed = tuple(sorted(allowed_channel_ids))
+        key = (asyncio.get_running_loop(), bind, channel_id, allowed)
+        if key in self._neighbor_warming_tasks:
+            return
+
+        def read_media() -> list[NeighborMedia]:
+            # Session checkout and release both happen outside the event loop.
+            # A warming job may run while requests still occupy the pool.
+            with Session(bind) as session:
+                return self._read_neighbor_media(session, channel_id, allowed)
+
+        async def warm() -> None:
+            try:
+                media = await asyncio.to_thread(read_media)
+                await self._warm_neighbor_media(media)
+                await asyncio.sleep(NEIGHBOR_WARM_COALESCE_SECONDS)
+            except Exception:
+                logger.exception("Could not warm neighbors of channel %s", channel_id)
+            finally:
+                if self._neighbor_warming_tasks.get(key) is asyncio.current_task():
+                    self._neighbor_warming_tasks.pop(key)
+
+        self._neighbor_warming_tasks[key] = asyncio.create_task(warm())
+
+    def _read_neighbor_media(
+        self, session: Session, channel_id: int, allowed_channel_ids: Collection[int] | None,
+    ) -> list[NeighborMedia]:
+        states = self._get_neighbor_states_batched(session, channel_id, allowed_channel_ids)
+        if not states:
+            return []
+        media_ids = [state.episode.id for state in states]
+        items = session.exec(select(MediaItem).where(MediaItem.id.in_(media_ids))).all()
+        by_media = {item.id: item for item in items}
+        return [
+            (state, item.file_path, item.relative_path, item.duration)
+            for state in states if (item := by_media.get(state.episode.id)) is not None
+        ]
 
     async def warm_best_neighbor_candidate(
         self,
         session: Session,
         current_channel_id: int,
-        allowed_channel_ids: Optional[list[int]] = None,
+        allowed_channel_ids: Collection[int] | None = None,
     ) -> Optional[str]:
+        if not self._initialized:
+            await self.initialize(session)
+        media = self._read_neighbor_media(session, current_channel_id, allowed_channel_ids)
+        return await self._warm_neighbor_media(media)
+
+    async def _warm_neighbor_media(self, media: list[NeighborMedia]) -> Optional[str]:
         """
         Evaluate candidate neighbor files and select exactly ONE to warm:
         1. MP4 with index (moov) at end of file
         2. Largest file size
         3. Longest video duration
         """
-        states = await self.get_neighbor_states_batched(session, current_channel_id, allowed_channel_ids)
-        if not states:
-            return None
-
         candidates = []
-        for state in states:
-            ep = state.episode
-            media_item = session.get(MediaItem, ep.id)
-            if not media_item:
-                continue
-
-            file_path = Path(media_item.file_path)
+        for state, path, relative_path, indexed_duration in media:
+            file_path = Path(path)
             if not file_path.is_file():
-                file_path = settings.resolved_media_dir / media_item.relative_path
+                file_path = settings.resolved_media_dir / relative_path
 
             if not file_path.is_file():
                 continue
@@ -879,7 +940,7 @@ class ChannelEngine:
                 continue
 
             info = inspect_mp4(file_path)
-            duration = state.duration or media_item.duration or 0.0
+            duration = state.duration or indexed_duration or 0.0
 
             candidates.append({
                 "file_path": file_path,

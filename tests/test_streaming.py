@@ -60,8 +60,34 @@ async def test_open_stream_stops_when_periodic_access_check_is_revoked(tmp_path)
         9,
         chunk_size=4,
         access_check=lambda: next(checks, False),
-        access_check_interval_bytes=1,
+        access_check_interval_bytes=4,
     ):
         chunks.append(chunk)
 
     assert b"".join(chunks) == b"0123"
+
+
+@pytest.mark.asyncio
+async def test_large_range_preserves_startup_and_exact_revalidation_budget(tmp_path):
+    from app.services.streaming import file_chunk_generator
+
+    mib = 1024 * 1024
+    payload = bytes(range(256)) * (12 * mib // 256)
+    media_file = tmp_path / "large-range.mp4"
+    media_file.write_bytes(payload)
+    transferred = 0
+    checks = []
+
+    def access_check():
+        checks.append(transferred)
+        return len(checks) == 1
+
+    start = 73
+    chunks = []
+    async for chunk in file_chunk_generator(media_file, start, len(payload) - 7, access_check=access_check):
+        chunks.append(chunk)
+        transferred += len(chunk)
+
+    assert [len(chunk) for chunk in chunks[:3]] == [64 * 1024, 256 * 1024, 2 * mib]
+    assert checks == [0, 8 * mib]
+    assert b"".join(chunks) == payload[start:start + 8 * mib]

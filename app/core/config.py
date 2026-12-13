@@ -57,8 +57,8 @@ class Settings(BaseSettings):
         ".m4v",
     )
 
-    # Chunk size for video streaming (1MB)
-    STREAM_CHUNK_SIZE: int = 1024 * 1024
+    # Sustained video chunk size, after the smaller startup reads.
+    STREAM_CHUNK_SIZE: int = 2 * 1024 * 1024
 
     model_config = SettingsConfigDict(
         env_file=".env",

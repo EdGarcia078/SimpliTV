@@ -1,5 +1,7 @@
 import asyncio
+import logging
 from typing import List, Optional
+from weakref import WeakValueDictionary
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from sqlmodel import Session, select
@@ -18,6 +20,36 @@ from app.services.media_config import get_channel_dir, load_channel_config
 from app.services.scanner import get_library_revision
 
 router = APIRouter(prefix="/channels", tags=["Channels"])
+logger = logging.getLogger(__name__)
+CATALOG_POLL_INTERVAL = 0.5
+CATALOG_KEEP_ALIVE_INTERVAL = 15.0
+
+
+class _CatalogRevisionReader:
+    """Share the revision lookup within one polling interval and database."""
+
+    def __init__(self, bind):
+        self.bind = bind
+        self.tick = -1
+        self.task: asyncio.Task[int | None] | None = None
+
+    def _read(self) -> int | None:
+        try:
+            with Session(self.bind) as session:
+                return get_library_revision(session)
+        except Exception:
+            logger.exception("Could not read the catalog revision")
+            return None
+
+    async def read(self, tick: int) -> int | None:
+        if self.task is None or (tick > self.tick and self.task.done()):
+            self.tick = tick
+            self.task = asyncio.create_task(asyncio.to_thread(self._read))
+        # Disconnecting a viewer must leave the shared read available to others.
+        return await asyncio.shield(self.task)
+
+
+_catalog_revision_readers = WeakValueDictionary()
 
 
 def _request_session_token(session_cookie, authorization):
@@ -99,28 +131,34 @@ async def catalog_events(
 
     async def event_stream():
         nonlocal last_revision
+        loop = asyncio.get_running_loop()
+        reader_key = (loop, bind)
+        reader = _catalog_revision_readers.get(reader_key)
+        if reader is None:
+            reader = _catalog_revision_readers[reader_key] = _CatalogRevisionReader(bind)
+
         yield "retry: 1000\n\n"
         yield f"event: catalog-update\ndata: {last_revision}\n\n"
-        keep_alive = 0.0
+        last_sent = loop.time()
         while True:
             if await request.is_disconnected():
                 break
-            await asyncio.sleep(0.5)
-            keep_alive += 0.5
+            now = loop.time()
+            tick = int(now / CATALOG_POLL_INTERVAL) + 1
+            await asyncio.sleep(tick * CATALOG_POLL_INTERVAL - now)
             valid = await asyncio.to_thread(_live_user_is_valid, bind, token, user_id)
             if not valid:
                 break
-            def _check_rev():
-                with Session(bind) as live_session:
-                    return get_library_revision(live_session)
-            revision = await asyncio.to_thread(_check_rev)
+            revision = await reader.read(tick)
+            if revision is None:
+                break
             if revision != last_revision:
                 last_revision = revision
+                last_sent = loop.time()
                 yield f"event: catalog-update\ndata: {revision}\n\n"
-                keep_alive = 0.0
-            elif keep_alive >= 15.0:
+            elif loop.time() - last_sent >= CATALOG_KEEP_ALIVE_INTERVAL:
+                last_sent = loop.time()
                 yield ": keep-alive\n\n"
-                keep_alive = 0.0
 
     return StreamingResponse(
         event_stream(),
@@ -153,7 +191,7 @@ async def get_now_playing(
 
     # Trigger background warming of best neighbor candidate
     allowed = get_player_channel_ids(session, user)
-    asyncio.create_task(channel_engine.warm_best_neighbor_candidate(session, channel_id, allowed))
+    channel_engine.queue_neighbor_warming(session.get_bind(), channel_id, allowed)
 
     return state
 
