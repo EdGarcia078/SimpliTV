@@ -1690,6 +1690,13 @@
         showOSD();
       }
     });
+    volumeSlider.addEventListener('wheel', (e) => {
+      if (e.deltaY === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      changeVolume(e.deltaY < 0 ? 1 : -1);
+      showOSD();
+    }, { passive: false });
     volumeSlider.addEventListener('click', (e) => e.stopPropagation());
   }
   btnChannelPrev.addEventListener('click', (e) => {
