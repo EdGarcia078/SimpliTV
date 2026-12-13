@@ -13,55 +13,40 @@ import json
 
 from sqlmodel import Session, select
 
-from app.models.access import UserAccessGroup
 from app.models.channel import Channel
-from app.models.preferences import UserBlockedChannel, UserPreference
 from app.models.user import User
 from app.services.access import (
     channel_is_sensitive,
-    get_accessible_channel_ids,
-    get_player_channel_ids,
+    get_group_granted_channel_ids,
+    get_user_access_group_ids,
+    get_user_blocked_channel_ids,
+    get_user_sensitive_mode,
 )
 
 
 def build_user_access_snapshot(session: Session, user: User) -> dict:
     """Return a deterministic snapshot of everything that can affect the player."""
-    memberships = session.exec(
-        select(UserAccessGroup).where(UserAccessGroup.user_id == user.id)
-    ).all()
-    membership_ids = sorted(row.group_id for row in memberships)
-
-    base_access = get_accessible_channel_ids(session, user)
-    if base_access is None:
-        granted_channel_ids = sorted(session.exec(select(Channel.id)).all())
+    membership_ids = get_user_access_group_ids(session, user)
+    channels = select(Channel).order_by(Channel.display_order, Channel.id)
+    if user.role == "admin":
+        relevant_channels = session.exec(channels).all()
+        granted_ids = {channel.id for channel in relevant_channels}
     else:
-        granted_channel_ids = sorted(base_access)
+        granted_ids = get_group_granted_channel_ids(session, membership_ids)
+        relevant_channels = session.exec(channels.where(Channel.id.in_(granted_ids))).all() if granted_ids else []
 
-    blocked_channel_ids = sorted(
-        row.channel_id
-        for row in session.exec(
-            select(UserBlockedChannel).where(UserBlockedChannel.user_id == user.id)
-        ).all()
-    )
-
-    preference = session.get(UserPreference, user.id)
-    sensitive_content_enabled = bool(
-        preference and preference.sensitive_content_enabled
-    )
+    blocked_ids = get_user_blocked_channel_ids(session, user)
+    sensitive_content_enabled = get_user_sensitive_mode(session, user)
 
     # Include the portable YAML sensitive flags themselves.  This makes an admin
     # changing channel.yaml immediately observable even when no database row was
     # modified by that operation.
-    relevant_ids = set(granted_channel_ids)
-    if relevant_ids:
-        relevant_channels = session.exec(
-            select(Channel).where(Channel.id.in_(relevant_ids)).order_by(Channel.display_order, Channel.id)
-        ).all()
-    else:
-        relevant_channels = []
-    sensitive_channel_ids = sorted(
+    sensitive_ids = {
         channel.id for channel in relevant_channels if channel_is_sensitive(channel)
-    )
+    }
+    visible_ids = granted_ids - blocked_ids
+    if not sensitive_content_enabled:
+        visible_ids -= sensitive_ids
     channel_catalog = [
         {"id": channel.id, "name": channel.name}
         for channel in relevant_channels
@@ -71,13 +56,13 @@ def build_user_access_snapshot(session: Session, user: User) -> dict:
         "user_id": user.id,
         "role": user.role,
         "is_active": bool(user.is_active),
-        "group_ids": membership_ids,
-        "granted_channel_ids": granted_channel_ids,
-        "blocked_channel_ids": blocked_channel_ids,
+        "group_ids": sorted(membership_ids),
+        "granted_channel_ids": sorted(granted_ids),
+        "blocked_channel_ids": sorted(blocked_ids),
         "sensitive_content_enabled": sensitive_content_enabled,
-        "sensitive_channel_ids": sensitive_channel_ids,
+        "sensitive_channel_ids": sorted(sensitive_ids),
         "channel_catalog": channel_catalog,
-        "visible_channel_ids": sorted(get_player_channel_ids(session, user)),
+        "visible_channel_ids": sorted(visible_ids),
     }
 
 

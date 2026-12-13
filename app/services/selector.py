@@ -9,15 +9,17 @@ from app.models.channel import Channel
 from app.models.media import MediaItem
 from app.services.media_config import (
     CHANNEL_CONFIG_FILENAME,
+    EffectiveSchedule,
     effective_schedule_for_channel,
+    effective_schedule_for_config,
     get_channel_dir,
     get_franchise_relative_dir,
     get_loose_movie_relative_path,
     get_series_relative_dir,
+    load_existing_channel_config,
     load_franchise_config_for_movie,
     load_series_config_for_episode,
-    loose_movie_weight_for_channel,
-    schedule_allows_item,
+    schedule_rule_allows_item,
 )
 
 logger = logging.getLogger(__name__)
@@ -172,24 +174,19 @@ def _effective_loop(channel: Channel) -> bool:
     return bool(channel.loop)
 
 
-def _eligible_items(
-    session: Session,
-    channel: Channel,
-    *,
-    at_time: Optional[datetime] = None,
-) -> list[MediaItem]:
+def _channel_candidates(session: Session, channel: Channel) -> list[MediaItem]:
     items = list(
         session.exec(select(MediaItem).where(MediaItem.channel_id == channel.id)).all()
     )
-    if not items:
-        return []
+    if items and not _effective_loop(channel):
+        return [item for item in items if item.play_count == 0]
+    return items
 
-    if not _effective_loop(channel):
-        items = [item for item in items if item.play_count == 0]
 
+def _eligible_items(items: list[MediaItem], channel: Channel, rule: EffectiveSchedule) -> list[MediaItem]:
     scheduled = [
         item for item in items
-        if schedule_allows_item(channel, item, at_time)
+        if schedule_rule_allows_item(rule, item)
     ]
     if scheduled:
         return scheduled
@@ -198,7 +195,7 @@ def _eligible_items(
     # that was removed: first relax only that selection while preserving type.
     typed_fallback = [
         item for item in items
-        if schedule_allows_item(channel, item, at_time, ignore_filters=True)
+        if schedule_rule_allows_item(rule, item, ignore_filters=True)
     ]
     if typed_fallback:
         logger.warning(
@@ -231,7 +228,11 @@ def is_item_eligible_for_selection(
     """
     if item.channel_id != channel.id:
         return False
-    return any(candidate.id == item.id for candidate in _eligible_items(session, channel, at_time=at_time))
+    items = _channel_candidates(session, channel)
+    if not items:
+        return False
+    rule = effective_schedule_for_channel(channel, at_time)
+    return any(candidate.id == item.id for candidate in _eligible_items(items, channel, rule))
 
 
 def _select_series_start(
@@ -284,7 +285,8 @@ def _select_new_program(
     channel: Channel,
     *,
     current_item: Optional[MediaItem],
-    at_time: Optional[datetime] = None,
+    rule: EffectiveSchedule,
+    loose_movie_weights: dict[str, int],
 ) -> Optional[MediaItem]:
     """Select a weighted series, franchise, or loose movie program."""
     if not items:
@@ -327,7 +329,8 @@ def _select_new_program(
     for key, movie in loose_movies.items():
         program = ("movie", key)
         programs.append(program)
-        program_weights[program] = loose_movie_weight_for_channel(channel, movie)
+        relative = get_loose_movie_relative_path(movie.relative_path, movie.media_type)
+        program_weights[program] = loose_movie_weights.get(relative, 1) if relative is not None else 1
         program_total_plays[program] = max(0, int(movie.play_count or 0))
 
     if not programs:
@@ -349,7 +352,6 @@ def _select_new_program(
 
     # Type weights are applied first; per-series/franchise/movie weights are
     # applied only among programs of the selected type.
-    rule = effective_schedule_for_channel(channel, at_time)
     by_type = {
         "series": [program for program in programs if program[0] == "series"],
         "movies": [program for program in programs if program[0] in {"franchise", "movie"}],
@@ -408,9 +410,12 @@ def select_next_episode(
     if not channel:
         return None
 
-    items = _eligible_items(session, channel, at_time=at_time)
+    items = _channel_candidates(session, channel)
     if not items:
         return None
+    config = load_existing_channel_config(channel)
+    rule = effective_schedule_for_config(config, at_time)
+    items = _eligible_items(items, channel, rule)
 
     current_item = (
         session.get(MediaItem, current_episode_id)
@@ -423,7 +428,7 @@ def select_next_episode(
     # A series block continues chronologically regardless of random/sequential
     # start mode, but only while that same series remains valid for the next slot.
     if current_item is not None and _media_kind(current_item) == "series":
-        if schedule_allows_item(channel, current_item, at_time):
+        if schedule_rule_allows_item(rule, current_item):
             same_show = [
                 item for item in items
                 if _media_kind(item) == "series"
@@ -447,5 +452,6 @@ def select_next_episode(
         items,
         channel,
         current_item=current_item,
-        at_time=at_time,
+        rule=rule,
+        loose_movie_weights=config.loose_movie_weights if config is not None else {},
     )

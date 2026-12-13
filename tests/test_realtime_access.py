@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import get_ident
 
 import pytest
 import yaml
 from fastapi import Request
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.api.auth import access_events
 from app.core.security import generate_session_token, get_session_expiry, hash_password
@@ -125,6 +126,7 @@ def test_access_fingerprint_tracks_preferences_groups_and_sensitive_yaml(
 async def test_access_sse_sends_authoritative_revision_on_every_connection(
     test_db: Session,
     sample_media_dir: Path,
+    monkeypatch,
 ):
     viewer = _viewer(test_db)
     channel = _channel(test_db, sample_media_dir, "Realtime SSE")
@@ -144,6 +146,14 @@ async def test_access_sse_sends_authoritative_revision_on_every_connection(
         )
     )
     test_db.commit()
+    event_loop_thread = get_ident()
+    fingerprint_threads = []
+
+    def fingerprint(session, user):
+        fingerprint_threads.append(get_ident())
+        return build_user_access_fingerprint(session, user)
+
+    monkeypatch.setattr("app.api.auth.build_user_access_fingerprint", fingerprint)
 
     async def receive():
         return {"type": "http.request", "body": b"", "more_body": False}
@@ -173,4 +183,11 @@ async def test_access_sse_sends_authoritative_revision_on_every_connection(
     changed = await iterator.__anext__()
     assert "event: access-update" in changed
     assert '"initial": true' not in changed
-    await iterator.aclose()
+    assert len(fingerprint_threads) == 2
+    assert event_loop_thread not in fingerprint_threads
+
+    test_db.delete(test_db.exec(select(UserSession)).one())
+    test_db.commit()
+    assert await iterator.__anext__() == "event: session-invalid\ndata: {}\n\n"
+    with pytest.raises(StopAsyncIteration):
+        await iterator.__anext__()

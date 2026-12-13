@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Tuple
 
-from sqlmodel import Session, select
+from sqlmodel import Session, func, select
 
 from app.core.config import settings
 from app.models.access import GroupChannelAccess
@@ -138,9 +138,9 @@ def _is_temporary_name(name: str) -> bool:
     return name.casefold().endswith(_TEMPORARY_SUFFIXES)
 
 
-def _prepare_channel_directory(channel_dir: Path, defaults: MediaDefaults) -> None:
+def _prepare_channel_directory(channel_dir: Path, defaults: MediaDefaults) -> str:
     """Prepare the canonical channel scaffold without activating an empty channel."""
-    load_channel_config(channel_dir, defaults.get("channel"))
+    config = load_channel_config(channel_dir, defaults.get("channel"))
     existing_dirs = [p for p in channel_dir.iterdir() if p.is_dir()]
 
     # Reuse case-insensitive user-created folders instead of creating both
@@ -172,6 +172,8 @@ def _prepare_channel_directory(channel_dir: Path, defaults: MediaDefaults) -> No
         for franchise_dir in movies_root.iterdir():
             if not _is_temporary_name(franchise_dir.name) and franchise_dir.is_dir():
                 ensure_franchise_config(franchise_dir, defaults.get("franchise"))
+
+    return config.name.strip() or channel_dir.name
 
 
 def _get_or_create_channel(session: Session, channel_folder: str, channel_name: str) -> Channel:
@@ -238,10 +240,7 @@ def _get_or_create_channel(session: Session, channel_folder: str, channel_name: 
 
 def _ensure_channel_identity_counter(session: Session) -> ChannelIdentityCounter:
     counter = session.get(ChannelIdentityCounter, 1)
-    highest_existing = max(
-        (channel.id or 0 for channel in session.exec(select(Channel)).all()),
-        default=0,
-    )
+    highest_existing = session.exec(select(func.max(Channel.id))).one() or 0
     required_next = highest_existing + 1
     if counter is None:
         counter = ChannelIdentityCounter(id=1, next_id=required_next)
@@ -265,10 +264,7 @@ def _allocate_channel_id(session: Session) -> int:
 
 def _ensure_media_identity_counter(session: Session) -> MediaIdentityCounter:
     counter = session.get(MediaIdentityCounter, 1)
-    highest_existing = max(
-        (item.id or 0 for item in session.exec(select(MediaItem)).all()),
-        default=0,
-    )
+    highest_existing = session.exec(select(func.max(MediaItem.id))).one() or 0
     required_next = highest_existing + 1
     if counter is None:
         counter = MediaIdentityCounter(id=1, next_id=required_next)
@@ -292,6 +288,7 @@ def _allocate_media_id(session: Session) -> int:
 
 def parse_media_path(
     file_path: Path, root_dir: Path, *, defaults: MediaDefaults | None = None,
+    folder_names: dict[Path, str] | None = None,
 ) -> Optional[ParsedMedia]:
     """Parse only the canonical SimpliTV media hierarchy.
 
@@ -321,9 +318,17 @@ def parse_media_path(
         return None
 
     defaults = defaults or {}
+    if folder_names is None:
+        folder_names = {}
+
+    def folder_name(directory: Path, load_config, kind: str) -> str:
+        if directory not in folder_names:
+            config = load_config(directory, defaults.get(kind))
+            folder_names[directory] = config.name.strip() or directory.name
+        return folder_names[directory]
+
     channel_folder = channel_dir.name
-    config = load_channel_config(channel_dir, defaults.get("channel"))
-    channel_name = config.name.strip() or channel_folder
+    channel_name = folder_name(channel_dir, load_channel_config, "channel")
     category = parts[1].casefold()
 
     if category == "movies":
@@ -339,8 +344,7 @@ def parse_media_path(
         # Channel/Movies/Franchise/file.ext
         if len(parts) == 4:
             franchise_dir = root_dir / parts[0] / parts[1] / parts[2]
-            franchise_config = load_franchise_config(franchise_dir, defaults.get("franchise"))
-            franchise_name = franchise_config.name.strip() or franchise_dir.name
+            franchise_name = folder_name(franchise_dir, load_franchise_config, "franchise")
             return ParsedMedia(
                 channel_folder=channel_folder,
                 channel_name=channel_name,
@@ -355,8 +359,7 @@ def parse_media_path(
         if len(parts) not in {4, 5}:
             return None
         series_dir = root_dir / parts[0] / parts[1] / parts[2]
-        series_config = load_series_config(series_dir, defaults.get("series"))
-        show_name = series_config.name.strip() or series_dir.name
+        show_name = folder_name(series_dir, load_series_config, "series")
 
         if len(parts) == 4:
             # The physical hierarchy is authoritative: S01E01 directly in the
@@ -870,18 +873,18 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
     deleted_count = 0
     channels_added = 0
     channels_deleted = 0
-    found_relative_paths: set[str] = set()
     defaults = read_media_defaults(session)
     _ensure_channel_identity_counter(session)
-    _ensure_media_identity_counter(session)
+    media_identity = _ensure_media_identity_counter(session)
 
     # Every top-level directory is a prepared channel candidate. It receives the
     # portable scaffold immediately but is activated in SQLite only after at
     # least one canonical media file is found.
+    folder_names: dict[Path, str] = {}
     for channel_dir in sorted(
         p for p in target_dir.iterdir() if not _is_temporary_name(p.name) and p.is_dir()
     ):
-        _prepare_channel_directory(channel_dir, defaults)
+        folder_names[channel_dir] = _prepare_channel_directory(channel_dir, defaults)
 
     media_files: list[Path] = []
     walk_errors: list[OSError] = []
@@ -903,7 +906,7 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
             rel_path = file_path.relative_to(target_dir).as_posix()
         except ValueError:
             continue
-        parsed = parse_media_path(file_path, target_dir, defaults=defaults)
+        parsed = parse_media_path(file_path, target_dir, defaults=defaults, folder_names=folder_names)
         if parsed is None:
             logger.warning("Ignoring media outside the canonical hierarchy: %s", rel_path)
             continue
@@ -923,12 +926,13 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
             )
         active_names[normalized_name] = parsed.channel_folder
 
-    initial_channel_ids = {channel.id for channel in session.exec(select(Channel)).all()}
+    indexed_channels = session.exec(select(Channel)).all()
+    initial_channel_ids = {channel.id for channel in indexed_channels}
 
     # Remove channels which are no longer active before creating replacements.
     # This also releases unique display names for a newly created channel. A
     # paired live rename is remapped by move_indexed_path before this scan.
-    for channel in session.exec(select(Channel)).all():
+    for channel in indexed_channels:
         folder = channel.folder_name or channel.name
         if folder in active_channel_folders:
             continue
@@ -944,20 +948,21 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
         channels_deleted += 1
     session.flush()
 
+    unmatched_media = {item.relative_path: item for item in session.exec(select(MediaItem)).all()}
+    active_channels: dict[str, Channel] = {}
     for file_path, rel_path, parsed in parsed_files:
         scanned_count += 1
-        found_relative_paths.add(rel_path)
         file_stat = file_path.stat()
         file_size = file_stat.st_size
         file_mtime_ns = file_stat.st_mtime_ns
-        existing = session.exec(
-            select(MediaItem).where(MediaItem.relative_path == rel_path)
-        ).first()
+        existing = unmatched_media.pop(rel_path, None)
 
-        channel = _get_or_create_channel(session, parsed.channel_folder, parsed.channel_name)
-        if channel.id not in initial_channel_ids:
-            initial_channel_ids.add(channel.id)
-            channels_added += 1
+        channel = active_channels.get(parsed.channel_folder)
+        if channel is None:
+            channel = _get_or_create_channel(session, parsed.channel_folder, parsed.channel_name)
+            active_channels[parsed.channel_folder] = channel
+            if channel.id not in initial_channel_ids:
+                channels_added += 1
         ep_num = parsed.episode_number
         if parsed.media_type == "episode" and ep_num == 0:
             ep_num = _sequential_episode_number(file_path)
@@ -965,7 +970,7 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
         if existing is None:
             meta = await extract_metadata(file_path)
             session.add(MediaItem(
-                id=_allocate_media_id(session),
+                id=media_identity.next_id,
                 channel_id=channel.id,
                 media_title=parsed.title,
                 season_number=parsed.season_number,
@@ -986,6 +991,7 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
                 created_at=datetime.now(timezone.utc),
                 updated_at=datetime.now(timezone.utc),
             ))
+            media_identity.next_id += 1
             added_count += 1
             continue
 
@@ -1020,26 +1026,20 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
             session.add(existing)
             updated_count += 1
 
-    remaining_stale = [
-        db_item for db_item in session.exec(select(MediaItem)).all()
-        if db_item.relative_path not in found_relative_paths
-    ]
+    remaining_stale = list(unmatched_media.values())
     _prepare_removed_media(session, remaining_stale)
     for db_item in remaining_stale:
-        if db_item.relative_path not in found_relative_paths:
-            session.delete(db_item)
-            deleted_count += 1
+        session.delete(db_item)
+        deleted_count += 1
 
     session.flush()
 
     config_pruned = False
 
     # Defensive second pass for historical orphan channels.
+    populated_channel_ids = set(session.exec(select(MediaItem.channel_id).distinct()).all())
     for channel in session.exec(select(Channel)).all():
-        has_media = session.exec(
-            select(MediaItem.id).where(MediaItem.channel_id == channel.id).limit(1)
-        ).first()
-        if has_media is not None:
+        if channel.id in populated_channel_ids:
             channel_dir = target_dir / (channel.folder_name or channel.name)
             if channel_dir.is_dir():
                 config_pruned = (
@@ -1065,7 +1065,7 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
         bump_library_revision(session)
     session.commit()
 
-    total_items = len(session.exec(select(MediaItem)).all())
+    total_items = session.exec(select(func.count(MediaItem.id))).one()
     elapsed = round(time.time() - start_time, 3)
     logger.info(
         "Library scan complete in %.3fs: %s scanned, %s added, %s updated, %s deleted, "

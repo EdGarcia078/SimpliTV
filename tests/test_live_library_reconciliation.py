@@ -5,11 +5,12 @@ import yaml
 from sqlmodel import Session, select
 
 from app.api.media import to_media_item_read
+from app.core.config import settings
 from app.models.access import AccessGroup, GroupChannelAccess
 from app.models.channel import Channel
 from app.models.media import MediaItem
 from app.services.channel import ChannelEngine
-from app.services.media_config import load_channel_config, load_series_config
+from app.services.media_config import load_channel_config, load_series_config, save_series_config
 from app.services.scanner import move_indexed_path, scan_library
 from app.services.watcher import MediaWatcher
 
@@ -202,6 +203,41 @@ async def test_series_folder_rename_preserves_name_identity_history_and_yaml_ref
     assert moved.media_title == "Nombre visible"
     assert load_series_config(new_series).name == "Nombre visible"
     assert config.schedule.slots[0].programming.series.items == ["Series/new-folder"]
+
+
+@pytest.mark.asyncio
+async def test_full_scan_reloads_series_config_and_keeps_live_media_identity(
+    test_db, tmp_path, fake_metadata, monkeypatch,
+):
+    monkeypatch.setattr(settings, "MEDIA_DIR", tmp_path)
+    series = tmp_path / "Canal" / "Series" / "Show"
+    original = _media(series / "E01.mp4")
+    copying = _media(series / "E02.mp4.part")
+    result = await scan_library(test_db, tmp_path)
+    assert result.added_count == result.total_episodes == 1
+    channel = test_db.exec(select(Channel)).one()
+
+    engine = ChannelEngine()
+    await engine.initialize(test_db)
+    before = await engine.get_current_state(test_db, channel.id)
+    assert before is not None
+
+    config = load_series_config(series)
+    config.name = "Renamed show"
+    save_series_config(series, config)
+    copying.rename(series / "E02.mp4")
+    result = await scan_library(test_db, tmp_path)
+    await engine.notify_library_changed(test_db)
+    after = await engine.get_current_state(test_db, channel.id)
+    assert after is not None
+    assert (result.added_count, result.updated_count, result.total_episodes) == (1, 1, 2)
+    assert after.started_at == before.started_at
+    assert after.episode.id == before.episode.id
+    assert after.episode.play_count == before.episode.play_count
+    items = test_db.exec(select(MediaItem).order_by(MediaItem.episode_number)).all()
+    assert items[0].file_path == str(original)
+    assert [item.media_title for item in items] == ["Renamed show", "Renamed show"]
+    assert items[0].id < items[1].id
 
 
 @pytest.mark.asyncio

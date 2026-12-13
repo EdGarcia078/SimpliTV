@@ -9,6 +9,22 @@ from app.models.user import User
 from app.services.media_config import get_channel_dir, load_channel_config
 
 
+def get_user_access_group_ids(session: Session, user: User) -> list[int]:
+    return list(session.exec(
+        select(UserAccessGroup.group_id).where(UserAccessGroup.user_id == user.id)
+    ).all())
+
+
+def get_group_granted_channel_ids(session: Session, group_ids: list[int]) -> set[int]:
+    if not group_ids:
+        return set()
+    return set(session.exec(
+        select(GroupChannelAccess.channel_id)
+        .where(GroupChannelAccess.group_id.in_(group_ids))
+        .distinct()
+    ).all())
+
+
 def get_accessible_channel_ids(session: Session, user: User) -> set[int] | None:
     """Return channel IDs granted by access groups. ``None`` means unrestricted.
 
@@ -19,20 +35,8 @@ def get_accessible_channel_ids(session: Session, user: User) -> set[int] | None:
     if user.role == "admin":
         return None
 
-    memberships = session.exec(
-        select(UserAccessGroup).where(UserAccessGroup.user_id == user.id)
-    ).all()
-    if not memberships:
-        # Viewers must belong to at least one access group. A legacy or otherwise
-        # inconsistent viewer without memberships gets no channel access rather
-        # than falling back to unrestricted access.
-        return set()
-
-    group_ids = [membership.group_id for membership in memberships]
-    grants = session.exec(
-        select(GroupChannelAccess).where(GroupChannelAccess.group_id.in_(group_ids))
-    ).all()
-    return {grant.channel_id for grant in grants}
+    # An empty membership list grants no channels, including for legacy viewers.
+    return get_group_granted_channel_ids(session, get_user_access_group_ids(session, user))
 
 
 def get_or_create_user_preference(session: Session, user: User) -> UserPreference:
@@ -51,10 +55,9 @@ def get_user_sensitive_mode(session: Session, user: User) -> bool:
 
 
 def get_user_blocked_channel_ids(session: Session, user: User) -> set[int]:
-    rows = session.exec(
-        select(UserBlockedChannel).where(UserBlockedChannel.user_id == user.id)
-    ).all()
-    return {row.channel_id for row in rows}
+    return set(session.exec(
+        select(UserBlockedChannel.channel_id).where(UserBlockedChannel.user_id == user.id)
+    ).all())
 
 
 def channel_is_sensitive(channel: Channel) -> bool:

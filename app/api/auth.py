@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, update
 from sqlmodel import Session, select
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import (
     _find_valid_user_session,
@@ -356,7 +357,19 @@ async def access_events(
     """Push an SSE event whenever this account's channel authorization changes."""
     bind = session.get_bind()
     user_id = current_user.id
-    last_fingerprint = build_user_access_fingerprint(session, current_user)
+    last_fingerprint = await run_in_threadpool(build_user_access_fingerprint, session, current_user)
+
+    def check_access() -> Optional[str]:
+        if not session_cookie:
+            return None
+        with Session(bind) as live_session:
+            active_session = _find_valid_user_session(live_session, session_cookie)
+            if active_session is None or active_session.user_id != user_id:
+                return None
+            live_user = live_session.get(User, user_id)
+            if live_user is None or not live_user.is_active or live_user.must_change_password:
+                return None
+            return build_user_access_fingerprint(live_session, live_user)
 
     async def event_stream():
         nonlocal last_fingerprint
@@ -372,24 +385,10 @@ async def access_events(
             await asyncio.sleep(0.5)
             keep_alive_elapsed += 0.5
 
-            with Session(bind) as live_session:
-                if not session_cookie:
-                    yield "event: session-invalid\ndata: {}\n\n"
-                    break
-
-                active_session = _find_valid_user_session(live_session, session_cookie)
-                live_user = live_session.get(User, user_id)
-                if (
-                    active_session is None
-                    or active_session.user_id != user_id
-                    or live_user is None
-                    or not live_user.is_active
-                    or live_user.must_change_password
-                ):
-                    yield "event: session-invalid\ndata: {}\n\n"
-                    break
-
-                fingerprint = build_user_access_fingerprint(live_session, live_user)
+            fingerprint = await run_in_threadpool(check_access)
+            if fingerprint is None:
+                yield "event: session-invalid\ndata: {}\n\n"
+                break
 
             if fingerprint != last_fingerprint:
                 last_fingerprint = fingerprint

@@ -1,5 +1,6 @@
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from sqlmodel import select
@@ -273,9 +274,20 @@ async def test_franchise_and_loose_movie_weights_compete(test_db, test_temp_dir,
     monkeypatch.setattr("app.services.selector.random.choices", choose_highest)
     monkeypatch.setattr("app.services.selector.random.choice", lambda seq: seq[0])
     channel = test_db.exec(select(Channel).where(Channel.folder_name == "Canal")).one()
+    channel_loader = Mock(wraps=load_channel_config)
+    monkeypatch.setattr("app.services.media_config.load_channel_config", channel_loader)
     selected = select_next_episode(test_db, channel.id)
     assert selected is not None
     assert selected.media_title == "Loose"
+    channel_loader.assert_called_once_with(root / "Canal")
+
+    channel_cfg.loose_movie_weights["Movies/Loose.mp4"] = 1
+    save_channel_config(root / "Canal", channel_cfg)
+    channel_loader.reset_mock()
+    selected = select_next_episode(test_db, channel.id)
+    assert selected is not None
+    assert selected.media_title == "Film"
+    channel_loader.assert_called_once_with(root / "Canal")
 
 
 def test_admin_persists_advanced_configuration_to_yaml(client, test_db, sample_media_dir):

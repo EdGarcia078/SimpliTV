@@ -636,32 +636,33 @@ def _slot_effective_schedule(slot: ScheduleSlot) -> EffectiveSchedule:
     )
 
 
-def effective_schedule_for_channel(channel, moment: Optional[datetime] = None, media_dir: Optional[Path] = None) -> EffectiveSchedule:
+def load_existing_channel_config(channel, media_dir: Optional[Path] = None) -> Optional[ChannelConfig]:
+    channel_dir = get_channel_dir(
+        getattr(channel, "folder_name", None), channel.name, media_dir
+    )
+    return load_channel_config(channel_dir) if channel_dir.exists() else None
+
+
+def effective_schedule_for_config(config: Optional[ChannelConfig], moment: Optional[datetime] = None) -> EffectiveSchedule:
     """Resolve the first schedule slot that applies at *moment*.
 
     A slot has exactly one mutually-exclusive mode per media type: off, all,
     only selected, or all except selected. Identifiers are channel-relative paths,
     so the rule survives visible-name changes and full-channel exports.
     """
-    channel_dir = get_channel_dir(
-        getattr(channel, "folder_name", None),
-        channel.name,
-        media_dir,
-    )
-    if not channel_dir.exists():
+    if config is None:
         return EffectiveSchedule(content=frozenset({"series", "movies"}))
 
-    config = load_channel_config(channel_dir)
-    when = moment or datetime.now().astimezone()
-    if when.tzinfo is None:
-        when = when.astimezone()
-    else:
-        when = when.astimezone()
+    when = (moment or datetime.now()).astimezone()
 
     for slot in config.schedule.slots:
         if _slot_contains(slot, when):
             return _slot_effective_schedule(slot)
     return _default_effective_schedule(config.schedule.default, config.schedule.default_weights)
+
+
+def effective_schedule_for_channel(channel, moment: Optional[datetime] = None, media_dir: Optional[Path] = None) -> EffectiveSchedule:
+    return effective_schedule_for_config(load_existing_channel_config(channel, media_dir), moment)
 
 
 def allowed_content_for_channel(channel, moment: Optional[datetime] = None, media_dir: Optional[Path] = None) -> set[str]:
@@ -670,6 +671,10 @@ def allowed_content_for_channel(channel, moment: Optional[datetime] = None, medi
 
 def schedule_allows_item(channel, item, moment: Optional[datetime] = None, media_dir: Optional[Path] = None, *, ignore_filters: bool = False) -> bool:
     rule = effective_schedule_for_channel(channel, moment, media_dir)
+    return schedule_rule_allows_item(rule, item, ignore_filters=ignore_filters)
+
+
+def schedule_rule_allows_item(rule: EffectiveSchedule, item, *, ignore_filters: bool = False) -> bool:
     media_type = getattr(item, "media_type", "episode")
 
     if media_type == "movie":
@@ -702,8 +707,5 @@ def loose_movie_weight_for_channel(channel, item, media_dir: Optional[Path] = No
     )
     if relative is None:
         return 1
-    channel_dir = get_channel_dir(getattr(channel, "folder_name", None), channel.name, media_dir)
-    if not channel_dir.exists():
-        return 1
-    config = load_channel_config(channel_dir)
-    return max(1, int(config.loose_movie_weights.get(relative, 1)))
+    config = load_existing_channel_config(channel, media_dir)
+    return config.loose_movie_weights.get(relative, 1) if config is not None else 1
