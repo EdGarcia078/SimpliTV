@@ -93,6 +93,13 @@ def test_appearance_rejects_invalid_drafts_without_publishing(admin_client):
         assert admin_client.get(endpoint).json() == before
 
 
+def test_public_appearance_only_exposes_branding(unauth_client):
+    response = unauth_client.get("/api/appearance")
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert set(response.json()) == {"appearance", "css", "logo_url", "logo_type", "apple_icon"}
+
+
 def test_viewers_cannot_edit_appearance(auth_client):
     response = auth_client.put("/api/admin/appearance", json={})
     assert response.status_code == 403

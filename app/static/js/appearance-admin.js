@@ -112,16 +112,7 @@
         body: JSON.stringify({ appearance, logo_action: logoAction, logo: draftLogo.split(',')[1] }),
       });
       fillAppearance(result);
-      const brand = document.querySelector('.admin-brand');
-      brand.querySelector('[data-app-name]').textContent = result.appearance.name;
-      brand.querySelector('.app-brand-logo').src = result.logo_url;
-      const favicon = document.querySelector('link[rel="icon"]');
-      favicon.type = result.logo_url.endsWith('.webp') ? 'image/webp' : 'image/png';
-      favicon.href = result.logo_url;
-      document.title = 'Panel de Administración — ' + result.appearance.name;
-      for (const [property, value] of Object.entries(result.css)) {
-        document.documentElement.style.setProperty(property, value);
-      }
+      window.SimpliTVAppearance.apply(result);
       status.textContent = 'Apariencia guardada.';
     } catch (error) {
       status.textContent = error.message || 'No se pudo guardar la apariencia.';

@@ -62,6 +62,7 @@ from app.services.media_config import (
     save_series_config,
 )
 from app.services.media_defaults import MediaConfigKind, media_defaults_for_admin, save_media_defaults
+from app.services.client_assets import appearance_assets, with_asset_version
 from app.services.scanner import bump_library_revision
 from app.services.viewer_presence import recent_sessions
 
@@ -74,13 +75,10 @@ router = APIRouter(
 
 
 def appearance_for_admin(session: Session) -> dict:
-    appearance, logo_hash = load_appearance(session)
     return {
-        "appearance": appearance,
-        "logo_url": logo_url(logo_hash),
-        "css": appearance.css_values(),
+        **appearance_assets(*load_appearance(session)),
         "defaults": Appearance(),
-        "default_logo_url": logo_url(None),
+        "default_logo_url": with_asset_version(logo_url(None)),
     }
 
 

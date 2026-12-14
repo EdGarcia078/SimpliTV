@@ -46,6 +46,7 @@ def render_client_page(filename: str) -> str:
         '<meta name="apple-mobile-web-app-title" content="{{appearance_name}}" />\n'
         '<link rel="manifest" href="/manifest.webmanifest" />\n'
         '<link rel="apple-touch-icon" href="{{appearance_apple_icon}}" />\n'
+        '<script src="/static/js/appearance-live.js" defer></script>\n'
         '<script src="/static/js/pwa.js" defer></script>\n'
         '<script src="/static/js/version-watch.js" defer></script>\n'
     )
@@ -65,17 +66,27 @@ def render_client_page(filename: str) -> str:
     )
 
 
+def appearance_assets(appearance: Appearance, logo_hash: str | None) -> dict:
+    return {
+        "appearance": appearance.model_dump(),
+        "css": appearance.css_values(),
+        "logo_url": logo_url(logo_hash) if logo_hash else with_asset_version(logo_url(None)),
+        "logo_type": "image/webp" if logo_hash else "image/png",
+        "apple_icon": pwa_icon_url(logo_hash, "apple") if logo_hash else with_asset_version("/static/icons/apple-touch-icon.png"),
+    }
+
+
 def client_page(filename: str, appearance: Appearance, logo_hash: str | None) -> HTMLResponse:
     """Serve an HTML shell that browsers must revalidate on navigation."""
     html = render_client_page(filename)
-    logo = logo_url(logo_hash) if logo_hash else with_asset_version(logo_url(None))
-    css = ";".join(f"{key}:{value}" for key, value in appearance.css_values().items())
+    assets = appearance_assets(appearance, logo_hash)
+    css = ";".join(f"{key}:{value}" for key, value in assets["css"].items())
     replacements = {
         "name": escape(appearance.name),
         "background": appearance.background,
-        "apple_icon": pwa_icon_url(logo_hash, "apple") if logo_hash else with_asset_version("/static/icons/apple-touch-icon.png"),
-        "logo": escape(logo),
-        "logo_type": "image/webp" if logo_hash else "image/png",
+        "apple_icon": assets["apple_icon"],
+        "logo": escape(assets["logo_url"]),
+        "logo_type": assets["logo_type"],
         "theme": f'<style id="appearance-theme">:root{{{css}}}</style>',
     }
     html = re.sub(r"\{\{appearance_(\w+)\}\}", lambda m: replacements[m[1]], html)

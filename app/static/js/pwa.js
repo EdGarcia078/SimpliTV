@@ -175,6 +175,7 @@
 
     document.addEventListener('visibilitychange', checkAppearance);
     window.addEventListener('focus', checkAppearance);
+    window.addEventListener('simplitv:appearance-changed', checkAppearance);
     window.addEventListener('pageshow', checkAppearance);
     window.addEventListener('simplitv:pwa-statechange', checkAppearance);
   }

@@ -1,4 +1,5 @@
 import asyncio
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import get_ident
@@ -24,6 +25,7 @@ from app.services.access_realtime import (
     build_user_access_fingerprint,
     build_user_access_snapshot,
 )
+from app.services.appearance import Appearance, AppearanceUpdate, save_appearance
 from app.services.media_config import ensure_channel_config
 from app.services.scanner import bump_library_revision, get_library_revision
 
@@ -236,6 +238,10 @@ async def test_catalog_sse_shares_revision_and_checks_each_session(test_db, monk
         assert "retry: 1000" in await anext(stream)
         assert await anext(stream) == "event: catalog-update\ndata: 0\n\n"
 
+        initial = await anext(stream)
+        assert initial.startswith("event: appearance-update\n")
+        assert json.loads(initial.splitlines()[1][6:])["appearance"]["name"] == "SimpliTV"
+
     revision_read.reset_mock()
     bump_library_revision(test_db)
     test_db.delete(sessions[-1])
@@ -247,5 +253,22 @@ async def test_catalog_sse_shares_revision_and_checks_each_session(test_db, monk
         )
         assert events == ["event: catalog-update\ndata: 1\n\n"] * 2 + [None]
         assert revision_read.call_count == 1
+        changed = Appearance(name="Canal Ed", accent="#37d9c0")
+        save_appearance(test_db, AppearanceUpdate(appearance=changed, logo_action="keep"))
+        event = await asyncio.wait_for(anext(streams[0]), timeout=3)
+        assert event.startswith("event: appearance-update\n")
+        assert json.loads(event.splitlines()[1][6:])["appearance"] == changed.model_dump()
+
+        save_appearance(test_db, AppearanceUpdate(appearance=Appearance(), logo_action="remove"))
+        event = await asyncio.wait_for(anext(streams[0]), timeout=3)
+        assert event == initial
+
+        request = Request({"type": "http", "headers": []}, receive=receive)
+        response = await catalog_events(request, tokens[0], None, viewer, test_db)
+        reconnected = response.body_iterator
+        streams.append(reconnected)
+        await anext(reconnected)
+        assert await anext(reconnected) == "event: catalog-update\ndata: 1\n\n"
+        assert await anext(reconnected) == initial
     finally:
         await asyncio.gather(*(stream.aclose() for stream in streams))

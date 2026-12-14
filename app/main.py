@@ -18,7 +18,7 @@ from app.services.appearance import (
     PWA_ICON_SIZES, InstallationAppearance, load_appearance, render_pwa_icon,
 )
 from app.services.channel import channel_engine
-from app.services.client_assets import STATIC_DIR, client_page, static_cache_control
+from app.services.client_assets import STATIC_DIR, appearance_assets, client_page, static_cache_control
 from app.services.pwa import service_worker_script, web_app_manifest
 from app.services.runtime_version import runtime_version
 from app.services.scanner import scan_library
@@ -190,6 +190,12 @@ def health_check():
         },
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.get("/api/appearance", include_in_schema=False)
+def get_public_appearance(db: Session = Depends(get_session)):
+    """Return only the branding already visible on the sign-in page."""
+    return appearance_assets(*load_appearance(db))
 
 
 @app.get("/appearance/logo/{digest}.webp", include_in_schema=False)

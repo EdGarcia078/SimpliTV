@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 from typing import List, Optional
 from weakref import WeakValueDictionary
@@ -14,6 +15,8 @@ from app.core.security import SESSION_COOKIE_NAME
 from app.db.session import get_session
 from app.models.channel import Channel, ChannelRead, NowPlayingResponse
 from app.models.user import User
+from app.services.appearance import load_appearance
+from app.services.client_assets import appearance_assets
 from app.services.channel import channel_engine
 from app.services.access import get_player_channel_ids, require_channel_access, user_can_access_channel
 from app.services.media_config import get_channel_dir, load_channel_config
@@ -25,23 +28,28 @@ CATALOG_POLL_INTERVAL = 0.5
 CATALOG_KEEP_ALIVE_INTERVAL = 15.0
 
 
+def _appearance_event(session: Session) -> str:
+    payload = appearance_assets(*load_appearance(session))
+    return f"event: appearance-update\ndata: {json.dumps(payload, separators=(',', ':'))}\n\n"
+
+
 class _CatalogRevisionReader:
     """Share the revision lookup within one polling interval and database."""
 
     def __init__(self, bind):
         self.bind = bind
         self.tick = -1
-        self.task: asyncio.Task[int | None] | None = None
+        self.task: asyncio.Task[tuple[int, str] | None] | None = None
 
-    def _read(self) -> int | None:
+    def _read(self) -> tuple[int, str] | None:
         try:
             with Session(self.bind) as session:
-                return get_library_revision(session)
+                return get_library_revision(session), _appearance_event(session)
         except Exception:
             logger.exception("Could not read the catalog revision")
             return None
 
-    async def read(self, tick: int) -> int | None:
+    async def read(self, tick: int) -> tuple[int, str] | None:
         if self.task is None or (tick > self.tick and self.task.done()):
             self.tick = tick
             self.task = asyncio.create_task(asyncio.to_thread(self._read))
@@ -128,9 +136,10 @@ async def catalog_events(
     user_id = user.id
     token = _request_session_token(session_cookie, authorization)
     last_revision = get_library_revision(session)
+    last_appearance = _appearance_event(session)
 
     async def event_stream():
-        nonlocal last_revision
+        nonlocal last_revision, last_appearance
         loop = asyncio.get_running_loop()
         reader_key = (loop, bind)
         reader = _catalog_revision_readers.get(reader_key)
@@ -139,6 +148,7 @@ async def catalog_events(
 
         yield "retry: 1000\n\n"
         yield f"event: catalog-update\ndata: {last_revision}\n\n"
+        yield last_appearance
         last_sent = loop.time()
         while True:
             if await request.is_disconnected():
@@ -149,14 +159,19 @@ async def catalog_events(
             valid = await asyncio.to_thread(_live_user_is_valid, bind, token, user_id)
             if not valid:
                 break
-            revision = await reader.read(tick)
-            if revision is None:
+            state = await reader.read(tick)
+            if state is None:
                 break
+            revision, appearance = state
             if revision != last_revision:
                 last_revision = revision
                 last_sent = loop.time()
                 yield f"event: catalog-update\ndata: {revision}\n\n"
-            elif loop.time() - last_sent >= CATALOG_KEEP_ALIVE_INTERVAL:
+            if appearance != last_appearance:
+                last_appearance = appearance
+                last_sent = loop.time()
+                yield appearance
+            if loop.time() - last_sent >= CATALOG_KEEP_ALIVE_INTERVAL:
                 last_sent = loop.time()
                 yield ": keep-alive\n\n"
 

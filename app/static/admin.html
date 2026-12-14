@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Panel de Administración — {{appearance_name}}</title>
+  <title data-appearance-title="Panel de Administración — {name}">Panel de Administración — {{appearance_name}}</title>
   <link rel="stylesheet" href="/static/css/style.css" />
   {{appearance_theme}}
   <link rel="icon" type="{{appearance_logo_type}}" href="{{appearance_logo}}">
@@ -14,7 +14,7 @@
     <header class="admin-header">
       <div class="admin-brand">
         <div class="channel-badge">
-          <img class="app-brand-logo" src="{{appearance_logo}}" alt="">
+          <img class="app-brand-logo" data-appearance-logo src="{{appearance_logo}}" alt="">
           <span class="channel-name" data-app-name>{{appearance_name}}</span>
         </div>
         <span class="admin-title">Panel de Administración</span>

@@ -4429,6 +4429,7 @@
     if (typeof EventSource === 'undefined') return;
 
     catalogEventSource = new EventSource('/api/channels/catalog-events');
+    window.dispatchEvent(new CustomEvent('simplitv:catalog-source', { detail: catalogEventSource }));
     catalogEventSource.addEventListener('catalog-update', refreshAdminCatalog);
     catalogEventSource.onerror = () => {
       // EventSource reconnects automatically and receives the latest revision.

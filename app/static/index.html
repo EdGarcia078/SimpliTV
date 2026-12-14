@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>{{appearance_name}} — Emisión Global</title>
+  <title data-appearance-title="{name} — Emisión Global">{{appearance_name}} — Emisión Global</title>
   <link rel="stylesheet" href="/static/css/style.css" />
   {{appearance_theme}}
   <link rel="icon" type="{{appearance_logo_type}}" href="{{appearance_logo}}">
@@ -183,7 +183,7 @@
           <div class="viewer-settings-header">
             <div>
               <h2 id="viewer-settings-title">Cuenta</h2>
-              <div class="app-brand-inline"><img class="app-brand-logo" src="{{appearance_logo}}" alt=""> {{appearance_name}}</div>
+              <div class="app-brand-inline"><img class="app-brand-logo" data-appearance-logo src="{{appearance_logo}}" alt=""> <span data-app-name>{{appearance_name}}</span></div>
               <p>Gestiona tu perfil y los canales que aparecen en este reproductor.</p>
             </div>
             <button id="btn-close-settings" class="settings-close-btn" type="button" aria-label="Cerrar">×</button>
