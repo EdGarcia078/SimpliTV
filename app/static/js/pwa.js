@@ -109,6 +109,78 @@
     }
   }
 
+  function setupAppearanceReview() {
+    const section = document.getElementById('pwa-appearance');
+    if (!section) return;
+
+    const status = document.getElementById('pwa-appearance-status');
+    const help = document.getElementById('pwa-appearance-help');
+    const reviewed = document.getElementById('pwa-appearance-reviewed');
+    const storageKey = 'simplitv:pwa-reviewed-appearance';
+    let reviewedIdentity = null;
+    let publishedIdentity = null;
+    let checking = false;
+
+    try {
+      reviewedIdentity = window.localStorage.getItem(storageKey);
+    } catch {
+      // A review still applies to this window when storage is unavailable.
+    }
+
+    function render() {
+      section.classList.toggle('hidden', !isStandalone());
+      const needsReview = publishedIdentity !== null && publishedIdentity !== reviewedIdentity;
+      reviewed.classList.toggle('hidden', !needsReview);
+      status.textContent = needsReview
+        ? (reviewedIdentity ? 'Hay un nombre o icono publicado para revisar.' : 'Revisa el nombre y el icono de tu app instalada.')
+        : '';
+    }
+
+    async function checkAppearance() {
+      render();
+      if (!isStandalone() || document.hidden || checking) return;
+
+      const manifestLink = document.querySelector('link[rel="manifest"]');
+      if (!manifestLink) return;
+      checking = true;
+      try {
+        const response = await fetch(manifestLink.href, { cache: 'no-cache' });
+        if (!response.ok) return;
+        const manifest = await response.json();
+        if (typeof manifest.name !== 'string' || !Array.isArray(manifest.icons)) return;
+        const iconPaths = manifest.icons.map(icon => new URL(icon.src, manifestLink.href).pathname);
+        publishedIdentity = JSON.stringify([manifest.name, manifest.short_name, iconPaths]);
+        render();
+      } catch {
+        // The app menu stays available when the manifest cannot be reached.
+      } finally {
+        checking = false;
+      }
+    }
+
+    const platform = detectPlatform();
+    help.textContent = platform === 'ios'
+      ? 'Si el icono o el nombre anterior sigue en la pantalla de inicio, elimina ese acceso y vuelve a añadir la app desde Safari.'
+      : 'Cierra y vuelve a abrir la app. Si el menú de la app ofrece revisar una actualización, ábrela y confirma el cambio. Si el nombre o el icono siguen igual y el navegador no ofrece actualizar, puedes volver a instalar la app desde el mismo sitio.';
+
+    reviewed.addEventListener('click', () => {
+      reviewedIdentity = publishedIdentity;
+      try {
+        window.localStorage.setItem(storageKey, reviewedIdentity);
+      } catch {
+        // The review still lasts until this window closes.
+      }
+      render();
+    });
+
+    document.addEventListener('visibilitychange', checkAppearance);
+    window.addEventListener('focus', checkAppearance);
+    window.addEventListener('pageshow', checkAppearance);
+    window.addEventListener('simplitv:pwa-statechange', checkAppearance);
+  }
+
+  setupAppearanceReview();
+
   // Service workers require a secure context. Keeping registration a no-op on
   // plain LAN HTTP preserves SimpliTV's normal browser mode without errors.
   if (window.isSecureContext && 'serviceWorker' in navigator) {
