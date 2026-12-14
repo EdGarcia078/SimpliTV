@@ -2762,6 +2762,7 @@ a {
 
 .viewer-settings-header h2 {
   margin: 0;
+  color: var(--primary-accent);
   font-size: 1.35rem;
 }
 
@@ -2782,15 +2783,27 @@ a {
   place-items: center;
   border: 1px solid var(--border-color);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.05);
-  color: #fff;
   font-size: 1.5rem;
   line-height: 1;
   cursor: pointer;
 }
 
-.settings-close-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
+.settings-close-btn,
+.viewer-settings-panel .btn-secondary {
+  background: var(--bg-color);
+  color: var(--text-main);
+}
+
+.settings-close-btn:hover,
+.viewer-settings-panel .btn-secondary:hover {
+  border-color: var(--primary-accent);
+  color: var(--primary-accent);
+}
+
+.viewer-settings-panel button:focus-visible,
+.blocked-channel-checkbox:focus-visible {
+  outline: 2px solid var(--primary-accent);
+  outline-offset: 2px;
 }
 
 .viewer-settings-scroll {
@@ -2829,7 +2842,7 @@ a {
   flex-direction: column;
   gap: 0.42rem;
   min-width: 0;
-  color: #dfe4ea;
+  color: var(--text-main);
   font-size: 0.82rem;
   font-weight: 600;
 }
@@ -2846,14 +2859,14 @@ a {
   border: 1px solid var(--border-color);
   border-radius: 9px;
   outline: none;
-  background: rgba(0, 0, 0, 0.28);
-  color: #fff;
+  background: var(--bg-color);
+  color: var(--text-main);
   font: inherit;
   font-size: 0.9rem;
 }
 
 .settings-field input:focus {
-  border-color: rgba(255, 255, 255, 0.32);
+  border-color: var(--primary-accent);
 }
 
 .settings-section-actions {
@@ -2887,7 +2900,12 @@ a {
   padding: 0.9rem;
   border: 1px solid var(--border-color);
   border-radius: 12px;
-  background: rgba(0, 0, 0, 0.16);
+  background: var(--bg-color);
+}
+
+.settings-unlock-box input,
+.settings-unlock-box .btn-secondary {
+  background: var(--surface-color);
 }
 
 .settings-unlock-box .settings-message {
@@ -2910,12 +2928,12 @@ a {
   padding: 0.65rem 0.8rem;
   border: 1px solid var(--border-color);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--bg-color);
   cursor: pointer;
 }
 
 .blocked-channel-row:hover {
-  background: rgba(255, 255, 255, 0.055);
+  border-color: var(--primary-accent);
 }
 
 .blocked-channel-name {
@@ -2963,22 +2981,18 @@ a {
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-color);
   border-radius: 50%;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.28);
+  background: var(--bg-color);
+  color: var(--text-muted);
   cursor: pointer;
   transition: opacity 0.2s ease, color 0.2s ease, background 0.2s ease;
 }
 
-.sensitive-eye-toggle:hover {
-  color: rgba(255, 255, 255, 0.58);
-  background: rgba(255, 255, 255, 0.035);
-}
-
+.sensitive-eye-toggle:hover,
 .sensitive-eye-toggle.active {
-  color: rgba(255, 255, 255, 0.78);
-  background: rgba(255, 255, 255, 0.055);
+  border-color: var(--primary-accent);
+  color: var(--primary-accent);
 }
 
 .sensitive-eye-toggle .eye-open {
