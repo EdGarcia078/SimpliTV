@@ -1079,22 +1079,9 @@
             return;
           }
 
-          const librarySearch =
-            document.getElementById(
-              'library-search'
-            );
-
-          await Promise.all([
-            loadChannelNowPlaying(
-              channelId
-            ),
-            loadDashboardStats(),
-            loadLibrary(
-              librarySearch
-                ? librarySearch.value.trim()
-                : ''
-            ),
-          ]);
+          if (dashboardVisible() && channelId === currentDashboardChannelId) {
+            await loadSelectedChannelState();
+          }
 
         } catch (err) {
           console.error(

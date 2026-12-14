@@ -1139,6 +1139,11 @@
     if (video.playbackRate !== rate) video.playbackRate = rate;
   }
 
+  function updateTimeLabel(element, seconds) {
+    const text = formatTime(seconds);
+    if (element.textContent !== text) element.textContent = text;
+  }
+
   // Timeupdate handler for progress bar and OSD display
   video.addEventListener('timeupdate', () => {
     if (userPaused) return;
@@ -1148,11 +1153,11 @@
 
     const pct = (current / duration) * 100;
     progressBar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
-    timeCurrent.textContent = formatTime(current);
-    timeDuration.textContent = formatTime(duration);
+    updateTimeLabel(timeCurrent, current);
+    updateTimeLabel(timeDuration, duration);
 
     const remaining = Math.max(0, duration - current);
-    timeRemaining.textContent = formatTime(remaining);
+    updateTimeLabel(timeRemaining, remaining);
 
     applyDriftCorrection(expected);
   });

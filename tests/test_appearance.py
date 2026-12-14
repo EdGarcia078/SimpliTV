@@ -1,7 +1,11 @@
 from base64 import b64encode
 from io import BytesIO
 
+import pytest
 from PIL import Image
+from sqlmodel import Session
+
+from app.services.appearance import Appearance, AppearanceUpdate, load_appearance, save_appearance
 
 
 def png_logo(color="blue"):
@@ -14,6 +18,8 @@ def png_logo(color="blue"):
 def test_appearance_publish_and_restore(admin_client):
     endpoint = "/api/admin/appearance"
     defaults = admin_client.get(endpoint).json()["defaults"]
+    baseline = admin_client.get("/api/appearance")
+    original_etag = baseline.headers["etag"]
     original_manifest = admin_client.get("/manifest.webmanifest").json()
     original_icons = [admin_client.get(icon["src"]).content for icon in original_manifest["icons"]]
     appearance = {**defaults, "name": "Ed <TV>", "accent": "#37D9C0", "background": "#111111"}
@@ -21,6 +27,10 @@ def test_appearance_publish_and_restore(admin_client):
         "appearance": appearance, "logo_action": "replace", "logo": png_logo(),
     })
     assert saved.status_code == 200, saved.text
+    published = admin_client.get("/api/appearance", headers={"If-None-Match": original_etag})
+    assert published.status_code == 200
+    assert published.json()["appearance"] == saved.json()["appearance"]
+    assert published.headers["etag"] != original_etag
     logo_url = saved.json()["logo_url"]
     assert logo_url.startswith("/appearance/logo/")
     logo = admin_client.get(logo_url)
@@ -72,6 +82,9 @@ def test_appearance_publish_and_restore(admin_client):
     })
     assert restored.status_code == 200
     assert restored.json()["appearance"] == defaults
+    restored_public = admin_client.get("/api/appearance", headers={"If-None-Match": original_etag})
+    assert restored_public.status_code == 304
+    assert restored_public.content == b""
     assert restored.json()["logo_url"] == restored.json()["default_logo_url"]
     assert admin_client.get(logo_url).status_code == 404
     restored_manifest = admin_client.get("/manifest.webmanifest").json()
@@ -98,8 +111,27 @@ def test_public_appearance_only_exposes_branding(unauth_client):
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
     assert set(response.json()) == {"appearance", "css", "logo_url", "logo_type", "apple_icon"}
+    unchanged = unauth_client.get("/api/appearance", headers={"If-None-Match": response.headers["etag"]})
+    assert unchanged.status_code == 304
+    assert unchanged.content == b""
+    assert unchanged.headers["cache-control"] == "no-store"
 
 
 def test_viewers_cannot_edit_appearance(auth_client):
     response = auth_client.put("/api/admin/appearance", json={})
     assert response.status_code == 403
+
+
+def test_failed_appearance_commit_keeps_published_snapshot(test_db, monkeypatch):
+    original = load_appearance(test_db)
+
+    def fail_commit():
+        raise RuntimeError("commit failed")
+
+    with Session(test_db.get_bind()) as writer:
+        monkeypatch.setattr(writer, "commit", fail_commit)
+        update = AppearanceUpdate(appearance=Appearance(name="Failed appearance"), logo_action="keep")
+        with pytest.raises(RuntimeError, match="commit failed"):
+            save_appearance(writer, update)
+
+    assert load_appearance(test_db) == original

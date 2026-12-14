@@ -5,7 +5,9 @@ from binascii import Error as Base64Error
 from functools import lru_cache
 from hashlib import sha256
 from io import BytesIO
+from threading import Lock
 from typing import Annotated, Literal
+from weakref import WeakKeyDictionary
 
 from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field as InputField, field_validator, model_validator
@@ -36,7 +38,7 @@ def contrast(first: str, second: str) -> float:
 
 
 class Appearance(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     name: Annotated[str, InputField(min_length=1, max_length=48)] = "SimpliTV"
     accent: Color = "#ff4757"
@@ -99,7 +101,7 @@ class InstallationAppearance(SQLModel, table=True):
     logo: bytes | None = Field(default=None, sa_column=Column(LargeBinary, nullable=True))
 
 
-def load_appearance(session: Session) -> tuple[Appearance, str | None]:
+def _read_appearance(session: Session) -> tuple[Appearance, str | None]:
     row = session.exec(select(
         InstallationAppearance.name, InstallationAppearance.accent,
         InstallationAppearance.background, InstallationAppearance.surface,
@@ -108,6 +110,29 @@ def load_appearance(session: Session) -> tuple[Appearance, str | None]:
     if row is None:
         return Appearance(), None
     return Appearance(name=row.name, accent=row.accent, background=row.background, surface=row.surface), row.logo_hash
+
+
+# The application publishes appearance from a single process. Keep test and
+# installation databases isolated, and release snapshots when engines go away.
+_published_appearance = WeakKeyDictionary()
+_publication_lock = Lock()
+_snapshot_lock = Lock()
+
+
+def load_appearance(session: Session) -> tuple[Appearance, str | None]:
+    bind = session.get_bind()
+    with _snapshot_lock:
+        snapshot = _published_appearance.get(bind)
+    if snapshot is not None:
+        return snapshot
+
+    # A cold read must not replace a snapshot published by a concurrent save.
+    with _publication_lock, _snapshot_lock:
+        snapshot = _published_appearance.get(bind)
+        if snapshot is None:
+            snapshot = _read_appearance(session)
+            _published_appearance[bind] = snapshot
+        return snapshot
 
 
 def logo_url(logo_hash: str | None) -> str:
@@ -170,5 +195,10 @@ def save_appearance(session: Session, update: AppearanceUpdate) -> None:
         values.update(logo=None, logo_hash=None)
 
     statement = insert(InstallationAppearance).values(id=1, **values)
-    session.exec(statement.on_conflict_do_update(index_elements=["id"], set_=values))
-    session.commit()
+    bind = session.get_bind()
+    with _publication_lock:
+        session.exec(statement.on_conflict_do_update(index_elements=["id"], set_=values))
+        snapshot = _read_appearance(session)
+        session.commit()
+        with _snapshot_lock:
+            _published_appearance[bind] = snapshot

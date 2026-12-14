@@ -25,6 +25,7 @@ from app.services.access_realtime import (
     build_user_access_fingerprint,
     build_user_access_snapshot,
 )
+from app.services import appearance
 from app.services.appearance import Appearance, AppearanceUpdate, save_appearance
 from app.services.media_config import ensure_channel_config
 from app.services.scanner import bump_library_revision, get_library_revision
@@ -229,6 +230,8 @@ async def test_catalog_sse_shares_revision_and_checks_each_session(test_db, monk
 
     revision_read = Mock(wraps=get_library_revision)
     monkeypatch.setattr("app.api.channels.get_library_revision", revision_read)
+    appearance_read = Mock(wraps=appearance._read_appearance)
+    monkeypatch.setattr(appearance, "_read_appearance", appearance_read)
     streams = []
     for token in tokens:
         request = Request({"type": "http", "headers": []}, receive=receive)
@@ -253,6 +256,7 @@ async def test_catalog_sse_shares_revision_and_checks_each_session(test_db, monk
         )
         assert events == ["event: catalog-update\ndata: 1\n\n"] * 2 + [None]
         assert revision_read.call_count == 1
+        assert appearance_read.call_count == 1
         changed = Appearance(name="Canal Ed", accent="#37d9c0")
         save_appearance(test_db, AppearanceUpdate(appearance=changed, logo_action="keep"))
         event = await asyncio.wait_for(anext(streams[0]), timeout=3)

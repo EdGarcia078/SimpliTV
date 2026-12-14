@@ -6,7 +6,8 @@ from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import delete
+from sqlalchemy import case, delete
+from sqlalchemy.orm import load_only
 from starlette.concurrency import run_in_threadpool
 from sqlmodel import Session, func, select
 
@@ -762,13 +763,12 @@ def get_admin_stats(session: Session = Depends(get_session)):
     El estado de emisión de cada canal se obtiene por separado mediante:
     GET /api/channels/{channel_id}/now-playing
     """
-    total_items = session.exec(select(func.count(MediaItem.id))).one() or 0
-    series_episodes = session.exec(
-        select(func.count(MediaItem.id)).where(MediaItem.media_type == "episode")
-    ).one() or 0
-    total_movies = session.exec(
-        select(func.count(MediaItem.id)).where(MediaItem.media_type == "movie")
-    ).one() or 0
+    total_items, series_episodes, total_movies, total_duration = session.exec(select(
+        func.count(MediaItem.id),
+        func.count(case((MediaItem.media_type == "episode", 1))),
+        func.count(case((MediaItem.media_type == "movie", 1))),
+        func.coalesce(func.sum(MediaItem.duration), 0.0),
+    )).one()
     series = (
         select(MediaItem.channel_id, MediaItem.media_title)
         .where(MediaItem.media_type == "episode")
@@ -776,12 +776,11 @@ def get_admin_stats(session: Session = Depends(get_session)):
         .subquery()
     )
     unique_series = session.exec(select(func.count()).select_from(series)).one()
-    total_duration = session.exec(select(func.sum(MediaItem.duration))).one() or 0.0
 
-    total_users = session.exec(select(func.count(User.id))).one() or 0
-    active_users = session.exec(
-        select(func.count(User.id)).where(User.is_active == True)  # noqa: E712
-    ).one() or 0
+    total_users, active_users = session.exec(select(
+        func.count(User.id),
+        func.count(case((User.is_active.is_(True), 1))),
+    )).one()
 
     try:
         media_free_bytes = disk_usage(settings.MEDIA_DIR).free
@@ -1137,6 +1136,10 @@ def _recent_channel_viewers(session: Session, channel_id: int) -> list[str]:
     session_ids = {session_id for session_id, _ in watching}
     rows = session.exec(
         select(UserSession, User.username)
+        .options(load_only(
+            UserSession.id, UserSession.public_id, UserSession.created_at,
+            UserSession.expires_at, UserSession.absolute_expires_at, UserSession.last_activity_at,
+        ))
         .join(User, User.id == UserSession.user_id)
         .where(
             UserSession.id.in_(session_ids),

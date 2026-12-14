@@ -14,6 +14,7 @@
   let source;
   let lastEvent = 0;
   let reading = false;
+  let etag = null;
 
   function apply(payload) {
     const { appearance, css, logo_url: logo, apple_icon: touchIcon, logo_type: logoType } = payload;
@@ -49,10 +50,14 @@
     reading = true;
     const startedAfter = lastEvent;
     try {
-      const response = await fetch('/api/appearance', { cache: 'no-store' });
-      if (!response.ok) return;
+      const headers = etag ? { 'If-None-Match': etag } : {};
+      const response = await fetch('/api/appearance', { cache: 'no-store', headers });
+      if (response.status === 304 || !response.ok) return;
       const payload = await response.json();
-      if (startedAfter === lastEvent) apply(payload);
+      if (startedAfter === lastEvent) {
+        apply(payload);
+        etag = response.headers.get('ETag');
+      }
     } catch {
       // The next event, poll or return to the page can recover the update.
     } finally {
@@ -63,6 +68,7 @@
   window.SimpliTVAppearance = Object.freeze({
     apply(payload) {
       lastEvent += 1;
+      etag = null;
       apply(payload);
     },
   });

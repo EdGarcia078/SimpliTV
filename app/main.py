@@ -18,7 +18,7 @@ from app.services.appearance import (
     PWA_ICON_SIZES, InstallationAppearance, load_appearance, render_pwa_icon,
 )
 from app.services.channel import channel_engine
-from app.services.client_assets import STATIC_DIR, appearance_assets, client_page, static_cache_control
+from app.services.client_assets import STATIC_DIR, appearance_wire, client_page, static_cache_control
 from app.services.pwa import service_worker_script, web_app_manifest
 from app.services.runtime_version import runtime_version
 from app.services.scanner import scan_library
@@ -30,6 +30,7 @@ async def lifespan(app: FastAPI):
     """Initialize persistent state, channel state and the live library watcher."""
     create_db_and_tables()
     with Session(engine) as session:
+        load_appearance(session)
         await scan_library(session)
         await channel_engine.initialize(session)
 
@@ -193,9 +194,14 @@ def health_check():
 
 
 @app.get("/api/appearance", include_in_schema=False)
-def get_public_appearance(db: Session = Depends(get_session)):
+def get_public_appearance(request: Request, db: Session = Depends(get_session)):
     """Return only the branding already visible on the sign-in page."""
-    return appearance_assets(*load_appearance(db))
+    snapshot = appearance_wire(*load_appearance(db))
+    headers = {"Cache-Control": "no-store", "ETag": snapshot.etag}
+    validators = request.headers.get("if-none-match", "").split(",")
+    if any(tag.strip().removeprefix("W/") in ("*", snapshot.etag) for tag in validators):
+        return Response(status_code=304, headers=headers)
+    return Response(snapshot.body, media_type="application/json", headers=headers)
 
 
 @app.get("/appearance/logo/{digest}.webp", include_in_schema=False)

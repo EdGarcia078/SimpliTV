@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 from typing import List, Optional
 from weakref import WeakValueDictionary
@@ -16,7 +15,7 @@ from app.db.session import get_session
 from app.models.channel import Channel, ChannelRead, NowPlayingResponse
 from app.models.user import User
 from app.services.appearance import load_appearance
-from app.services.client_assets import appearance_assets
+from app.services.client_assets import appearance_wire
 from app.services.channel import channel_engine
 from app.services.access import get_player_channel_ids, require_channel_access, user_can_access_channel
 from app.services.media_config import get_channel_dir, load_channel_config
@@ -29,8 +28,7 @@ CATALOG_KEEP_ALIVE_INTERVAL = 15.0
 
 
 def _appearance_event(session: Session) -> str:
-    payload = appearance_assets(*load_appearance(session))
-    return f"event: appearance-update\ndata: {json.dumps(payload, separators=(',', ':'))}\n\n"
+    return appearance_wire(*load_appearance(session)).event
 
 
 class _CatalogRevisionReader:
@@ -136,7 +134,7 @@ async def catalog_events(
     user_id = user.id
     token = _request_session_token(session_cookie, authorization)
     last_revision = get_library_revision(session)
-    last_appearance = _appearance_event(session)
+    last_appearance = await asyncio.to_thread(_appearance_event, session)
 
     async def event_stream():
         nonlocal last_revision, last_appearance

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import re
+from dataclasses import dataclass
 from functools import lru_cache
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -74,6 +77,24 @@ def appearance_assets(appearance: Appearance, logo_hash: str | None) -> dict:
         "logo_type": "image/webp" if logo_hash else "image/png",
         "apple_icon": pwa_icon_url(logo_hash, "apple") if logo_hash else with_asset_version("/static/icons/apple-touch-icon.png"),
     }
+
+
+@dataclass(frozen=True)
+class AppearanceWire:
+    body: bytes
+    etag: str
+    event: str
+
+
+@lru_cache(maxsize=8)
+def appearance_wire(appearance: Appearance, logo_hash: str | None) -> AppearanceWire:
+    payload = json.dumps(appearance_assets(appearance, logo_hash), separators=(",", ":"))
+    body = payload.encode("utf-8")
+    return AppearanceWire(
+        body=body,
+        etag='"' + sha256(body).hexdigest() + '"',
+        event=f"event: appearance-update\ndata: {payload}\n\n",
+    )
 
 
 def client_page(filename: str, appearance: Appearance, logo_hash: str | None) -> HTMLResponse:

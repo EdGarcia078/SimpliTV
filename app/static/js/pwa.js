@@ -120,6 +120,8 @@
     let reviewedIdentity = null;
     let publishedIdentity = null;
     let checking = false;
+    let checkPending = false;
+    let checkTimer;
 
     try {
       reviewedIdentity = window.localStorage.getItem(storageKey);
@@ -136,9 +138,21 @@
         : '';
     }
 
-    async function checkAppearance() {
+    function scheduleAppearanceCheck() {
       render();
-      if (!isStandalone() || document.hidden || checking) return;
+      if (!isStandalone() || document.hidden || checkTimer !== undefined) return;
+      if (checking) {
+        checkPending = true;
+        return;
+      }
+      // Focus, pageshow and visibility can all report the same return.
+      checkTimer = window.setTimeout(checkAppearance, 50);
+    }
+
+    async function checkAppearance() {
+      checkTimer = undefined;
+      checkPending = false;
+      if (!isStandalone() || document.hidden) return;
 
       const manifestLink = document.querySelector('link[rel="manifest"]');
       if (!manifestLink) return;
@@ -155,6 +169,7 @@
         // The app menu stays available when the manifest cannot be reached.
       } finally {
         checking = false;
+        if (checkPending) scheduleAppearanceCheck();
       }
     }
 
@@ -173,11 +188,11 @@
       render();
     });
 
-    document.addEventListener('visibilitychange', checkAppearance);
-    window.addEventListener('focus', checkAppearance);
-    window.addEventListener('simplitv:appearance-changed', checkAppearance);
-    window.addEventListener('pageshow', checkAppearance);
-    window.addEventListener('simplitv:pwa-statechange', checkAppearance);
+    document.addEventListener('visibilitychange', scheduleAppearanceCheck);
+    window.addEventListener('focus', scheduleAppearanceCheck);
+    window.addEventListener('simplitv:appearance-changed', scheduleAppearanceCheck);
+    window.addEventListener('pageshow', scheduleAppearanceCheck);
+    window.addEventListener('simplitv:pwa-statechange', scheduleAppearanceCheck);
   }
 
   setupAppearanceReview();
