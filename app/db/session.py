@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.security import hash_password, verify_password
 from app.models.user import User
 from app.services.account_policy import AccountPolicy  # noqa: F401
+from app.services.appearance import InstallationAppearance  # noqa: F401
 from app.services.media_defaults import MediaConfigDefaults  # noqa: F401
 # Import preference models before metadata.create_all() so their tables are registered.
 from app.models.preferences import UserPreference, UserBlockedChannel  # noqa: F401

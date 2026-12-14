@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>SimpliTV — Emisión Global</title>
+  <title>{{appearance_name}} — Emisión Global</title>
   <link rel="stylesheet" href="/static/css/style.css" />
-  <link rel="icon" type="image/png" href="/static/icons/favicon.png">
+  {{appearance_theme}}
+  <link rel="icon" type="{{appearance_logo_type}}" href="{{appearance_logo}}">
 </head>
 <body>
   <div id="app-container" class="app-container">
@@ -40,7 +41,7 @@
       <div id="empty-state" class="empty-state hidden">
         <div class="empty-card">
           <div class="signal-badge">SIN SEÑAL</div>
-          <h2 id="empty-state-title">SimpliTV</h2>
+          <h2 id="empty-state-title" data-app-name="{{appearance_name}}">{{appearance_name}}</h2>
           <p id="empty-state-message">No se encontró contenido en la biblioteca multimedia.</p>
           <p id="empty-state-subtitle" class="subtitle">Añade archivos de vídeo a la carpeta <code>./media/</code>. El canal los detectará e iniciará la emisión automáticamente.</p>
           <div class="auto-scan-indicator">
@@ -182,6 +183,7 @@
           <div class="viewer-settings-header">
             <div>
               <h2 id="viewer-settings-title">Cuenta</h2>
+              <div class="app-brand-inline"><img class="app-brand-logo" src="{{appearance_logo}}" alt=""> {{appearance_name}}</div>
               <p>Gestiona tu perfil y los canales que aparecen en este reproductor.</p>
             </div>
             <button id="btn-close-settings" class="settings-close-btn" type="button" aria-label="Cerrar">×</button>

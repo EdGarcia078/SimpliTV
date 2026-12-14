@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Panel de Administración — SimpliTV</title>
+  <title>Panel de Administración — {{appearance_name}}</title>
   <link rel="stylesheet" href="/static/css/style.css" />
-  <link rel="icon" type="image/png" href="/static/icons/favicon.png">
+  {{appearance_theme}}
+  <link rel="icon" type="{{appearance_logo_type}}" href="{{appearance_logo}}">
 </head>
 <body class="admin-body">
   <div class="admin-layout">
@@ -13,8 +14,8 @@
     <header class="admin-header">
       <div class="admin-brand">
         <div class="channel-badge">
-          <span class="live-dot"></span>
-          <span class="channel-name">SIMPLITV</span>
+          <img class="app-brand-logo" src="{{appearance_logo}}" alt="">
+          <span class="channel-name" data-app-name>{{appearance_name}}</span>
         </div>
         <span class="admin-title">Panel de Administración</span>
       </div>
@@ -449,6 +450,76 @@
         </div>
       </section>
       <section id="tab-configuration" class="tab-content">
+        <details class="appearance-panel">
+          <summary>Apariencia</summary>
+          <form id="appearance-form">
+            <fieldset id="appearance-fields" disabled>
+              <div class="appearance-layout">
+                <div>
+                  <div class="form-group">
+                    <label for="appearance-name">Nombre de la app</label>
+                    <div class="appearance-input">
+                      <input id="appearance-name" name="name" maxlength="48" required>
+                      <button type="button" class="btn-secondary" data-appearance-reset="name" aria-label="Restaurar nombre">Restaurar</button>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="appearance-logo">Logo</label>
+                    <div class="appearance-input">
+                      <input id="appearance-logo" type="file" accept="image/png,image/webp" aria-describedby="appearance-logo-help">
+                      <button type="button" class="btn-secondary" data-appearance-reset="logo" aria-label="Restaurar logo">Restaurar</button>
+                    </div>
+                    <small id="appearance-logo-help" class="text-muted">PNG o WebP. Hasta 512 KB y 1024 × 1024 px.</small>
+                  </div>
+                  <div class="appearance-colors">
+                    <div class="form-group">
+                      <label for="appearance-accent">Acento</label>
+                      <div class="appearance-input">
+                        <input id="appearance-accent" name="accent" type="color">
+                        <button type="button" class="btn-secondary" data-appearance-reset="accent" aria-label="Restaurar color de acento">Restaurar</button>
+                      </div>
+                    </div>
+                    <div class="form-group">
+                      <label for="appearance-background">Fondo</label>
+                      <div class="appearance-input">
+                        <input id="appearance-background" name="background" type="color">
+                        <button type="button" class="btn-secondary" data-appearance-reset="background" aria-label="Restaurar color de fondo">Restaurar</button>
+                      </div>
+                    </div>
+                    <div class="form-group">
+                      <label for="appearance-surface">Paneles</label>
+                      <div class="appearance-input">
+                        <input id="appearance-surface" name="surface" type="color">
+                        <button type="button" class="btn-secondary" data-appearance-reset="surface" aria-label="Restaurar color de paneles">Restaurar</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <h3>Vista previa</h3>
+                  <div id="appearance-preview" class="appearance-preview">
+                    <div class="appearance-preview-card">
+                      <div class="app-brand-inline">
+                        <img class="app-brand-logo" src="{{appearance_logo}}" alt="">
+                        <strong></strong>
+                      </div>
+                      <span class="btn-primary">Iniciar sesión</span>
+                    </div>
+                    <div class="appearance-preview-card">
+                      <strong>Reproductor</strong>
+                      <span class="appearance-preview-progress" aria-hidden="true"></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="appearance-actions">
+                <button type="submit" class="btn-primary">Guardar apariencia</button>
+                <button type="button" class="btn-secondary" data-appearance-reset="all">Restaurar todo</button>
+              </div>
+            </fieldset>
+            <p id="appearance-status" role="status" aria-live="polite"></p>
+          </form>
+        </details>
         <h2>Valores predeterminados de YAML</h2>
         <p class="text-muted">Se aplican cuando SimpliTV genera un archivo YAML para un canal, una serie o una franquicia.</p>
         <p class="text-muted">Edita franjas y pesos de películas en <strong>Gestión de Canales → Administrar</strong>.</p>
@@ -811,5 +882,6 @@
 
   <script src="/static/js/session-activity.js" defer></script>
   <script src="/static/js/admin.js"></script>
+  <script src="/static/js/appearance-admin.js" defer></script>
 </body>
 </html>

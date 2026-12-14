@@ -3,17 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Iniciar Sesión — SimpliTV</title>
+  <title>Iniciar Sesión — {{appearance_name}}</title>
   <link rel="stylesheet" href="/static/css/style.css" />
-  <link rel="icon" type="image/png" href="/static/icons/favicon.png">
+  {{appearance_theme}}
+  <link rel="icon" type="{{appearance_logo_type}}" href="{{appearance_logo}}">
 </head>
 <body class="auth-body">
   <div class="auth-container">
     <div class="auth-card">
       <div class="auth-header">
         <div class="channel-badge">
-          <span class="live-dot"></span>
-          <span class="channel-name">SIMPLITV</span>
+          <img class="app-brand-logo" src="{{appearance_logo}}" alt="">
+          <span class="channel-name" data-app-name>{{appearance_name}}</span>
         </div>
         <h1>Acceso Privado</h1>
         <p>Introduce tus credenciales para acceder a la emisión.</p>

@@ -1,18 +1,20 @@
 from contextlib import asynccontextmanager
+import re
 from typing import Optional
 
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.api.deps import get_current_user_optional
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.request_security import is_cross_site_browser_request
-from app.db.session import create_db_and_tables, engine
+from app.db.session import create_db_and_tables, engine, get_session
 from app.models.user import User
+from app.services.appearance import InstallationAppearance, load_appearance
 from app.services.channel import channel_engine
 from app.services.client_assets import STATIC_DIR, client_page, static_cache_control
 from app.services.pwa import service_worker_script, web_app_manifest
@@ -188,9 +190,24 @@ def health_check():
     )
 
 
+@app.get("/appearance/logo/{digest}.webp", include_in_schema=False)
+def serve_appearance_logo(digest: str, db: Session = Depends(get_session)):
+    if re.fullmatch(r"[0-9a-f]{64}", digest):
+        logo = db.exec(select(InstallationAppearance.logo).where(
+            InstallationAppearance.id == 1, InstallationAppearance.logo_hash == digest,
+        )).first()
+        if logo:
+            return Response(
+                logo, media_type="image/webp",
+                headers={"Cache-Control": "public, max-age=31536000, immutable"},
+            )
+    return Response(status_code=404, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/login", include_in_schema=False)
 def serve_login(
     user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_session),
 ):
     """Serve the login page or continue an already authenticated session."""
     if user:
@@ -199,24 +216,26 @@ def serve_login(
         if user.role == "admin":
             return RedirectResponse(url="/admin")
         return RedirectResponse(url="/")
-    return client_page("login.html")
+    return client_page("login.html", *load_appearance(db))
 
 
 @app.get("/change-password", include_in_schema=False)
 def serve_required_password_change(
     user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_session),
 ):
     """Serve the first-run password replacement page for the seeded admin."""
     if not user:
         return RedirectResponse(url="/login")
     if not user.must_change_password:
         return RedirectResponse(url="/admin" if user.role == "admin" else "/")
-    return client_page("change-password.html")
+    return client_page("change-password.html", *load_appearance(db))
 
 
 @app.get("/admin", include_in_schema=False)
 def serve_admin(
     user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_session),
 ):
     """Serve the Admin panel for authenticated administrators."""
     if not user:
@@ -225,16 +244,17 @@ def serve_admin(
         return RedirectResponse(url="/change-password")
     if user.role != "admin":
         return RedirectResponse(url="/")
-    return client_page("admin.html")
+    return client_page("admin.html", *load_appearance(db))
 
 
 @app.get("/", include_in_schema=False)
 def serve_index(
     user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_session),
 ):
     """Serve the SimpliTV web player for authenticated users."""
     if not user:
         return RedirectResponse(url="/login")
     if user.must_change_password:
         return RedirectResponse(url="/change-password")
-    return client_page("index.html")
+    return client_page("index.html", *load_appearance(db))

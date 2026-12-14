@@ -4,6 +4,8 @@
   --surface-hover: #1b1e2a;
   --border-color: rgba(255, 255, 255, 0.08);
   --primary-accent: #ff4757;
+  --accent-rgb: 255, 71, 87;
+  --on-accent: #000;
   --primary-hover: #ff6b81;
   --text-main: #f1f2f6;
   --text-muted: #8e99a8;
@@ -57,12 +59,12 @@ select:hover:not(:disabled) {
 select:focus-visible {
   outline: none;
   border-color: var(--primary-accent);
-  box-shadow: 0 0 0 3px rgba(255, 71, 87, 0.2);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.2);
 }
 
 select:disabled {
   color: var(--text-muted);
-  background-color: #12141c;
+  background-color: var(--surface-color);
   cursor: not-allowed;
   opacity: 0.65;
 }
@@ -96,6 +98,7 @@ select option:checked {
 
 select option:checked:hover,
 select option:checked:focus {
+  color: var(--on-accent) !important;
   background-color: var(--primary-accent) !important;
   background-image: linear-gradient(var(--primary-accent), var(--primary-accent)) !important;
 }
@@ -238,7 +241,7 @@ video#tv-player {
 .channel-select-button:focus-visible,
 .channel-select.open .channel-select-button {
   border-color: var(--primary-accent);
-  box-shadow: 0 0 0 3px rgba(255, 71, 87, 0.2);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.2);
 }
 
 .channel-select-menu {
@@ -254,7 +257,7 @@ video#tv-player {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0.35rem;
-  background: rgba(18, 20, 28, 0.98);
+  background: var(--surface-color);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 12px;
   box-shadow: 0 16px 45px rgba(0, 0, 0, 0.65);
@@ -293,12 +296,12 @@ video#tv-player {
 
 .channel-select-option.selected {
   color: #fff;
-  background: rgba(255, 71, 87, 0.22);
+  background: rgba(var(--accent-rgb), 0.22);
 }
 
 .channel-select-option.selected:hover,
 .channel-select-option.selected:focus-visible {
-  background: rgba(255, 71, 87, 0.34);
+  background: rgba(var(--accent-rgb), 0.34);
 }
 
 .live-dot {
@@ -665,7 +668,7 @@ video#tv-player {
 
 .signal-badge {
   display: inline-block;
-  background: rgba(255, 71, 87, 0.15);
+  background: rgba(var(--accent-rgb), 0.15);
   color: var(--primary-accent);
   padding: 0.3rem 0.8rem;
   border-radius: 4px;
@@ -794,7 +797,7 @@ video#tv-player {
 
 .btn-primary {
   background: var(--primary-accent);
-  color: #fff;
+  color: var(--on-accent);
   border: none;
   padding: 0.75rem 1.4rem;
   border-radius: 8px;
@@ -855,8 +858,8 @@ video#tv-player {
 }
 
 .btn-accent {
-  background: rgba(255, 71, 87, 0.15);
-  border: 1px solid rgba(255, 71, 87, 0.3);
+  background: rgba(var(--accent-rgb), 0.15);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
   color: var(--primary-accent);
   cursor: pointer;
   font-weight: 700;
@@ -864,7 +867,7 @@ video#tv-player {
 
 .btn-accent:hover {
   background: var(--primary-accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .btn-danger {
@@ -1187,7 +1190,7 @@ video#tv-player {
 }
 
 .badge-plays {
-  background: rgba(255, 71, 87, 0.1);
+  background: rgba(var(--accent-rgb), 0.1);
   color: var(--primary-accent);
   padding: 0.2rem 0.5rem;
   border-radius: 999px;
@@ -2724,7 +2727,7 @@ a {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: rgba(18, 20, 28, 0.97);
+  background: var(--surface-color);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 18px;
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
@@ -3183,7 +3186,7 @@ a {
 
 .schedule-day input:checked + span {
   border-color: var(--primary-accent);
-  background: rgba(255, 71, 87, .14);
+  background: rgba(var(--accent-rgb), .14);
 }
 
 .schedule-weight-grid {
@@ -4139,4 +4142,97 @@ a {
 .dashboard-viewers p {
   margin: .4rem 0;
   overflow-wrap: anywhere;
+}
+
+.app-brand-logo {
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.app-brand-inline {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  overflow-wrap: anywhere;
+}
+
+[data-app-name] {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.appearance-panel {
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--surface-color);
+}
+
+.appearance-panel summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+#appearance-fields {
+  border: 0;
+  min-width: 0;
+  margin-top: 1rem;
+}
+
+.appearance-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+
+.appearance-input, .appearance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.appearance-input input:not([type="color"]) {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.appearance-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.appearance-input input[type="color"] {
+  width: 3rem;
+  height: 2.25rem;
+  padding: .2rem;
+  cursor: pointer;
+}
+
+.appearance-preview {
+  margin: .5rem 0 1rem;
+  padding: .75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-color);
+}
+
+.appearance-preview-card {
+  display: grid;
+  justify-items: start;
+  gap: .5rem;
+  padding: .75rem;
+  margin-bottom: .5rem;
+  border-radius: 8px;
+  background: var(--surface-color);
+}
+
+.appearance-preview-progress {
+  width: 55%;
+  height: .25rem;
+  background: var(--primary-accent);
 }

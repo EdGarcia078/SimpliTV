@@ -1,0 +1,146 @@
+"""Installation-wide web appearance and the validated logo it references."""
+
+from base64 import b64decode
+from binascii import Error as Base64Error
+from hashlib import sha256
+from io import BytesIO
+from typing import Annotated, Literal
+
+from PIL import Image
+from pydantic import BaseModel, ConfigDict, Field as InputField, field_validator, model_validator
+from sqlalchemy import Column, LargeBinary
+from sqlalchemy.dialects.sqlite import insert
+from sqlmodel import Field, Session, SQLModel, select
+
+
+DEFAULT_LOGO = "/static/icons/favicon.png"
+MAX_LOGO_BYTES = 512 * 1024
+MAX_APPEARANCE_BODY = 4 * ((MAX_LOGO_BYTES + 2) // 3) + 4096
+Color = Annotated[str, InputField(pattern=r"^#[0-9a-fA-F]{6}$")]
+MUTED_TEXT = "#8e99a8"
+
+
+def luminance(color: str) -> float:
+    channels = [int(color[start:start + 2], 16) / 255 for start in (1, 3, 5)]
+    red, green, blue = [
+        value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+        for value in channels
+    ]
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast(first: str, second: str) -> float:
+    low, high = sorted((luminance(first), luminance(second)))
+    return (high + 0.05) / (low + 0.05)
+
+
+class Appearance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, InputField(min_length=1, max_length=48)] = "SimpliTV"
+    accent: Color = "#ff4757"
+    background: Color = "#08090d"
+    surface: Color = "#12141c"
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def clean_name(cls, name):
+        if isinstance(name, str):
+            if not name.strip().isprintable():
+                raise ValueError("Escribe un nombre visible de hasta 48 caracteres.")
+            return name.strip()
+        return name
+
+    @field_validator("accent", "background", "surface")
+    @classmethod
+    def normalize_color(cls, color: str) -> str:
+        return color.lower()
+
+    @model_validator(mode="after")
+    def validate_palette(self):
+        for color in (self.background, self.surface):
+            if luminance(color) >= luminance(MUTED_TEXT) or contrast(color, MUTED_TEXT) < 4.5:
+                raise ValueError("Elige un fondo y unos paneles más oscuros para que se lea el texto.")
+            if contrast(color, self.accent) < 4.5:
+                raise ValueError("Elige un color de acento que se lea sobre el fondo y los paneles.")
+        return self
+
+    def css_values(self) -> dict[str, str]:
+        return {
+            "--bg-color": self.background,
+            "--surface-color": self.surface,
+            "--primary-accent": self.accent,
+            "--primary-hover": "#ff6b81" if self.accent == "#ff4757" else self.accent,
+            "--accent-rgb": ", ".join(str(int(self.accent[i:i + 2], 16)) for i in (1, 3, 5)),
+            "--on-accent": "#000" if contrast(self.accent, "#000000") >= 4.5 else "#fff",
+        }
+
+
+class AppearanceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    appearance: Appearance
+    logo_action: Literal["keep", "remove", "replace"]
+    logo: str | None = None
+
+
+class InstallationAppearance(SQLModel, table=True):
+    id: int = Field(default=1, primary_key=True)
+    name: str
+    accent: str
+    background: str
+    surface: str
+    logo_hash: str | None = None
+    logo: bytes | None = Field(default=None, sa_column=Column(LargeBinary, nullable=True))
+
+
+def load_appearance(session: Session) -> tuple[Appearance, str | None]:
+    row = session.exec(select(
+        InstallationAppearance.name, InstallationAppearance.accent,
+        InstallationAppearance.background, InstallationAppearance.surface,
+        InstallationAppearance.logo_hash,
+    ).where(InstallationAppearance.id == 1)).first()
+    if row is None:
+        return Appearance(), None
+    return Appearance(name=row.name, accent=row.accent, background=row.background, surface=row.surface), row.logo_hash
+
+
+def logo_url(logo_hash: str | None) -> str:
+    return f"/appearance/logo/{logo_hash}.webp" if logo_hash else DEFAULT_LOGO
+
+
+def normalize_logo(encoded: str) -> bytes:
+    try:
+        raw = b64decode(encoded, validate=True)
+        if len(raw) > MAX_LOGO_BYTES:
+            raise ValueError("El logo debe pesar como máximo 512 KB.")
+    except Base64Error as exc:
+        raise ValueError("El archivo del logo no es válido.") from exc
+    try:
+        with Image.open(BytesIO(raw), formats=("PNG", "WEBP")) as source:
+            if max(source.size) > 1024 or getattr(source, "is_animated", False):
+                raise ValueError("Usa una imagen estática de hasta 1024 × 1024 píxeles.")
+            with source.convert("RGBA") as decoded:
+                # Start with a fresh image so the published file carries no upload metadata.
+                with Image.new("RGBA", decoded.size) as pixels:
+                    pixels.paste(decoded)
+                    output = BytesIO()
+                    pixels.save(output, format="WEBP", quality=88)
+                    return output.getvalue()
+    except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise ValueError("Sube un archivo PNG o WebP válido.") from exc
+
+
+def save_appearance(session: Session, update: AppearanceUpdate) -> None:
+    values = update.appearance.model_dump()
+    if update.logo_action == "replace":
+        if not update.logo:
+            raise ValueError("Selecciona una imagen para el logo.")
+        logo = normalize_logo(update.logo)
+        values.update(logo=logo, logo_hash=sha256(logo).hexdigest())
+    elif update.logo_action == "remove":
+        values.update(logo=None, logo_hash=None)
+
+    statement = insert(InstallationAppearance).values(id=1, **values)
+    session.exec(statement.on_conflict_do_update(index_elements=["id"], set_=values))
+    session.commit()

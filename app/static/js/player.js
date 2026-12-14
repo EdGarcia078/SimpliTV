@@ -302,7 +302,7 @@
       if (emptyStateSubtitle) emptyStateSubtitle.textContent = 'Puedes revisar tus preferencias de canales desde el botón de cuenta.';
       return;
     }
-    if (emptyStateTitle) emptyStateTitle.textContent = 'SimpliTV';
+    if (emptyStateTitle) emptyStateTitle.textContent = emptyStateTitle.dataset.appName;
     if (emptyStateMessage) emptyStateMessage.textContent = 'No se encontraron episodios disponibles para este canal.';
     if (emptyStateSubtitle) emptyStateSubtitle.textContent = 'El canal se actualizará automáticamente cuando haya contenido disponible.';
   }

@@ -7,6 +7,7 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import delete
+from starlette.concurrency import run_in_threadpool
 from sqlmodel import Session, func, select
 
 from app.api.deps import get_current_admin, session_is_expired
@@ -29,6 +30,9 @@ from app.models.user import (
     UserUpdate,
 )
 from app.services.account_policy import AccountPolicy, DAY_MINUTES, POLICY_ID, validate_account_password
+from app.services.appearance import (
+    MAX_APPEARANCE_BODY, Appearance, AppearanceUpdate, load_appearance, logo_url, save_appearance,
+)
 from app.services.channel import channel_engine
 from app.services.access import (
     ensure_group_membership_removal_is_safe,
@@ -67,6 +71,49 @@ router = APIRouter(
     tags=["Admin"],
     dependencies=[Depends(get_current_admin)],
 )
+
+
+def appearance_for_admin(session: Session) -> dict:
+    appearance, logo_hash = load_appearance(session)
+    return {
+        "appearance": appearance,
+        "logo_url": logo_url(logo_hash),
+        "css": appearance.css_values(),
+        "defaults": Appearance(),
+        "default_logo_url": logo_url(None),
+    }
+
+
+@router.get("/appearance")
+def get_appearance(session: Session = Depends(get_session)):
+    return appearance_for_admin(session)
+
+
+def apply_appearance_update(session: Session, body: bytearray):
+    try:
+        update = AppearanceUpdate.model_validate_json(body)
+        save_appearance(session, update)
+    except ValidationError as exc:
+        error = exc.errors(include_input=False, include_context=False)[0]
+        detail = error["msg"].removeprefix("Value error, ")
+        if error["type"] != "value_error":
+            detail = "Revisa el nombre y los colores seleccionados."
+        raise HTTPException(status_code=422, detail=detail) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return appearance_for_admin(session)
+
+
+@router.put("/appearance")
+async def update_appearance(request: Request, session: Session = Depends(get_session)):
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(status_code=415, detail="Los ajustes deben enviarse en formato JSON.")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_APPEARANCE_BODY:
+            raise HTTPException(status_code=413, detail="El logo debe pesar como máximo 512 KB.")
+        body.extend(chunk)
+    return await run_in_threadpool(apply_appearance_update, session, body)
 
 
 @router.get("/media-defaults/{kind}")

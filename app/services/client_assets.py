@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
+from html import escape
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi.responses import HTMLResponse
 
+from app.services.appearance import Appearance, logo_url
 from app.services.runtime_version import runtime_version
 
 
@@ -63,10 +65,20 @@ def render_client_page(filename: str) -> str:
     )
 
 
-def client_page(filename: str) -> HTMLResponse:
+def client_page(filename: str, appearance: Appearance, logo_hash: str | None) -> HTMLResponse:
     """Serve an HTML shell that browsers must revalidate on navigation."""
+    html = render_client_page(filename)
+    logo = logo_url(logo_hash) if logo_hash else with_asset_version(logo_url(None))
+    css = ";".join(f"{key}:{value}" for key, value in appearance.css_values().items())
+    replacements = {
+        "name": escape(appearance.name),
+        "logo": escape(logo),
+        "logo_type": "image/webp" if logo_hash else "image/png",
+        "theme": f'<style id="appearance-theme">:root{{{css}}}</style>',
+    }
+    html = re.sub(r"\{\{appearance_(\w+)\}\}", lambda m: replacements[m[1]], html)
     return HTMLResponse(
-        render_client_page(filename),
+        html,
         headers={
             "Cache-Control": "no-cache, max-age=0, must-revalidate",
             "Pragma": "no-cache",
