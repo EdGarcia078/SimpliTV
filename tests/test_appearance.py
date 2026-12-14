@@ -5,7 +5,7 @@ import pytest
 from PIL import Image
 from sqlmodel import Session
 
-from app.services.appearance import Appearance, AppearanceUpdate, load_appearance, save_appearance
+from app.services.appearance import Appearance, AppearanceUpdate, contrast, load_appearance, save_appearance
 
 
 def png_logo(color="blue"):
@@ -109,6 +109,29 @@ def test_appearance_rejects_invalid_drafts_without_publishing(admin_client):
         assert admin_client.get(endpoint).json() == before
 
 
+def test_appearance_preview_matches_saved_css_without_publishing(admin_client):
+    endpoint = "/api/admin/appearance"
+    before = admin_client.get("/api/appearance")
+    draft = {"accent": "#f4f4f5", "background": "#f4f4f5", "surface": "#f4f4f5"}
+
+    assert admin_client.post(f"{endpoint}/preview", json={**draft, "surface": "#invalid"}).status_code == 422
+    preview = admin_client.post(f"{endpoint}/preview", json=draft)
+    assert preview.status_code == 200
+    assert admin_client.get("/api/appearance", headers={"If-None-Match": before.headers["etag"]}).status_code == 304
+
+    saved = admin_client.put(endpoint, json={"appearance": draft, "logo_action": "keep"})
+    assert saved.status_code == 200
+    css = preview.json()["css"]
+    assert css == saved.json()["css"] == admin_client.get("/api/appearance").json()["css"]
+    for foreground, background, minimum in (
+        ("--preferred-text-main", "--bg-color", 4.5),
+        ("--surface-text-muted", "--surface-color", 4.5),
+        ("--on-accent-hover", "--primary-hover", 4.5),
+        ("--theme-panel-focus", "--surface-color", 3),
+    ):
+        assert contrast(css[foreground], css[background]) >= minimum
+
+
 def test_public_appearance_only_exposes_branding(unauth_client):
     response = unauth_client.get("/api/appearance")
     assert response.status_code == 200
@@ -120,9 +143,10 @@ def test_public_appearance_only_exposes_branding(unauth_client):
     assert unchanged.headers["cache-control"] == "no-store"
 
 
-def test_viewers_cannot_edit_appearance(auth_client):
+def test_viewers_cannot_edit_or_preview_appearance(auth_client):
     response = auth_client.put("/api/admin/appearance", json={})
     assert response.status_code == 403
+    assert auth_client.post("/api/admin/appearance/preview", json={}).status_code == 403
 
 
 def test_failed_appearance_commit_keeps_published_snapshot(test_db, monkeypatch):

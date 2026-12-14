@@ -88,6 +88,12 @@ def get_appearance(session: Session = Depends(get_session)):
     return appearance_for_admin(session)
 
 
+@router.post("/appearance/preview")
+def preview_appearance(draft: Appearance):
+    """Project draft colors without changing the published appearance."""
+    return {"css": draft.css_values()}
+
+
 def apply_appearance_update(session: Session, body: bytearray):
     try:
         update = AppearanceUpdate.model_validate_json(body)

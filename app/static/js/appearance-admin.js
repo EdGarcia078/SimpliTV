@@ -3,46 +3,67 @@
   const fields = document.getElementById('appearance-fields');
   const status = document.getElementById('appearance-status');
   const preview = document.getElementById('appearance-preview');
+  const previewStatus = document.getElementById('appearance-preview-status');
   const photo = document.getElementById('appearance-logo');
-  const editable = ['name', 'accent', 'background', 'surface'];
+  const colors = ['accent', 'background', 'surface'];
+  const editable = ['name', ...colors];
   const textDefaults = { text_main: '#f1f2f6', text_muted: '#8e99a8' };
   const customText = new Set();
-  const colorVariables = { accent: '--primary-accent', background: '--bg-color', surface: '--surface-color' };
   const url = '/api/admin/appearance';
   const maxLogoBytes = 512 * 1024;
   const maxLogoSide = 1024;
   let published;
   let logoAction = 'keep';
   let draftLogo = '';
+  let previewTimer;
+  let previewRequest;
 
-  function updatePreview() {
+  function updatePreviewIdentity() {
     preview.querySelector('strong').textContent = form.elements.name.value.trim() || published.defaults.name;
     preview.querySelector('img').src = draftLogo ||
       (logoAction === 'remove' ? published.default_logo_url : published.logo_url);
-    for (const [key, variable] of Object.entries(colorVariables)) {
-      preview.style.setProperty(variable, form.elements[key].value);
+  }
+
+  function draftColors() {
+    const draft = Object.fromEntries(colors.map(key => [key, form.elements[key].value]));
+    for (const key of Object.keys(textDefaults)) {
+      draft[key] = customText.has(key) ? form.elements[key].value : null;
     }
-    preview.style.setProperty('--on-accent', luminance(form.elements.accent.value) >= 0.175 ? '#000' : '#fff');
-    preview.style.setProperty('--preview-bg-main', previewText('text_main', 'background'));
-    preview.style.setProperty('--preview-bg-muted', previewText('text_muted', 'background'));
-    preview.style.setProperty('--preview-panel-main', previewText('text_main', 'surface'));
-    preview.style.setProperty('--preview-panel-muted', previewText('text_muted', 'surface'));
+    return draft;
   }
 
-  function luminance(color) {
-    const rgb = color.slice(1).match(/../g)
-      .map(value => parseInt(value, 16) / 255)
-      .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-    return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+  function showPreviewColors(css) {
+    for (const [key, value] of Object.entries(css)) preview.style.setProperty(key, value);
+    previewStatus.textContent = '';
   }
 
-  function previewText(field, backgroundField) {
-    if (!customText.has(field)) return textDefaults[field];
-    const color = form.elements[field].value;
-    const text = luminance(color) + 0.05;
-    const background = luminance(form.elements[backgroundField].value) + 0.05;
-    if (Math.max(text, background) / Math.min(text, background) >= 4.5) return color;
-    return background / 0.05 >= 1.05 / background ? '#000000' : '#ffffff';
+  function updatePreviewColors() {
+    clearTimeout(previewTimer);
+    previewRequest?.abort();
+    const draft = draftColors();
+    if (Object.entries(draft).every(([key, value]) => value === published.appearance[key])) {
+      showPreviewColors(published.css);
+      return;
+    }
+
+    previewStatus.textContent = 'Actualizando vista previa…';
+    const controller = new AbortController();
+    previewRequest = controller;
+    previewTimer = setTimeout(async () => {
+      try {
+        const result = await request({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(draft),
+          signal: controller.signal,
+        }, '/preview');
+        if (!controller.signal.aborted) showPreviewColors(result.css);
+      } catch {
+        if (!controller.signal.aborted) {
+          previewStatus.textContent = 'No se pudo actualizar la vista previa. Vuelve a cambiar un color para reintentar.';
+        }
+      }
+    }, 120);
   }
 
   function setTextColor(field, color) {
@@ -58,11 +79,12 @@
     photo.value = '';
     draftLogo = '';
     logoAction = 'keep';
-    updatePreview();
+    updatePreviewIdentity();
+    updatePreviewColors();
   }
 
-  async function request(options) {
-    const response = await fetch(url, { cache: 'no-store', ...options });
+  async function request(options, path = '') {
+    const response = await fetch(url + path, { cache: 'no-store', ...options });
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || 'No se pudo actualizar la apariencia.');
     return result;
@@ -89,7 +111,8 @@
     if (Object.prototype.hasOwnProperty.call(textDefaults, event.target.name)) {
       customText.add(event.target.name);
     }
-    if (event.target !== photo) updatePreview();
+    if (event.target.name === 'name') updatePreviewIdentity();
+    if (event.target.type === 'color') updatePreviewColors();
   });
 
   function readLogoData(file) {
@@ -177,7 +200,7 @@
       const prepared = await prepareLogo(file);
       draftLogo = await readLogoData(prepared);
       logoAction = 'replace';
-      updatePreview();
+      updatePreviewIdentity();
       status.textContent = prepared === file ? '' : 'Logo ajustado. Guarda para aplicarlo.';
     } catch {
       photo.value = '';
@@ -202,16 +225,15 @@
       if (key === 'all' || key === field) setTextColor(field, null);
     }
     status.textContent = 'Guarda para aplicar los valores restaurados.';
-    updatePreview();
+    updatePreviewIdentity();
+    updatePreviewColors();
   });
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (fields.disabled) return;
-    const appearance = Object.fromEntries(editable.map(key => [key, form.elements[key].value]));
-    for (const key of Object.keys(textDefaults)) {
-      appearance[key] = customText.has(key) ? form.elements[key].value : null;
-    }
+    const appearance = { ...draftColors(), name: form.elements.name.value };
+    const focusedControl = document.activeElement;
     fields.disabled = true;
     status.textContent = 'Guardando apariencia…';
     try {
@@ -227,6 +249,9 @@
       status.textContent = error.message || 'No se pudo guardar la apariencia.';
     } finally {
       fields.disabled = false;
+      if (fields.contains(focusedControl) && document.activeElement === document.body) {
+        focusedControl.focus({ preventScroll: true });
+      }
     }
   });
 })();

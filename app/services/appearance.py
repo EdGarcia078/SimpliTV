@@ -36,10 +36,7 @@ def contrast(first: str, second: str) -> float:
     return (high + 0.05) / (low + 0.05)
 
 
-def readable_text(preferred: str | None, background: str) -> str:
-    if preferred is None:
-        # An invalid custom property lets each component keep its existing color.
-        return "initial"
+def readable_text(preferred: str, background: str) -> str:
     if contrast(preferred, background) >= 4.5:
         return preferred
     return max(("#000000", "#ffffff"), key=lambda color: contrast(color, background))
@@ -83,6 +80,15 @@ def admin_color_roles(appearance: "Appearance") -> dict[str, str]:
         values[f"--admin-{role}-edge"] = readable_text("#8e99a8", surface)
         values[f"--admin-{role}-text"] = readable_text(main, surface)
         values[f"--admin-{role}-muted"] = readable_text(muted, surface)
+        if role != "row-hover":
+            subtle_accent = tint(surface, appearance.accent, 0.15)
+            values[f"--theme-{role}-accent-fill"] = subtle_accent
+            values[f"--theme-{role}-accent-ink"] = semantic_ink(appearance.accent, subtle_accent)
+            values[f"--theme-{role}-focus"] = (
+                appearance.accent if contrast(appearance.accent, surface) >= 3
+                else values[f"--admin-{role}-edge"]
+            )
+            values[f"--theme-{role}-error-edge"] = semantic_ink("#ff4757", surface)
         for state, ink in (("success", "#2ed573"), ("danger", "#ff4757")):
             fill = tint(surface, ink, 0.15)
             values[f"--admin-{role}-{state}-fill"] = fill
@@ -122,21 +128,23 @@ class Appearance(BaseModel):
         def css_rgb(color: str) -> str:
             return ", ".join(str(int(color[start:start + 2], 16)) for start in (1, 3, 5))
 
+        roles = admin_color_roles(self)
+        on_accent = "#000000" if contrast(self.accent, "#000000") >= 4.5 else "#ffffff"
+        accent_hover = "#ff6b81" if self.accent == "#ff4757" else tint(self.accent, on_accent, 0.12)
         return {
             "--bg-color": self.background,
             "--surface-color": self.surface,
             "--surface-rgb": css_rgb(self.surface),
             "--primary-accent": self.accent,
-            "--primary-hover": "#ff6b81" if self.accent == "#ff4757" else self.accent,
+            "--primary-hover": accent_hover,
             "--accent-rgb": css_rgb(self.accent),
-            "--on-accent": "#000" if contrast(self.accent, "#000000") >= 4.5 else "#fff",
-            "--preferred-text-main": readable_text(self.text_main, self.background),
-            "--preferred-text-muted": readable_text(self.text_muted, self.background),
-            "--surface-text-main": readable_text(self.text_main, self.surface),
-            "--surface-text-muted": readable_text(self.text_muted, self.surface),
-            "--select-text-main": readable_text(self.text_main, "#202431"),
-            "--select-text-muted": readable_text(self.text_muted, "#181b25"),
-            **admin_color_roles(self),
+            "--on-accent": on_accent,
+            "--on-accent-hover": readable_text(on_accent, accent_hover),
+            "--preferred-text-main": roles["--admin-page-text"],
+            "--preferred-text-muted": roles["--admin-page-muted"],
+            "--surface-text-main": roles["--admin-panel-text"],
+            "--surface-text-muted": roles["--admin-panel-muted"],
+            **roles,
         }
 
 

@@ -59,7 +59,7 @@
 
               <select
                 id="admin-dash-channel"
-                class="channel-selector themed-select"
+                class="channel-selector"
                 style="margin-right:auto; margin-left:1rem;"
                 aria-label="Seleccionar canal para consultar la emisión"
                 disabled
@@ -262,7 +262,7 @@
             </div>
             <label class="processing-priority-select" for="processing-priority">
               <span>Prioridad</span>
-              <select id="processing-priority" class="themed-select">
+              <select id="processing-priority">
                 <option value="low">Baja</option>
                 <option value="normal">Normal</option>
                 <option value="high">Alta</option>
@@ -518,14 +518,21 @@
                         <strong></strong>
                       </div>
                       <span class="btn-primary">Iniciar sesión</span>
+                      <span class="btn-secondary">Acción secundaria</span>
                     </div>
                     <div class="appearance-preview-card">
-                      <strong>Reproductor</strong>
-                      <small data-preview-text="text_muted">Información del episodio</small>
+                      <strong>Panel</strong>
+                      <small class="text-muted">Texto secundario</small>
+                      <div class="form-group">
+                        <label for="appearance-preview-field">Campo de ejemplo</label>
+                        <input id="appearance-preview-field" placeholder="Ejemplo de entrada" readonly tabindex="-1">
+                      </div>
+                      <p class="alert-error">Ejemplo de aviso de error</p>
                       <span class="appearance-preview-progress" aria-hidden="true"></span>
                     </div>
-                    <div><b>Fondo</b> <small data-preview-text="text_muted">Texto secundario</small></div>
+                    <div><b>Fondo</b> <small class="text-muted">Texto secundario</small></div>
                   </div>
+                  <p id="appearance-preview-status" class="text-muted" role="status"></p>
                 </div>
               </div>
               <div class="appearance-actions">

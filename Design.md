@@ -106,7 +106,7 @@ Las cuatro capturas sirven como evidencia visual. Las causas indicadas aquí pro
 
 El tema publicado parte de [appearance.py](app/services/appearance.py). El HTML inicial recibe sus variables mediante [client_assets.py](app/services/client_assets.py). La vista previa y la distribución del cambio en vivo se gestionan desde [appearance-admin.js](app/static/js/appearance-admin.js) y [appearance-live.js](app/static/js/appearance-live.js). Los componentes consumen los roles desde [style.css](app/static/css/style.css). El marcado administrativo y los estados dinámicos se encuentran en [admin.html](app/static/admin.html) y [admin.js](app/static/js/admin.js).
 
-Hoy existen `--bg-color`, `--surface-color`, `--primary-accent` y `--on-accent`, además de variables de preferencias de texto sobre fondo y superficie. Cuando una preferencia de texto está vacía, el servicio devuelve `initial` para que el CSS use sus valores de respaldo actuales. Para la adaptación, centralizar el cálculo por superficie y por estado y reutilizarlo en las vistas. Los nombres de rol de esta guía describen el resultado esperado. Introducir o ajustar variables compartidas cuando la implementación las necesite.
+El servicio calcula las variables de texto sobre el fondo de página y sobre la superficie de panel. Si la preferencia está vacía, parte del color de fábrica y lo ajusta si el contraste lo exige. La vista previa proyecta las variables del borrador mediante el mismo cálculo que el tema publicado. El borrador se aplica solo al área de muestra hasta guardar. Los componentes nuevos deben reutilizar las variables compartidas de su superficie.
 
 ### Criterios de aceptación para cada adaptación
 
