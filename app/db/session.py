@@ -8,7 +8,7 @@ from app.core.config import settings
 from app.core.security import hash_password, verify_password
 from app.models.user import User
 from app.services.account_policy import AccountPolicy  # noqa: F401
-from app.services.appearance import InstallationAppearance  # noqa: F401
+from app.services.appearance import InstallationAppearance
 from app.services.media_defaults import MediaConfigDefaults  # noqa: F401
 # Import preference models before metadata.create_all() so their tables are registered.
 from app.models.preferences import UserPreference, UserBlockedChannel  # noqa: F401
@@ -41,6 +41,7 @@ def create_db_and_tables() -> None:
     """Initialize database tables and apply lightweight compatible migrations."""
     _migrate_legacy_media_table()
     SQLModel.metadata.create_all(engine)
+    _migrate_appearance_text_colors()
     _migrate_user_security_fields()
     _migrate_session_security_fields()
     _migrate_channel_start_mode()
@@ -81,6 +82,15 @@ def ensure_default_admin(session: Session) -> Optional[User]:
     )
     return admin
 
+
+
+def _migrate_appearance_text_colors() -> None:
+    table = InstallationAppearance.__tablename__
+    columns = {column["name"] for column in inspect(engine).get_columns(table)}
+    with engine.begin() as connection:
+        for name in ("text_main", "text_muted"):
+            if name not in columns:
+                connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} VARCHAR")
 
 
 def _migrate_user_security_fields() -> None:

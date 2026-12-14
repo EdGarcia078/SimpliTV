@@ -36,6 +36,15 @@ def contrast(first: str, second: str) -> float:
     return (high + 0.05) / (low + 0.05)
 
 
+def readable_text(preferred: str | None, background: str) -> str:
+    if preferred is None:
+        # An invalid custom property lets each component keep its existing color.
+        return "initial"
+    if contrast(preferred, background) >= 4.5:
+        return preferred
+    return max(("#000000", "#ffffff"), key=lambda color: contrast(color, background))
+
+
 class Appearance(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -43,6 +52,8 @@ class Appearance(BaseModel):
     accent: Color = "#ff4757"
     background: Color = "#08090d"
     surface: Color = "#12141c"
+    text_main: Color | None = None
+    text_muted: Color | None = None
 
     @field_validator("name", mode="before")
     @classmethod
@@ -53,10 +64,10 @@ class Appearance(BaseModel):
             return name.strip()
         return name
 
-    @field_validator("accent", "background", "surface")
+    @field_validator("accent", "background", "surface", "text_main", "text_muted")
     @classmethod
-    def normalize_color(cls, color: str) -> str:
-        return color.lower()
+    def normalize_color(cls, color: str | None) -> str | None:
+        return color.lower() if color is not None else None
 
     def css_values(self) -> dict[str, str]:
         def css_rgb(color: str) -> str:
@@ -70,6 +81,12 @@ class Appearance(BaseModel):
             "--primary-hover": "#ff6b81" if self.accent == "#ff4757" else self.accent,
             "--accent-rgb": css_rgb(self.accent),
             "--on-accent": "#000" if contrast(self.accent, "#000000") >= 4.5 else "#fff",
+            "--preferred-text-main": readable_text(self.text_main, self.background),
+            "--preferred-text-muted": readable_text(self.text_muted, self.background),
+            "--surface-text-main": readable_text(self.text_main, self.surface),
+            "--surface-text-muted": readable_text(self.text_muted, self.surface),
+            "--select-text-main": readable_text(self.text_main, "#202431"),
+            "--select-text-muted": readable_text(self.text_muted, "#181b25"),
         }
 
 
@@ -87,6 +104,8 @@ class InstallationAppearance(SQLModel, table=True):
     accent: str
     background: str
     surface: str
+    text_main: str | None = None
+    text_muted: str | None = None
     logo_hash: str | None = None
     logo: bytes | None = Field(default=None, sa_column=Column(LargeBinary, nullable=True))
 
@@ -95,11 +114,15 @@ def _read_appearance(session: Session) -> tuple[Appearance, str | None]:
     row = session.exec(select(
         InstallationAppearance.name, InstallationAppearance.accent,
         InstallationAppearance.background, InstallationAppearance.surface,
+        InstallationAppearance.text_main, InstallationAppearance.text_muted,
         InstallationAppearance.logo_hash,
     ).where(InstallationAppearance.id == 1)).first()
     if row is None:
         return Appearance(), None
-    return Appearance(name=row.name, accent=row.accent, background=row.background, surface=row.surface), row.logo_hash
+    return Appearance(
+        name=row.name, accent=row.accent, background=row.background, surface=row.surface,
+        text_main=row.text_main, text_muted=row.text_muted,
+    ), row.logo_hash
 
 
 # The application publishes appearance from a single process. Keep test and
@@ -176,6 +199,10 @@ def normalize_logo(encoded: str) -> bytes:
 
 def save_appearance(session: Session, update: AppearanceUpdate) -> None:
     values = update.appearance.model_dump()
+    # The existing panel sends neither field. Only explicit null resets a preference.
+    for key in ("text_main", "text_muted"):
+        if key not in update.appearance.model_fields_set:
+            del values[key]
     if update.logo_action == "replace":
         if not update.logo:
             raise ValueError("Selecciona una imagen para el logo.")

@@ -8,8 +8,8 @@
   --accent-rgb: 255, 71, 87;
   --on-accent: #000;
   --primary-hover: #ff6b81;
-  --text-main: #f1f2f6;
-  --text-muted: #8e99a8;
+  --text-main: var(--preferred-text-main, #f1f2f6);
+  --text-muted: var(--preferred-text-muted, #8e99a8);
   --success-color: #2ed573;
   --danger-color: #ff4757;
   --osd-bg: linear-gradient(180deg, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0) 100%);
@@ -31,6 +31,25 @@ html, body {
   font-family: var(--font-family);
 }
 
+/* Use the foreground calculated for the surface beneath ordinary text. */
+.channel-select-menu,
+.empty-card,
+.auth-card,
+.admin-card,
+.settings-section,
+.table-responsive,
+.modal-card,
+.library-summary-card,
+.library-channel,
+.library-file-row,
+.appearance-panel {
+  --preferred-text-main: var(--surface-text-main);
+  --preferred-text-muted: var(--surface-text-muted);
+  --text-main: var(--preferred-text-main, #f1f2f6);
+  --text-muted: var(--preferred-text-muted, #8e99a8);
+  color: var(--preferred-text-main, inherit);
+}
+
 /* Consistent native selects across Chromium (including Brave) and Firefox. */
 select {
   color-scheme: only dark;
@@ -38,7 +57,7 @@ select {
   -moz-appearance: none;
   appearance: none;
   font: inherit;
-  color: var(--text-main);
+  color: var(--select-text-main, #f1f2f6);
   background-color: #181b25;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23cbd5e1' d='M1.41.59 6 5.17 10.59.59 12 2l-6 6-6-6z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
@@ -64,7 +83,7 @@ select:focus-visible {
 }
 
 select:disabled {
-  color: var(--text-muted);
+  color: var(--surface-text-muted, #8e99a8);
   background-color: var(--surface-color);
   cursor: not-allowed;
   opacity: 0.65;
@@ -74,12 +93,12 @@ select option,
 select optgroup {
   color-scheme: only dark;
   forced-color-adjust: none;
-  color: var(--text-main);
+  color: var(--select-text-main, #f1f2f6);
   background-color: #181b25;
 }
 
 select option:disabled {
-  color: var(--text-muted);
+  color: var(--select-text-muted, #8e99a8);
 }
 
 /* Firefox/LibreWolf repaint the active option when the pointer leaves the
@@ -138,6 +157,8 @@ video#tv-player {
 }
 
 .osd-overlay {
+  --text-muted: #8e99a8;
+  color: #f1f2f6;
   position: absolute;
   top: 0;
   left: 0;
@@ -781,7 +802,7 @@ video#tv-player {
   font-size: 0.85rem;
   font-weight: 600;
   margin-bottom: 0.4rem;
-  color: #cbd5e1;
+  color: var(--preferred-text-main, #cbd5e1);
 }
 
 .form-group input,
@@ -842,7 +863,7 @@ video#tv-player {
 .btn-secondary {
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid var(--border-color);
-  color: #fff;
+  color: var(--preferred-text-main, #fff);
   padding: 0.45rem 0.9rem;
   border-radius: 6px;
   font-size: 0.85rem;
@@ -866,7 +887,7 @@ video#tv-player {
 }
 
 .btn-outline:hover {
-  color: #fff;
+  color: var(--preferred-text-main, #fff);
   border-color: rgba(255, 255, 255, 0.25);
 }
 
@@ -932,7 +953,7 @@ video#tv-player {
 .admin-title {
   font-size: 1.25rem;
   font-weight: 800;
-  color: #fff;
+  color: var(--preferred-text-main, #fff);
 }
 
 .admin-user-nav {
@@ -1012,7 +1033,7 @@ video#tv-player {
 }
 
 .nav-tab:hover {
-  color: #fff;
+  color: var(--preferred-text-main, #fff);
 }
 
 .nav-tab.active {
@@ -1052,7 +1073,7 @@ video#tv-player {
 .settings-section h3 {
   font-size: 1.1rem;
   margin-bottom: 1rem;
-  color: #fff;
+  color: var(--preferred-text-main, #fff);
 }
 
 .card-broadcast {
@@ -1091,7 +1112,7 @@ video#tv-player {
 
 .detail-row .val {
   font-size: 1rem;
-  color: #fff;
+  color: var(--preferred-text-main, #fff);
 }
 
 .font-mono { font-family: monospace; }
@@ -1116,7 +1137,7 @@ video#tv-player {
   display: block;
   font-size: 1.8rem;
   font-weight: 800;
-  color: #fff;
+  color: var(--preferred-text-main, #fff);
   margin-bottom: 0.2rem;
 }
 
@@ -1138,7 +1159,7 @@ video#tv-player {
   border: 1px solid var(--border-color);
   border-radius: 8px;
   padding: 0.6rem 1rem;
-  color: #fff;
+  color: var(--surface-text-main, #fff);
   width: 280px;
   font-size: 0.9rem;
   outline: none;
@@ -1177,7 +1198,7 @@ video#tv-player {
 .admin-table td {
   padding: 0.9rem 1.1rem;
   border-bottom: 1px solid var(--border-color);
-  color: #e2e8f0;
+  color: var(--preferred-text-main, #e2e8f0);
   vertical-align: middle;
 }
 
