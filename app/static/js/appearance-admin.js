@@ -5,6 +5,8 @@
   const preview = document.getElementById('appearance-preview');
   const photo = document.getElementById('appearance-logo');
   const editable = ['name', 'accent', 'background', 'surface'];
+  const textDefaults = { text_main: '#f1f2f6', text_muted: '#8e99a8' };
+  const customText = new Set();
   const colorVariables = { accent: '--primary-accent', background: '--bg-color', surface: '--surface-color' };
   const url = '/api/admin/appearance';
   const maxLogoBytes = 512 * 1024;
@@ -20,16 +22,39 @@
     for (const [key, variable] of Object.entries(colorVariables)) {
       preview.style.setProperty(variable, form.elements[key].value);
     }
-    const rgb = form.elements.accent.value.slice(1).match(/../g)
+    preview.style.setProperty('--on-accent', luminance(form.elements.accent.value) >= 0.175 ? '#000' : '#fff');
+    preview.style.setProperty('--preview-bg-main', previewText('text_main', 'background'));
+    preview.style.setProperty('--preview-bg-muted', previewText('text_muted', 'background'));
+    preview.style.setProperty('--preview-panel-main', previewText('text_main', 'surface'));
+    preview.style.setProperty('--preview-panel-muted', previewText('text_muted', 'surface'));
+  }
+
+  function luminance(color) {
+    const rgb = color.slice(1).match(/../g)
       .map(value => parseInt(value, 16) / 255)
       .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-    const luminance = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
-    preview.style.setProperty('--on-accent', luminance >= 0.175 ? '#000' : '#fff');
+    return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+  }
+
+  function previewText(field, backgroundField) {
+    if (!customText.has(field)) return textDefaults[field];
+    const color = form.elements[field].value;
+    const text = luminance(color) + 0.05;
+    const background = luminance(form.elements[backgroundField].value) + 0.05;
+    if (Math.max(text, background) / Math.min(text, background) >= 4.5) return color;
+    return background / 0.05 >= 1.05 / background ? '#000000' : '#ffffff';
+  }
+
+  function setTextColor(field, color) {
+    form.elements[field].value = color ?? textDefaults[field];
+    if (color == null) customText.delete(field);
+    else customText.add(field);
   }
 
   function fillAppearance(result) {
     published = result;
     for (const key of editable) form.elements[key].value = result.appearance[key];
+    for (const key of Object.keys(textDefaults)) setTextColor(key, result.appearance[key]);
     photo.value = '';
     draftLogo = '';
     logoAction = 'keep';
@@ -61,6 +86,9 @@
   }
 
   form.addEventListener('input', event => {
+    if (Object.prototype.hasOwnProperty.call(textDefaults, event.target.name)) {
+      customText.add(event.target.name);
+    }
     if (event.target !== photo) updatePreview();
   });
 
@@ -170,6 +198,9 @@
     for (const field of editable) {
       if (key === 'all' || key === field) form.elements[field].value = published.defaults[field];
     }
+    for (const field of Object.keys(textDefaults)) {
+      if (key === 'all' || key === field) setTextColor(field, null);
+    }
     status.textContent = 'Guarda para aplicar los valores restaurados.';
     updatePreview();
   });
@@ -178,6 +209,9 @@
     event.preventDefault();
     if (fields.disabled) return;
     const appearance = Object.fromEntries(editable.map(key => [key, form.elements[key].value]));
+    for (const key of Object.keys(textDefaults)) {
+      appearance[key] = customText.has(key) ? form.elements[key].value : null;
+    }
     fields.disabled = true;
     status.textContent = 'Guardando apariencia…';
     try {

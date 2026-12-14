@@ -493,6 +493,20 @@
                         <button type="button" class="btn-secondary" data-appearance-reset="surface" aria-label="Restaurar color de paneles">Restaurar</button>
                       </div>
                     </div>
+                    <div class="form-group">
+                      <label for="appearance-text-main">Texto principal</label>
+                      <div class="appearance-input">
+                        <input id="appearance-text-main" name="text_main" type="color">
+                        <button type="button" class="btn-secondary" data-appearance-reset="text_main" aria-label="Restaurar color del texto principal">Restaurar</button>
+                      </div>
+                    </div>
+                    <div class="form-group">
+                      <label for="appearance-text-muted">Texto secundario</label>
+                      <div class="appearance-input">
+                        <input id="appearance-text-muted" name="text_muted" type="color">
+                        <button type="button" class="btn-secondary" data-appearance-reset="text_muted" aria-label="Restaurar color del texto secundario">Restaurar</button>
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div>
@@ -507,8 +521,10 @@
                     </div>
                     <div class="appearance-preview-card">
                       <strong>Reproductor</strong>
+                      <small data-preview-text="text_muted">Información del episodio</small>
                       <span class="appearance-preview-progress" aria-hidden="true"></span>
                     </div>
+                    <div><b>Fondo</b> <small data-preview-text="text_muted">Texto secundario</small></div>
                   </div>
                 </div>
               </div>

@@ -4219,6 +4219,8 @@ a {
 }
 
 .appearance-preview {
+  color: var(--preview-bg-main, var(--text-main));
+  --preview-muted: var(--preview-bg-muted, var(--text-muted));
   margin: .5rem 0 1rem;
   padding: .75rem;
   border: 1px solid var(--border-color);
@@ -4227,6 +4229,8 @@ a {
 }
 
 .appearance-preview-card {
+  color: var(--preview-panel-main, var(--text-main));
+  --preview-muted: var(--preview-panel-muted, var(--text-muted));
   display: grid;
   justify-items: start;
   gap: .5rem;
@@ -4234,6 +4238,10 @@ a {
   margin-bottom: .5rem;
   border-radius: 8px;
   background: var(--surface-color);
+}
+
+.appearance-preview [data-preview-text] {
+  color: var(--preview-muted);
 }
 
 .appearance-preview-progress {
