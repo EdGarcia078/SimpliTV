@@ -445,6 +445,7 @@
       }
 
       if (targetId === 'tab-configuration') {
+        window.dispatchEvent(new Event('simplitv:configuration-open'));
         loadMediaDefaultsForms();
       }
     });

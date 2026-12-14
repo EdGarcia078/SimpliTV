@@ -4171,11 +4171,6 @@ a {
   background: var(--surface-color);
 }
 
-.appearance-panel summary {
-  cursor: pointer;
-  font-weight: 700;
-}
-
 #appearance-fields {
   border: 0;
   min-width: 0;

@@ -1,6 +1,5 @@
 (() => {
   const form = document.getElementById('appearance-form');
-  const panel = form.closest('details');
   const fields = document.getElementById('appearance-fields');
   const status = document.getElementById('appearance-status');
   const preview = document.getElementById('appearance-preview');
@@ -42,17 +41,22 @@
     return result;
   }
 
-  panel.addEventListener('toggle', async () => {
-    if (!panel.open || published) return;
+  async function loadAppearance() {
+    if (published) return;
     status.textContent = 'Cargando apariencia…';
     try {
       fillAppearance(await request());
       fields.disabled = false;
       status.textContent = '';
     } catch {
-      status.textContent = 'No se pudo cargar la apariencia. Cierra y vuelve a abrir esta sección para reintentar.';
+      status.textContent = 'No se pudo cargar la apariencia. Vuelve a abrir Configuraciones para reintentar.';
     }
-  });
+  }
+
+  window.addEventListener('simplitv:configuration-open', loadAppearance);
+  if (document.getElementById('tab-configuration')?.classList.contains('active')) {
+    loadAppearance();
+  }
 
   form.addEventListener('input', event => {
     if (event.target !== photo) updatePreview();
