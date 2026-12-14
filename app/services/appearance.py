@@ -67,12 +67,16 @@ class Appearance(BaseModel):
         return self
 
     def css_values(self) -> dict[str, str]:
+        def css_rgb(color: str) -> str:
+            return ", ".join(str(int(color[start:start + 2], 16)) for start in (1, 3, 5))
+
         return {
             "--bg-color": self.background,
             "--surface-color": self.surface,
+            "--surface-rgb": css_rgb(self.surface),
             "--primary-accent": self.accent,
             "--primary-hover": "#ff6b81" if self.accent == "#ff4757" else self.accent,
-            "--accent-rgb": ", ".join(str(int(self.accent[i:i + 2], 16)) for i in (1, 3, 5)),
+            "--accent-rgb": css_rgb(self.accent),
             "--on-accent": "#000" if contrast(self.accent, "#000000") >= 4.5 else "#fff",
         }
 
