@@ -128,6 +128,8 @@ def test_appearance_preview_matches_saved_css_without_publishing(admin_client):
         ("--surface-text-muted", "--surface-color", 4.5),
         ("--on-accent-hover", "--primary-hover", 4.5),
         ("--theme-panel-focus", "--surface-color", 3),
+        ("--admin-panel-warning-ink", "--admin-panel-warning-fill", 4.5),
+        ("--admin-selection-text", "--admin-selection", 4.5),
     ):
         assert contrast(css[foreground], css[background]) >= minimum
 

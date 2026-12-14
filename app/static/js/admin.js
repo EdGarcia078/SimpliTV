@@ -4350,7 +4350,7 @@
       return groupsCache;
     } catch (err) {
       console.error('Error loading access groups:', err);
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--danger-color);">Error cargando grupos.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" class="admin-table-error">Error cargando grupos.</td></tr>';
       return [];
     }
   }

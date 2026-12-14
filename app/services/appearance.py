@@ -67,12 +67,16 @@ def admin_color_roles(appearance: "Appearance") -> dict[str, str]:
     selection = tint(page, appearance.accent, 0.12)
     main = appearance.text_main or "#f1f2f6"
     muted = appearance.text_muted or "#8e99a8"
+    warning_ink = "#ffb84d"
+    warning_fill = tint(panel, warning_ink, 0.15)
     values = {
         "--admin-page-hover": page_hover,
         "--admin-page-hover-text": readable_text(main, page_hover),
         "--admin-panel-hover": panel_hover,
         "--admin-selection": selection,
         "--admin-selection-text": readable_text(main, selection),
+        "--admin-panel-warning-fill": warning_fill,
+        "--admin-panel-warning-ink": semantic_ink(warning_ink, warning_fill),
         "--admin-field-scheme": "light" if contrast("#000000", panel) >= contrast("#ffffff", panel) else "dark",
     }
     for role, surface in (("page", page), ("panel", panel), ("row-hover", panel_hover)):
