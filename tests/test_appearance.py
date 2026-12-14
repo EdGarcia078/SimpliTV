@@ -32,7 +32,15 @@ def test_appearance_publish_and_restore(admin_client):
         assert "Ed &lt;TV&gt;" in html
         assert "--primary-accent:#37d9c0" in html
         assert logo_url in html
-    assert admin_client.get("/manifest.webmanifest").json()["name"] == "SimpliTV"
+    manifest = admin_client.get("/manifest.webmanifest").json()
+    assert manifest["id"] == "/"
+    assert manifest["name"] == manifest["short_name"] == appearance["name"]
+    assert manifest["theme_color"] == manifest["background_color"] == appearance["background"]
+    for icon in manifest["icons"]:
+        response = admin_client.get(icon["src"])
+        assert response.status_code == 200
+        with Image.open(BytesIO(response.content)) as image:
+            assert "%dx%d" % image.size == icon["sizes"]
 
     renamed = admin_client.put(endpoint, json={
         "appearance": {**appearance, "name": "Otro nombre"}, "logo_action": "keep",

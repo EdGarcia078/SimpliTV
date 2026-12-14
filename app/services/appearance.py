@@ -2,11 +2,12 @@
 
 from base64 import b64decode
 from binascii import Error as Base64Error
+from functools import lru_cache
 from hashlib import sha256
 from io import BytesIO
 from typing import Annotated, Literal
 
-from PIL import Image
+from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field as InputField, field_validator, model_validator
 from sqlalchemy import Column, LargeBinary
 from sqlalchemy.dialects.sqlite import insert
@@ -107,6 +108,27 @@ def load_appearance(session: Session) -> tuple[Appearance, str | None]:
 
 def logo_url(logo_hash: str | None) -> str:
     return f"/appearance/logo/{logo_hash}.webp" if logo_hash else DEFAULT_LOGO
+
+
+PWA_ICON_SIZES = {"192": 192, "512": 512, "maskable": 512, "apple": 180}
+
+
+def pwa_icon_url(digest: str, variant: str) -> str:
+    return f"/appearance/icons/v1/{digest}/{variant}.png"
+
+
+@lru_cache(maxsize=8)
+def render_pwa_icon(logo: bytes, variant: str) -> bytes:
+    size = PWA_ICON_SIZES[variant]
+    # Keep even the corners of square artwork inside the maskable safe circle.
+    artwork_size = int(size * (0.55 if variant == "maskable" else 0.86))
+    with Image.open(BytesIO(logo)) as source:
+        artwork = ImageOps.contain(source.convert("RGBA"), (artwork_size, artwork_size), Image.Resampling.LANCZOS)
+        canvas = Image.new("RGBA", (size, size), "#08090d")
+        canvas.alpha_composite(artwork, ((size - artwork.width) // 2, (size - artwork.height) // 2))
+        output = BytesIO()
+        canvas.convert("RGB").save(output, format="PNG")
+        return output.getvalue()
 
 
 def normalize_logo(encoded: str) -> bytes:

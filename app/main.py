@@ -14,7 +14,9 @@ from app.core.config import settings
 from app.core.request_security import is_cross_site_browser_request
 from app.db.session import create_db_and_tables, engine, get_session
 from app.models.user import User
-from app.services.appearance import InstallationAppearance, load_appearance
+from app.services.appearance import (
+    PWA_ICON_SIZES, InstallationAppearance, load_appearance, render_pwa_icon,
+)
 from app.services.channel import channel_engine
 from app.services.client_assets import STATIC_DIR, client_page, static_cache_control
 from app.services.pwa import service_worker_script, web_app_manifest
@@ -153,10 +155,10 @@ async def security_policy(request: Request, call_next):
 
 
 @app.get("/manifest.webmanifest", include_in_schema=False)
-def serve_web_app_manifest():
+def serve_web_app_manifest(db: Session = Depends(get_session)):
     """Serve fresh PWA install metadata without persisting private state."""
     return JSONResponse(
-        web_app_manifest(),
+        web_app_manifest(*load_appearance(db)),
         media_type="application/manifest+json",
         headers={"Cache-Control": "no-cache, max-age=0, must-revalidate"},
     )
@@ -192,15 +194,30 @@ def health_check():
 
 @app.get("/appearance/logo/{digest}.webp", include_in_schema=False)
 def serve_appearance_logo(digest: str, db: Session = Depends(get_session)):
+    logo = find_appearance_logo(digest, db)
+    return appearance_image(logo, "image/webp")
+
+
+@app.get("/appearance/icons/v1/{digest}/{variant}.png", include_in_schema=False)
+def serve_pwa_icon(digest: str, variant: str, db: Session = Depends(get_session)):
+    logo = find_appearance_logo(digest, db) if variant in PWA_ICON_SIZES else None
+    return appearance_image(render_pwa_icon(logo, variant) if logo else None, "image/png")
+
+
+def find_appearance_logo(digest: str, db: Session) -> bytes | None:
     if re.fullmatch(r"[0-9a-f]{64}", digest):
-        logo = db.exec(select(InstallationAppearance.logo).where(
+        return db.exec(select(InstallationAppearance.logo).where(
             InstallationAppearance.id == 1, InstallationAppearance.logo_hash == digest,
         )).first()
-        if logo:
-            return Response(
-                logo, media_type="image/webp",
-                headers={"Cache-Control": "public, max-age=31536000, immutable"},
-            )
+    return None
+
+
+def appearance_image(content: bytes | None, media_type: str) -> Response:
+    if content:
+        return Response(
+            content, media_type=media_type,
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
     return Response(status_code=404, headers={"Cache-Control": "no-store"})
 
 

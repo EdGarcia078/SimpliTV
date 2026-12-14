@@ -10,7 +10,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi.responses import HTMLResponse
 
-from app.services.appearance import Appearance, logo_url
+from app.services.appearance import Appearance, logo_url, pwa_icon_url
 from app.services.runtime_version import runtime_version
 
 
@@ -40,12 +40,12 @@ def render_client_page(filename: str) -> str:
     html = (STATIC_DIR / filename).read_text(encoding="utf-8")
     deployment_bootstrap = (
         f'<meta name="simplitv-deployment" content="{runtime_version.deployment_id}" />\n'
-        '<meta name="theme-color" content="#08090d" />\n'
+        '<meta name="theme-color" content="{{appearance_background}}" />\n'
         '<meta name="apple-mobile-web-app-capable" content="yes" />\n'
         '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />\n'
-        '<meta name="apple-mobile-web-app-title" content="SimpliTV" />\n'
+        '<meta name="apple-mobile-web-app-title" content="{{appearance_name}}" />\n'
         '<link rel="manifest" href="/manifest.webmanifest" />\n'
-        '<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />\n'
+        '<link rel="apple-touch-icon" href="{{appearance_apple_icon}}" />\n'
         '<script src="/static/js/pwa.js" defer></script>\n'
         '<script src="/static/js/version-watch.js" defer></script>\n'
     )
@@ -72,6 +72,8 @@ def client_page(filename: str, appearance: Appearance, logo_hash: str | None) ->
     css = ";".join(f"{key}:{value}" for key, value in appearance.css_values().items())
     replacements = {
         "name": escape(appearance.name),
+        "background": appearance.background,
+        "apple_icon": pwa_icon_url(logo_hash, "apple") if logo_hash else with_asset_version("/static/icons/apple-touch-icon.png"),
         "logo": escape(logo),
         "logo_type": "image/webp" if logo_hash else "image/png",
         "theme": f'<style id="appearance-theme">:root{{{css}}}</style>',

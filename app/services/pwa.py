@@ -11,11 +11,11 @@ import json
 from pathlib import Path
 
 from app.core.config import settings
+from app.services.appearance import Appearance, pwa_icon_url
 from app.services.client_assets import STATIC_DIR, with_asset_version
 from app.services.runtime_version import runtime_version
 
 
-PWA_THEME_COLOR = "#08090d"
 PWA_CACHE_PREFIX = "simplitv-static-"
 _CACHEABLE_STATIC_SUFFIXES = {
     ".css",
@@ -52,35 +52,36 @@ def pwa_precache_urls(static_dir: Path = STATIC_DIR) -> tuple[str, ...]:
     return tuple(sorted(urls))
 
 
-def web_app_manifest() -> dict[str, object]:
+def web_app_manifest(appearance: Appearance, logo_hash: str | None) -> dict[str, object]:
     """Build the install manifest using the current static-asset fingerprint."""
+    name = appearance.name if appearance.name != Appearance().name else settings.APP_NAME
     return {
         "id": "/",
-        "name": settings.APP_NAME,
-        "short_name": "SimpliTV",
+        "name": name,
+        "short_name": appearance.name,
         "description": "Televisión privada para tu biblioteca multimedia local.",
         "lang": "es",
         "dir": "ltr",
         "start_url": "/",
         "scope": "/",
         "display": "standalone",
-        "background_color": PWA_THEME_COLOR,
-        "theme_color": PWA_THEME_COLOR,
+        "background_color": appearance.background,
+        "theme_color": appearance.background,
         "icons": [
             {
-                "src": _versioned_static_url("icons/pwa-192.png"),
+                "src": pwa_icon_url(logo_hash, "192") if logo_hash else _versioned_static_url("icons/pwa-192.png"),
                 "sizes": "192x192",
                 "type": "image/png",
                 "purpose": "any",
             },
             {
-                "src": _versioned_static_url("icons/pwa-512.png"),
+                "src": pwa_icon_url(logo_hash, "512") if logo_hash else _versioned_static_url("icons/pwa-512.png"),
                 "sizes": "512x512",
                 "type": "image/png",
                 "purpose": "any",
             },
             {
-                "src": _versioned_static_url("icons/pwa-maskable-512.png"),
+                "src": pwa_icon_url(logo_hash, "maskable") if logo_hash else _versioned_static_url("icons/pwa-maskable-512.png"),
                 "sizes": "512x512",
                 "type": "image/png",
                 "purpose": "maskable",
