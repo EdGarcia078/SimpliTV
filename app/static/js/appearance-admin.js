@@ -7,6 +7,8 @@
   const editable = ['name', 'accent', 'background', 'surface'];
   const colorVariables = { accent: '--primary-accent', background: '--bg-color', surface: '--surface-color' };
   const url = '/api/admin/appearance';
+  const maxLogoBytes = 512 * 1024;
+  const maxLogoSide = 1024;
   let published;
   let logoAction = 'keep';
   let draftLogo = '';
@@ -62,30 +64,98 @@
     if (event.target !== photo) updatePreview();
   });
 
-  photo.addEventListener('change', () => {
+  function readLogoData(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function decodeLogo(file) {
+    if (typeof createImageBitmap === 'function') {
+      try {
+        return await createImageBitmap(file);
+      } catch {
+        // Some browsers can display formats their bitmap API cannot decode.
+      }
+    }
+
+    const image = new Image();
+    const data = await readLogoData(file);
+    return new Promise((resolve, reject) => {
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = data;
+    });
+  }
+
+  function encodeLogo(canvas, quality) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob(blob => {
+        if (blob) resolve(blob);
+        else reject(new Error('No se pudo preparar el logo.'));
+      }, 'image/webp', quality);
+    });
+  }
+
+  async function prepareLogo(file) {
+    const image = await decodeLogo(file);
+    try {
+      const width = image.naturalWidth ?? image.width;
+      const height = image.naturalHeight ?? image.height;
+      const longestSide = Math.max(width, height);
+      if (longestSide <= maxLogoSide && file.size <= maxLogoBytes) return file;
+
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d');
+      let targetSide = Math.min(maxLogoSide, longestSide);
+      while (true) {
+        const scale = targetSide / longestSide;
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+        context.imageSmoothingQuality = 'high';
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+        // Browsers without WebP encoding return PNG, which also preserves alpha.
+        let output = await encodeLogo(canvas, 0.9);
+        if (output.size <= maxLogoBytes) return output;
+        if (output.type === 'image/webp') {
+          output = await encodeLogo(canvas, 0.75);
+          if (output.size <= maxLogoBytes) return output;
+        }
+        if (targetSide === 1) throw new Error('No se pudo reducir el logo.');
+        targetSide = Math.max(1, Math.floor(targetSide * 0.75));
+      }
+    } finally {
+      image.close?.();
+    }
+  }
+
+  photo.addEventListener('change', async () => {
     const file = photo.files[0];
     if (!file) return;
-    if (file.size > 512 * 1024 || !['image/png', 'image/webp'].includes(file.type)) {
+    if (!['image/png', 'image/webp'].includes(file.type)) {
       photo.value = '';
-      status.textContent = 'Selecciona un PNG o WebP de hasta 512 KB.';
+      status.textContent = 'Selecciona un logo PNG o WebP.';
       return;
     }
-    const reader = new FileReader();
-    reader.addEventListener('load', () => {
-      if (photo.files[0] !== file) return;
-      draftLogo = reader.result;
-      logoAction = 'replace';
-      status.textContent = '';
-      updatePreview();
-    });
-    reader.addEventListener('error', () => {
-      if (photo.files[0] === file) status.textContent = 'No se pudo leer el logo seleccionado.';
-    });
-    reader.addEventListener('loadend', () => {
-      fields.disabled = false;
-    });
+
     fields.disabled = true;
-    reader.readAsDataURL(file);
+    status.textContent = 'Preparando logo…';
+    try {
+      const prepared = await prepareLogo(file);
+      draftLogo = await readLogoData(prepared);
+      logoAction = 'replace';
+      updatePreview();
+      status.textContent = prepared === file ? '' : 'Logo ajustado. Guarda para aplicarlo.';
+    } catch {
+      photo.value = '';
+      status.textContent = 'No se pudo preparar el logo. Selecciona otro archivo.';
+    } finally {
+      fields.disabled = false;
+    }
   });
 
   form.addEventListener('click', event => {
