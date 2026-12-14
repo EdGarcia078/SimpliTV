@@ -51,7 +51,7 @@ html, body {
 }
 
 /* Consistent native selects across Chromium (including Brave) and Firefox. */
-select {
+select:where(:not(.themed-select)) {
   color-scheme: only dark;
   -webkit-appearance: none;
   -moz-appearance: none;
@@ -71,56 +71,83 @@ select {
     box-shadow 0.2s ease;
 }
 
-select:hover:not(:disabled) {
+select:where(:not(.themed-select)):hover:not(:disabled) {
   background-color: #202431;
   border-color: rgba(255, 255, 255, 0.24);
 }
 
-select:focus-visible {
+select:where(:not(.themed-select)):focus-visible {
   outline: none;
   border-color: var(--primary-accent);
   box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.2);
 }
 
-select:disabled {
+select:where(:not(.themed-select)):disabled {
   color: var(--surface-text-muted, #8e99a8);
   background-color: var(--surface-color);
   cursor: not-allowed;
   opacity: 0.65;
 }
 
-select option,
-select optgroup {
+select:where(:not(.themed-select)) option,
+select:where(:not(.themed-select)) optgroup {
   color-scheme: only dark;
   forced-color-adjust: none;
   color: var(--select-text-main, #f1f2f6);
   background-color: #181b25;
 }
 
-select option:disabled {
+select:where(:not(.themed-select)) option:disabled {
   color: var(--select-text-muted, #8e99a8);
 }
 
 /* Firefox/LibreWolf repaint the active option when the pointer leaves the
    native popup. Define every transient state to prevent a light-theme flash. */
-select option:hover,
-select option:focus {
+select:where(:not(.themed-select)) option:hover,
+select:where(:not(.themed-select)) option:focus {
   color: #ffffff !important;
   background-color: #2a2f3f !important;
   background-image: linear-gradient(#2a2f3f, #2a2f3f) !important;
 }
 
-select option:checked {
+select:where(:not(.themed-select)) option:checked {
   color: #ffffff !important;
   background-color: #c93443 !important;
   background-image: linear-gradient(#c93443, #c93443) !important;
 }
 
-select option:checked:hover,
-select option:checked:focus {
+select:where(:not(.themed-select)) option:checked:hover,
+select:where(:not(.themed-select)) option:checked:focus {
   color: var(--on-accent) !important;
   background-color: var(--primary-accent) !important;
   background-image: linear-gradient(var(--primary-accent), var(--primary-accent)) !important;
+}
+
+.themed-select {
+  /* Keep the arrow and popup native, including system selection colors. */
+  color-scheme: var(--admin-field-scheme, dark);
+  font: inherit;
+  color: var(--admin-panel-text, #f1f2f6);
+  background: var(--surface-color);
+  border: 1px solid var(--admin-panel-edge, #8e99a8);
+  border-radius: 8px;
+  padding: 0.65rem 0.8rem;
+  cursor: pointer;
+}
+
+.themed-select:hover:not(:disabled) {
+  color: var(--admin-row-hover-text, #f1f2f6);
+  background: var(--admin-panel-hover, #242631);
+}
+
+.themed-select:disabled {
+  color: var(--admin-panel-muted, #8e99a8);
+  cursor: not-allowed;
+}
+
+.themed-select:focus-visible {
+  outline: 2px solid var(--admin-panel-edge, #8e99a8);
+  outline-offset: 2px;
 }
 
 /* ==========================================
@@ -911,23 +938,45 @@ video#tv-player {
 }
 
 .btn-danger {
-  background: rgba(255, 71, 87, 0.2);
-  border: 1px solid rgba(255, 71, 87, 0.4);
-  color: #ff6b81;
+  background: var(--admin-danger-fill);
+  border: 1px solid var(--admin-edge);
+  color: var(--admin-danger-ink);
   cursor: pointer;
 }
 
-.btn-danger:hover {
-  background: #ff4757;
-  color: #fff;
+.btn-danger:hover:not(:disabled),
+.btn-danger:active:not(:disabled) {
+  background: var(--admin-danger-active-fill);
+  color: var(--admin-danger-active-ink);
+}
+
+.btn-danger:focus-visible,
+.admin-table .btn-outline:focus-visible {
+  outline: 2px solid var(--admin-edge);
+  outline-offset: 2px;
 }
 
 /* ==========================================
    3. ADMIN DASHBOARD LAYOUT & STYLES
    ========================================== */
 .admin-body {
+  --admin-edge: var(--admin-page-edge, #8e99a8);
+  --admin-danger-fill: var(--admin-page-danger-fill, #2d1218);
+  --admin-danger-ink: var(--admin-page-danger-ink, #ff8792);
+  --admin-danger-active-fill: var(--admin-page-danger-active-fill, #491a23);
+  --admin-danger-active-ink: var(--admin-page-danger-active-ink, #ff8792);
   background-color: var(--bg-color);
   min-height: 100vh;
+}
+
+.admin-card,
+.modal-card,
+.table-responsive {
+  --admin-edge: var(--admin-panel-edge, #8e99a8);
+  --admin-danger-fill: var(--admin-panel-danger-fill, #361c25);
+  --admin-danger-ink: var(--admin-panel-danger-ink, #ff8792);
+  --admin-danger-active-fill: var(--admin-panel-danger-active-fill, #52222c);
+  --admin-danger-active-ink: var(--admin-panel-danger-active-ink, #ff8792);
 }
 
 .admin-layout {
@@ -973,22 +1022,40 @@ video#tv-player {
 }
 
 .system-update-button.update-available {
-  background: rgba(46, 213, 115, 0.16);
-  border-color: rgba(46, 213, 115, 0.55);
-  color: var(--success-color);
+  background: var(--admin-page-success-fill);
+  border-color: var(--admin-page-edge);
+  color: var(--admin-page-success-ink);
   font-weight: 700;
 }
 
 .system-update-button.update-available:hover:not(:disabled) {
-  background: var(--success-color);
-  border-color: var(--success-color);
-  color: #07130c;
+  background: var(--admin-page-success-active-fill);
+  color: var(--admin-page-success-active-ink);
   transform: translateY(-1px);
 }
 
-.system-update-button:disabled {
+.admin-user-nav .btn-outline:not(.update-available),
+.admin-user-nav .btn-secondary {
+  background: var(--bg-color);
+  border-color: var(--admin-page-edge);
+  color: var(--admin-page-text);
+}
+
+.admin-user-nav .btn-outline:not(.update-available):hover:not(:disabled),
+.admin-user-nav .btn-secondary:hover {
+  background: var(--admin-page-hover);
+  color: var(--admin-page-hover-text);
+}
+
+.admin-user-nav button:focus-visible,
+.admin-user-nav a:focus-visible {
+  outline: 2px solid var(--admin-page-edge);
+  outline-offset: 2px;
+}
+
+.admin-user-nav .system-update-button:disabled {
   cursor: default;
-  opacity: 0.65;
+  color: var(--admin-page-muted);
 }
 
 .system-update-button.checking .system-update-icon,
@@ -1003,9 +1070,9 @@ video#tv-player {
 }
 
 .user-badge {
-  background: rgba(46, 213, 115, 0.15);
-  border: 1px solid rgba(46, 213, 115, 0.3);
-  color: var(--success-color);
+  background: var(--admin-page-hover);
+  border: 1px solid var(--admin-page-edge);
+  color: var(--admin-page-hover-text);
   padding: 0.3rem 0.8rem;
   border-radius: 999px;
   font-size: 0.8rem;
@@ -1185,9 +1252,9 @@ video#tv-player {
 }
 
 .admin-table th {
-  background: rgba(0, 0, 0, 0.3);
+  background: var(--admin-panel-hover);
   padding: 0.9rem 1.1rem;
-  color: var(--text-muted);
+  color: var(--admin-row-hover-muted);
   font-weight: 700;
   border-bottom: 1px solid var(--border-color);
   font-size: 0.8rem;
@@ -1198,12 +1265,35 @@ video#tv-player {
 .admin-table td {
   padding: 0.9rem 1.1rem;
   border-bottom: 1px solid var(--border-color);
-  color: var(--preferred-text-main, #e2e8f0);
+  color: var(--admin-row-text, var(--admin-panel-text, #e2e8f0));
   vertical-align: middle;
 }
 
 .admin-table tbody tr:hover {
-  background: var(--surface-hover);
+  --admin-row-text: var(--admin-row-hover-text);
+  --admin-row-muted: var(--admin-row-hover-muted);
+  --admin-edge: var(--admin-row-hover-edge);
+  --admin-danger-fill: var(--admin-row-hover-danger-fill);
+  --admin-danger-ink: var(--admin-row-hover-danger-ink);
+  --admin-danger-active-fill: var(--admin-row-hover-danger-active-fill);
+  --admin-danger-active-ink: var(--admin-row-hover-danger-active-ink);
+  --admin-success-fill: var(--admin-row-hover-success-fill);
+  --admin-success-ink: var(--admin-row-hover-success-ink);
+  background: var(--admin-panel-hover);
+}
+
+.admin-table .text-muted {
+  color: var(--admin-row-muted, var(--admin-panel-muted));
+}
+
+.admin-table .btn-outline {
+  border-color: var(--admin-edge);
+  color: var(--admin-row-text, var(--admin-panel-text));
+}
+
+.admin-table .btn-outline:hover {
+  background: var(--admin-panel-hover);
+  color: var(--admin-row-hover-text);
 }
 
 .badge-status {
@@ -1214,13 +1304,13 @@ video#tv-player {
 }
 
 .badge-status.active {
-  background: rgba(46, 213, 115, 0.15);
-  color: var(--success-color);
+  background: var(--admin-success-fill, var(--admin-panel-success-fill));
+  color: var(--admin-success-ink, var(--admin-panel-success-ink));
 }
 
 .badge-status.inactive {
-  background: rgba(255, 71, 87, 0.15);
-  color: var(--danger-color);
+  background: var(--admin-panel-hover);
+  color: var(--admin-row-hover-muted);
 }
 
 .badge-tag {
@@ -2023,7 +2113,7 @@ a {
     justify-content: flex-start;
     overflow: hidden;
     padding: 0.15rem 0.25rem;
-    background: transparent;
+    background: var(--admin-page-hover);
     border: 0;
     text-align: left;
     text-overflow: ellipsis;
@@ -2036,16 +2126,9 @@ a {
     min-height: 34px;
     overflow: hidden;
     padding: 0.35rem 0.55rem;
-    background: transparent;
-    border-color: transparent;
     border-radius: 999px;
     font-size: 0.75rem;
     text-overflow: ellipsis;
-  }
-
-  .admin-user-nav .system-update-button.update-available {
-    background: rgba(46, 213, 115, 0.16);
-    border-color: rgba(46, 213, 115, 0.45);
   }
 
   .admin-user-nav > a[href="/"] {
@@ -3481,15 +3564,32 @@ a {
   display: inline-flex;
   gap: 0.35rem;
   padding: 0.25rem;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--admin-page-edge);
   border-radius: 10px;
-  background: rgba(255,255,255,0.025);
+  background: var(--bg-color);
 }
 
-.library-view-toggle .active {
-  background: var(--surface-hover);
-  color: var(--text-main);
-  border-color: rgba(255,255,255,0.18);
+.library-view-toggle button {
+  color: var(--admin-page-text);
+  border-color: transparent;
+}
+
+.library-view-toggle button:hover {
+  background: var(--admin-page-hover);
+  color: var(--admin-page-hover-text);
+}
+
+.library-view-toggle [aria-pressed="true"] {
+  background: var(--admin-selection);
+  color: var(--admin-selection-text);
+  border-color: var(--admin-page-edge);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.library-view-toggle button:focus-visible {
+  outline: 2px solid var(--admin-page-edge);
+  outline-offset: 2px;
 }
 
 .library-summary {
@@ -3878,7 +3978,7 @@ a {
   padding: 0.7rem 0.8rem;
   border: 1px solid var(--border-color);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--surface-color);
 }
 
 .processing-priority-topline {
@@ -3891,7 +3991,7 @@ a {
 }
 
 .processing-priority-title {
-  color: var(--text-muted);
+  color: var(--admin-panel-muted);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.045em;
@@ -3921,7 +4021,7 @@ a {
 }
 
 .processing-priority-select > span {
-  color: var(--text-main);
+  color: var(--admin-panel-text);
   font-size: 0.86rem;
   font-weight: 600;
 }
@@ -3936,7 +4036,7 @@ a {
 .processing-priority-compact small {
   display: block;
   margin-top: 0.4rem;
-  color: var(--text-muted);
+  color: var(--admin-panel-muted);
   font-size: 0.72rem;
   line-height: 1.35;
 }

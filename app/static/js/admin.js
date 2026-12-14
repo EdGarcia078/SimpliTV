@@ -4201,8 +4201,8 @@
     if (libraryViewMode === 'files') renderLibraryFiles(items);
     else renderLibraryTree(items);
 
-    document.getElementById('library-view-tree')?.classList.toggle('active', libraryViewMode === 'tree');
-    document.getElementById('library-view-files')?.classList.toggle('active', libraryViewMode === 'files');
+    document.getElementById('library-view-tree')?.setAttribute('aria-pressed', libraryViewMode === 'tree');
+    document.getElementById('library-view-files')?.setAttribute('aria-pressed', libraryViewMode === 'files');
   }
 
   async function loadLibrary(query = '') {

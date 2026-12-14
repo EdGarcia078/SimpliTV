@@ -45,6 +45,55 @@ def readable_text(preferred: str | None, background: str) -> str:
     return max(("#000000", "#ffffff"), key=lambda color: contrast(color, background))
 
 
+def tint(background: str, color: str, amount: float) -> str:
+    channels = (
+        round(int(background[i:i + 2], 16) * (1 - amount) + int(color[i:i + 2], 16) * amount)
+        for i in (1, 3, 5)
+    )
+    return "#" + "".join(f"{channel:02x}" for channel in channels)
+
+
+def semantic_ink(color: str, background: str) -> str:
+    endpoint = readable_text(color, background)
+    for amount in (0, 0.2, 0.4, 0.6, 0.8):
+        candidate = tint(color, endpoint, amount)
+        if contrast(candidate, background) >= 4.5:
+            return candidate
+    return endpoint
+
+
+@lru_cache(maxsize=8)
+def admin_color_roles(appearance: "Appearance") -> dict[str, str]:
+    page, panel = appearance.background, appearance.surface
+    page_hover = tint(page, readable_text("#f1f2f6", page), 0.08)
+    panel_hover = tint(panel, readable_text("#f1f2f6", panel), 0.08)
+    selection = tint(page, appearance.accent, 0.12)
+    main = appearance.text_main or "#f1f2f6"
+    muted = appearance.text_muted or "#8e99a8"
+    values = {
+        "--admin-page-hover": page_hover,
+        "--admin-page-hover-text": readable_text(main, page_hover),
+        "--admin-panel-hover": panel_hover,
+        "--admin-selection": selection,
+        "--admin-selection-text": readable_text(main, selection),
+        "--admin-field-scheme": "light" if contrast("#000000", panel) >= contrast("#ffffff", panel) else "dark",
+    }
+    for role, surface in (("page", page), ("panel", panel), ("row-hover", panel_hover)):
+        # Use a neutral boundary with contrast against the surface surrounding the control.
+        values[f"--admin-{role}-edge"] = readable_text("#8e99a8", surface)
+        values[f"--admin-{role}-text"] = readable_text(main, surface)
+        values[f"--admin-{role}-muted"] = readable_text(muted, surface)
+        for state, ink in (("success", "#2ed573"), ("danger", "#ff4757")):
+            fill = tint(surface, ink, 0.15)
+            values[f"--admin-{role}-{state}-fill"] = fill
+            values[f"--admin-{role}-{state}-ink"] = semantic_ink(ink, fill)
+            if state == "danger" or role == "page":
+                active_fill = tint(surface, ink, 0.27)
+                values[f"--admin-{role}-{state}-active-fill"] = active_fill
+                values[f"--admin-{role}-{state}-active-ink"] = semantic_ink(ink, active_fill)
+    return values
+
+
 class Appearance(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -87,6 +136,7 @@ class Appearance(BaseModel):
             "--surface-text-muted": readable_text(self.text_muted, self.surface),
             "--select-text-main": readable_text(self.text_main, "#202431"),
             "--select-text-muted": readable_text(self.text_muted, "#181b25"),
+            **admin_color_roles(self),
         }
 
 

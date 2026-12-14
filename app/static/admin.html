@@ -59,7 +59,7 @@
 
               <select
                 id="admin-dash-channel"
-                class="channel-selector"
+                class="channel-selector themed-select"
                 style="margin-right:auto; margin-left:1rem;"
                 aria-label="Seleccionar canal para consultar la emisión"
                 disabled
@@ -262,7 +262,7 @@
             </div>
             <label class="processing-priority-select" for="processing-priority">
               <span>Prioridad</span>
-              <select id="processing-priority">
+              <select id="processing-priority" class="themed-select">
                 <option value="low">Baja</option>
                 <option value="normal">Normal</option>
                 <option value="high">Alta</option>
@@ -439,8 +439,8 @@
                 <input type="text" id="library-search" placeholder="Buscar serie, película, franquicia o episodio..." autocomplete="off" />
               </div>
               <div class="library-view-toggle" role="group" aria-label="Vista de biblioteca">
-                <button id="library-view-tree" class="btn-sm btn-outline active" type="button">Estructura</button>
-                <button id="library-view-files" class="btn-sm btn-outline" type="button">Archivos</button>
+                <button id="library-view-tree" class="btn-sm btn-outline" type="button" aria-pressed="true">Estructura</button>
+                <button id="library-view-files" class="btn-sm btn-outline" type="button" aria-pressed="false">Archivos</button>
               </div>
             </div>
           </div>
