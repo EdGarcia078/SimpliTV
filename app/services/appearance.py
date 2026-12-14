@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from weakref import WeakKeyDictionary
 
 from PIL import Image, ImageOps
-from pydantic import BaseModel, ConfigDict, Field as InputField, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field as InputField, field_validator
 from sqlalchemy import Column, LargeBinary
 from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Field, Session, SQLModel, select
@@ -20,7 +20,6 @@ DEFAULT_LOGO = "/static/icons/favicon.png"
 MAX_LOGO_BYTES = 512 * 1024
 MAX_APPEARANCE_BODY = 4 * ((MAX_LOGO_BYTES + 2) // 3) + 4096
 Color = Annotated[str, InputField(pattern=r"^#[0-9a-fA-F]{6}$")]
-MUTED_TEXT = "#8e99a8"
 
 
 def luminance(color: str) -> float:
@@ -58,15 +57,6 @@ class Appearance(BaseModel):
     @classmethod
     def normalize_color(cls, color: str) -> str:
         return color.lower()
-
-    @model_validator(mode="after")
-    def validate_palette(self):
-        for color in (self.background, self.surface):
-            if luminance(color) >= luminance(MUTED_TEXT) or contrast(color, MUTED_TEXT) < 4.5:
-                raise ValueError("Elige un fondo y unos paneles más oscuros para que se lea el texto.")
-            if contrast(color, self.accent) < 4.5:
-                raise ValueError("Elige un color de acento que se lea sobre el fondo y los paneles.")
-        return self
 
     def css_values(self) -> dict[str, str]:
         def css_rgb(color: str) -> str:

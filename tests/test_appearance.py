@@ -22,7 +22,10 @@ def test_appearance_publish_and_restore(admin_client):
     original_etag = baseline.headers["etag"]
     original_manifest = admin_client.get("/manifest.webmanifest").json()
     original_icons = [admin_client.get(icon["src"]).content for icon in original_manifest["icons"]]
-    appearance = {**defaults, "name": "Ed <TV>", "accent": "#37D9C0", "background": "#111111"}
+    appearance = {
+        **defaults, "name": "Ed <TV>", "accent": "#37D9C0",
+        "background": "#ffffff", "surface": "#37d9c0",
+    }
     saved = admin_client.put(endpoint, json={
         "appearance": appearance, "logo_action": "replace", "logo": png_logo(),
     })
@@ -99,7 +102,7 @@ def test_appearance_rejects_invalid_drafts_without_publishing(admin_client):
     endpoint = "/api/admin/appearance"
     before = admin_client.get(endpoint).json()
     for changes in (
-        {"appearance": {**before["appearance"], "surface": "#ffffff"}, "logo_action": "keep"},
+        {"appearance": {**before["appearance"], "surface": "#fffffg"}, "logo_action": "keep"},
         {"appearance": before["appearance"], "logo_action": "replace", "logo": "aW1hZ2U="},
     ):
         assert admin_client.put(endpoint, json=changes).status_code == 422
