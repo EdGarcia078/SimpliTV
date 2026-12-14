@@ -12,6 +12,96 @@
   let catalogRefreshInFlight = false;
   let catalogRefreshQueued = false;
   let channelOrderSaveInFlight = false;
+  let channelOrderRevision = 0;
+  let channelConfigurationRequest = 0;
+
+  const openDialogs = [];
+  const dialogOpeners = new WeakMap();
+
+  function adminFocusFallback() {
+    return document.querySelector('.tab-content.active > .section-toolbar h2');
+  }
+
+  function showAdminDialog(dialog, opener = document.activeElement) {
+    if (dialog.open) return;
+    dialogOpeners.set(dialog, { opener });
+    dialog.showModal();
+    openDialogs.push(dialog);
+    const title = document.getElementById(dialog.getAttribute('aria-labelledby'));
+    (dialog.querySelector('[autofocus]') || title)?.focus();
+  }
+
+  function closeAdminDialog(dialog, result = 'cancel') {
+    if (!dialog?.open) return;
+    const wasTop = openDialogs.at(-1) === dialog;
+    openDialogs.splice(openDialogs.indexOf(dialog), 1);
+    dialog.close(result);
+    if (!wasTop) return;
+    let opener = dialogOpeners.get(dialog)?.opener;
+    const parent = openDialogs.at(-1);
+    if (opener && !opener.isConnected) {
+      const scope = parent || document.querySelector('.tab-content.active');
+      const key = ['channelId', 'userId', 'groupId', 'relativeDir'].find((key) => opener.dataset[key]);
+      if (opener.id) opener = document.getElementById(opener.id);
+      else if (key) {
+        opener = Array.from(scope?.querySelectorAll('button') || []).find((button) =>
+          button.dataset[key] === opener.dataset[key] &&
+          Array.from(opener.classList).every((name) => button.classList.contains(name))
+        );
+      }
+    }
+    if (opener?.getClientRects().length && !opener.disabled) {
+      opener.focus();
+    } else {
+      (parent?.querySelector('.modal-close') || adminFocusFallback())?.focus();
+    }
+  }
+
+  document.querySelectorAll('dialog.modal-backdrop').forEach((dialog) => {
+    let pressedBackdrop = false;
+    dialog.addEventListener('pointerdown', (event) => {
+      pressedBackdrop = event.target === dialog;
+    });
+    dialog.addEventListener('click', (event) => {
+      if (event.target.closest('.modal-close') || (event.target === dialog && pressedBackdrop)) {
+        closeAdminDialog(dialog);
+      }
+    });
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      closeAdminDialog(dialog);
+    });
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && openDialogs.at(-1) === dialog) {
+        event.preventDefault();
+        closeAdminDialog(dialog);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const controls = Array.from(dialog.querySelectorAll('button, input, select, textarea, summary, a[href], [tabindex]'))
+        .filter((control) => control.tabIndex >= 0 && control.getClientRects().length &&
+          !control.matches(':disabled') && !control.closest('[inert]'));
+      const current = controls.indexOf(document.activeElement);
+      if (event.shiftKey ? current <= 0 : current === controls.length - 1) {
+        event.preventDefault();
+        (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
+      }
+    });
+  });
+
+  const confirmDialog = document.getElementById('modal-admin-confirm');
+  const confirmButton = document.getElementById('btn-admin-confirm');
+  confirmButton.addEventListener('click', () => closeAdminDialog(confirmDialog, 'confirm'));
+
+  function confirmAdminAction(message, label, opener = document.activeElement) {
+    if (confirmDialog.open) return Promise.resolve(false);
+    document.getElementById('admin-confirm-message').textContent = message;
+    confirmButton.textContent = label;
+    return new Promise((resolve) => {
+      confirmDialog.addEventListener('close', () => resolve(confirmDialog.returnValue === 'confirm'), { once: true });
+      showAdminDialog(confirmDialog, opener);
+    });
+  }
 
   // =========================================================
   // UTILIDADES
@@ -356,7 +446,7 @@
     const question = rollback
       ? `origin/main retrocedió de ${local_commit.slice(0, 12)} a ${remote_commit.slice(0, 12)}. ¿Volver a esa versión y reiniciar SimpliTV ahora?`
       : '¿Actualizar desde origin/main y reiniciar SimpliTV ahora?';
-    if (!confirm(question)) return;
+    if (!await confirmAdminAction(question, rollback ? 'Volver y reiniciar' : 'Actualizar y reiniciar', systemUpdateButton)) return;
 
     setSystemUpdateButton({
       label: 'Actualizando...',
@@ -401,13 +491,17 @@
     tabBtn.addEventListener('click', async () => {
       document
         .querySelectorAll('.nav-tab')
-        .forEach((b) => b.classList.remove('active'));
+        .forEach((b) => {
+          b.classList.remove('active');
+          b.removeAttribute('aria-current');
+        });
 
       document
         .querySelectorAll('.tab-content')
         .forEach((c) => c.classList.remove('active'));
 
       tabBtn.classList.add('active');
+      tabBtn.setAttribute('aria-current', 'page');
 
       const targetId = tabBtn.dataset.tab;
       const target = document.getElementById(targetId);
@@ -447,12 +541,7 @@
       }
 
       if (targetId === 'tab-library') {
-        const searchInput =
-          document.getElementById('library-search');
-
-        await loadLibrary(
-          searchInput ? searchInput.value.trim() : ''
-        );
+        await loadLibrary();
       }
 
       if (targetId === 'tab-configuration') {
@@ -797,8 +886,8 @@
     }
   }
 
-  document.getElementById('dashboard-manage').addEventListener('click', () => {
-    if (currentDashboardChannelId) openChannelConfigModal(currentDashboardChannelId);
+  document.getElementById('dashboard-manage').addEventListener('click', (event) => {
+    if (currentDashboardChannelId) openChannelConfigModal(currentDashboardChannelId, event.currentTarget);
   });
   document.getElementById('dashboard-refresh').addEventListener('click', () => {
     loadSelectedChannelState();
@@ -1043,13 +1132,10 @@
           return;
         }
 
-        if (
-          !confirm(
-            '¿Estás seguro de que deseas saltar al siguiente episodio inmediatamente?'
-          )
-        ) {
-          return;
-        }
+        if (!await confirmAdminAction(
+          'La emisión de este canal pasará inmediatamente al siguiente episodio.',
+          'Saltar episodio', skipMediaItemButton
+        )) return;
 
         const button =
           document.getElementById(
@@ -1121,6 +1207,8 @@
   async function loadChannels({
     preserveSelection = true,
   } = {}) {
+    if (channelOrderSaveInFlight) return channelsCache;
+    const orderRevision = channelOrderRevision;
     const selector =
       document.getElementById(
         'admin-dash-channel'
@@ -1134,7 +1222,7 @@
           )
         : null;
 
-    setChannelsLoading();
+    if (!channelsCache.length) setChannelsLoading();
 
     try {
       const res = await fetch(
@@ -1149,6 +1237,7 @@
         return [];
       }
 
+      if (orderRevision !== channelOrderRevision) return channelsCache;
       if (!res.ok) {
         const data =
           await readResponseData(res);
@@ -1169,7 +1258,7 @@
             <tr>
               <td
                 colspan="7"
-                style="text-align:center; color:var(--danger);"
+                style="text-align:center; color:var(--theme-error-edge);"
               >
                 ${escapeHtml(message)}
               </td>
@@ -1182,6 +1271,7 @@
 
       const channels =
         await res.json();
+      if (orderRevision !== channelOrderRevision) return channelsCache;
 
       channelsCache =
         Array.isArray(channels)
@@ -1199,6 +1289,7 @@
 
       return channelsCache;
     } catch (err) {
+      if (orderRevision !== channelOrderRevision) return channelsCache;
       console.error(
         'Error loading channels:',
         err
@@ -1216,7 +1307,7 @@
           <tr>
             <td
               colspan="7"
-              style="text-align:center; color:var(--danger);"
+              style="text-align:center; color:var(--theme-error-edge);"
             >
               Error de conexión al cargar los canales.
             </td>
@@ -1324,6 +1415,9 @@
   function renderChannelsTable(channels) {
     const tbody = document.getElementById('channels-tbody');
     if (!tbody) return;
+    const focused = document.activeElement;
+    const focusedId = tbody.contains(focused) ? Number(focused.closest('tr')?.dataset.channelId) : null;
+    const focusedAction = focused?.matches('.channel-drag-handle') ? '.channel-drag-handle' : '.btn-config-channel';
 
     tbody.innerHTML = '';
 
@@ -1334,6 +1428,7 @@
             No hay canales registrados.
           </td>
         </tr>`;
+      if (focusedId) adminFocusFallback()?.focus();
       return;
     }
 
@@ -1348,8 +1443,8 @@
       tr.dataset.channelId = String(channel.id);
       tr.className = 'channel-row';
       tr.innerHTML = `
-        <td class="channel-drag-cell"><button type="button" class="channel-drag-handle" aria-label="Reordenar ${escapeHtml(channel.name)}" title="Arrastrar para reordenar">☰</button></td>
-        <td>${channel.id}</td>
+        <td class="channel-drag-cell"><button type="button" class="channel-drag-handle" aria-label="Reordenar ${escapeHtml(channel.name)}" aria-describedby="channel-order-help" title="Reordenar">☰</button></td>
+        <td class="numeric-cell">${channel.id}</td>
         <td><strong>${escapeHtml(channel.name)}</strong>${channel.sensitive_content ? ' <span class="badge-tag">Sensible</span>' : ''}</td>
         <td>${escapeHtml(channel.folder_name || channel.name)}</td>
         <td><span class="portable-status">Portable</span></td>
@@ -1364,11 +1459,15 @@
 
     attachChannelActionListeners();
     attachChannelReorder(tbody);
+    if (focusedId) {
+      (tbody.querySelector(`[data-channel-id="${focusedId}"] ${focusedAction}`) || adminFocusFallback())?.focus();
+    }
   }
 
   function attachChannelReorder(tbody) {
     let dragging = null;
     let pointerId = null;
+    const status = document.getElementById('channel-order-status');
 
     const clear = () => {
       if (dragging) dragging.classList.remove('channel-row-dragging');
@@ -1383,6 +1482,8 @@
       const previous = channelsCache.map((channel) => Number(channel.id));
       if (ids.length !== previous.length || ids.every((id, index) => id === previous[index])) return;
       channelOrderSaveInFlight = true;
+      channelOrderRevision++;
+      status.textContent = 'Guardando orden de canales…';
       try {
         const res = await fetch('/api/admin/channels/order', {
           method: 'PUT',
@@ -1396,19 +1497,31 @@
           throw new Error(getErrorMessage(data, 'No se pudo guardar el orden de los canales.'));
         }
         channelsCache = await res.json();
-        renderChannelsTable(channelsCache);
         populateDashboardChannelSelector(channelsCache, currentDashboardChannelId);
         renderLibrary();
+        status.textContent = 'Orden de canales guardado.';
       } catch (err) {
         console.error('Error saving channel order:', err);
-        alert(err.message || 'No se pudo guardar el orden de los canales.');
-        renderChannelsTable(channelsCache);
+        status.textContent = err.message || 'No se pudo guardar el orden de los canales.';
       } finally {
+        renderChannelsTable(channelsCache);
         channelOrderSaveInFlight = false;
       }
     };
 
     tbody.querySelectorAll('.channel-drag-handle').forEach((handle) => {
+      handle.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        if (channelOrderSaveInFlight || dragging) return;
+        const row = handle.closest('tr[data-channel-id]');
+        const target = event.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
+        if (!target) return;
+        if (event.key === 'ArrowUp') target.before(row);
+        else target.after(row);
+        handle.focus();
+        save();
+      });
       handle.addEventListener('pointerdown', (event) => {
         if (channelOrderSaveInFlight) return;
         event.preventDefault();
@@ -1433,7 +1546,10 @@
         clear();
         await save();
       });
-      handle.addEventListener('pointercancel', () => clear());
+      handle.addEventListener('pointercancel', () => {
+        clear();
+        renderChannelsTable(channelsCache);
+      });
     });
   }
 
@@ -1442,7 +1558,7 @@
       btn.addEventListener('click', () => {
         const channelId = Number(btn.dataset.channelId);
         if (Number.isInteger(channelId) && channelId > 0) {
-          openChannelConfigModal(channelId);
+          openChannelConfigModal(channelId, btn);
         }
       });
     });
@@ -1770,10 +1886,10 @@
     }
 
     document.querySelectorAll('.btn-config-series').forEach((btn) => {
-      btn.addEventListener('click', () => openSeriesConfigModal(btn.dataset.relativeDir));
+      btn.addEventListener('click', () => openSeriesConfigModal(btn.dataset.relativeDir, btn));
     });
     document.querySelectorAll('.btn-config-franchise').forEach((btn) => {
-      btn.addEventListener('click', () => openFranchiseConfigModal(btn.dataset.relativeDir));
+      btn.addEventListener('click', () => openFranchiseConfigModal(btn.dataset.relativeDir, btn));
     });
   }
 
@@ -1798,11 +1914,18 @@
     renderPortableContentLists(configData);
   }
 
-  async function openChannelConfigModal(channelId) {
+  async function openChannelConfigModal(channelId, opener) {
     const modal = document.getElementById('modal-config-channel');
     if (!modal) return;
 
+    const requestId = ++channelConfigurationRequest;
     activeChannelConfiguration = null;
+    const form = document.getElementById('form-config-channel');
+    const save = dialogSaveChannelButton();
+    form.inert = true;
+    save.disabled = true;
+    form.reset();
+    document.getElementById('config-channel-id').value = '';
     const channel = channelsCache.find((item) => Number(item.id) === Number(channelId));
     document.getElementById('config-channel-name').textContent = channel?.name || 'Cargando…';
     document.getElementById('config-series-list').innerHTML = '<div class="schedule-empty">Cargando series…</div>';
@@ -1812,7 +1935,7 @@
     document.getElementById('schedule-slots-container').innerHTML = '<div class="schedule-empty">Cargando horario…</div>';
     setPortableConfigError('config-channel-error');
     document.getElementById('config-channel-success')?.classList.add('hidden');
-    modal.classList.remove('hidden');
+    showAdminDialog(modal, opener);
 
     try {
       const res = await fetch(`/api/admin/channels/${channelId}/configuration`, {
@@ -1821,11 +1944,19 @@
       });
       if (handleAuthFailure(res)) return;
       const data = await readResponseData(res);
+      if (requestId !== channelConfigurationRequest || !modal.open) return;
       if (!res.ok) throw new Error(getErrorMessage(data, 'No se pudo cargar la configuración del canal.'));
       renderChannelConfiguration(data);
+      form.inert = false;
+      save.disabled = false;
     } catch (err) {
+      if (requestId !== channelConfigurationRequest || !modal.open) return;
       setPortableConfigError('config-channel-error', err.message || 'No se pudo cargar la configuración del canal.');
     }
+  }
+
+  function dialogSaveChannelButton() {
+    return document.querySelector('button[form="form-config-channel"]');
   }
 
   const addScheduleSlotButton = document.getElementById('btn-add-schedule-slot');
@@ -1957,6 +2088,9 @@
   if (configChannelForm) {
     configChannelForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!activeChannelConfiguration || configChannelForm.inert) return;
+      const requestId = channelConfigurationRequest;
+      const dialog = configChannelForm.closest('dialog');
       const channelId = Number(document.getElementById('config-channel-id').value);
       const name = document.getElementById('config-channel-display-name').value.trim();
       const sensitiveContent = document.getElementById('config-sensitive-content').checked;
@@ -2001,19 +2135,23 @@
         const data = await readResponseData(res);
         if (!res.ok) throw new Error(getErrorMessage(data, 'No se pudo guardar la configuración del canal.'));
 
-        renderChannelConfiguration(data);
-        document.getElementById('config-channel-success')?.classList.remove('hidden');
+        if (requestId === channelConfigurationRequest && dialog.open) {
+          renderChannelConfiguration(data);
+          document.getElementById('config-channel-success')?.classList.remove('hidden');
+        }
         await loadChannels({ preserveSelection: true });
         await loadSelectedChannelState();
       } catch (err) {
-        setPortableConfigError('config-channel-error', err.message || 'No se pudo guardar la configuración del canal.');
+        if (requestId === channelConfigurationRequest && dialog.open) {
+          setPortableConfigError('config-channel-error', err.message || 'No se pudo guardar la configuración del canal.');
+        }
       } finally {
-        if (submitButton) submitButton.disabled = false;
+        if (submitButton && requestId === channelConfigurationRequest) submitButton.disabled = false;
       }
     });
   }
 
-  function openSeriesConfigModal(relativeDir) {
+  function openSeriesConfigModal(relativeDir, opener) {
     if (!activeChannelConfiguration) return;
     const item = (activeChannelConfiguration.series || []).find((entry) => entry.relative_dir === relativeDir);
     if (!item) return;
@@ -2029,7 +2167,7 @@
     document.getElementById('config-series-playback-mode').value = cfg.playback?.mode || 'random';
     document.getElementById('config-series-selection-weight').value = Number(cfg.selection_weight || 1);
     setPortableConfigError('config-series-error');
-    document.getElementById('modal-config-series').classList.remove('hidden');
+    showAdminDialog(document.getElementById('modal-config-series'), opener);
   }
 
   const configSeriesForm = document.getElementById('form-config-series');
@@ -2088,7 +2226,7 @@
 
         activeChannelConfiguration = data;
         renderPortableContentLists(data);
-        document.getElementById('modal-config-series').classList.add('hidden');
+        closeAdminDialog(document.getElementById('modal-config-series'));
         await loadSelectedChannelState();
       } catch (err) {
         setPortableConfigError('config-series-error', err.message || 'No se pudo guardar la configuración de la serie.');
@@ -2098,7 +2236,7 @@
     });
   }
 
-  function openFranchiseConfigModal(relativeDir) {
+  function openFranchiseConfigModal(relativeDir, opener) {
     if (!activeChannelConfiguration) return;
     const item = (activeChannelConfiguration.franchises || []).find((entry) => entry.relative_dir === relativeDir);
     if (!item) return;
@@ -2111,7 +2249,7 @@
     document.getElementById('config-franchise-playback-mode').value = item.config?.playback?.mode || 'random';
     document.getElementById('config-franchise-selection-weight').value = Number(item.config?.selection_weight || 1);
     setPortableConfigError('config-franchise-error');
-    document.getElementById('modal-config-franchise').classList.remove('hidden');
+    showAdminDialog(document.getElementById('modal-config-franchise'), opener);
   }
 
   const configFranchiseForm = document.getElementById('form-config-franchise');
@@ -2161,8 +2299,8 @@
 
         activeChannelConfiguration = data;
         renderPortableContentLists(data);
-        document.getElementById('modal-config-franchise').classList.add('hidden');
-        await loadLibrary(document.getElementById('library-search')?.value.trim() || '');
+        closeAdminDialog(document.getElementById('modal-config-franchise'));
+        await loadLibrary();
         await loadSelectedChannelState();
       } catch (err) {
         setPortableConfigError('config-franchise-error', err.message || 'No se pudo guardar la franquicia.');
@@ -2202,8 +2340,8 @@
   }
 
   idleUnit.addEventListener('change', updateIdleInput);
-  document.getElementById('btn-account-policy').addEventListener('click', async () => {
-    policyModal.classList.remove('hidden');
+  document.getElementById('btn-account-policy').addEventListener('click', async (event) => {
+    showAdminDialog(policyModal, event.currentTarget);
     policySave.disabled = true;
     policyStatus.textContent = 'Cargando…';
     try {
@@ -2261,29 +2399,29 @@
     return 'Otro navegador';
   }
 
-  async function showUserSessions(user) {
+  async function showUserSessions(user, opener) {
     const requestId = ++sessionsRequest;
     const url = `/users/${user.id}/sessions`;
-    sessionsModal.classList.remove('hidden');
     document.getElementById('user-sessions-title').textContent = `Sesiones de ${user.username}`;
     sessionsList.replaceChildren();
     sessionsStatus.textContent = 'Cargando…';
+    showAdminDialog(sessionsModal, opener);
     revokeAll.disabled = true;
     try {
       const sessions = await accountRequest(url);
-      if (requestId !== sessionsRequest) return;
+      if (requestId !== sessionsRequest || !sessionsModal.open) return;
       sessionsStatus.textContent = sessions.length ? '' : 'Sin sesiones activas.';
 
       async function revoke(target) {
         const closesCurrent = target ? target.current : sessions.some((session) => session.current);
         const prompt = target ? '¿Cerrar esta sesión?' : '¿Cerrar todas las sesiones de esta cuenta?';
-        if (!confirm(closesCurrent ? prompt + ' También saldrás del panel.' : prompt)) return;
+        if (!await confirmAdminAction(closesCurrent ? prompt + ' También saldrás del panel.' : prompt, 'Cerrar sesión')) return;
         const buttons = [revokeAll, ...sessionsList.querySelectorAll('button')];
         buttons.forEach((button) => { button.disabled = true; });
         try {
           await accountRequest(target ? url + '/' + encodeURIComponent(target.id) : url, { method: 'DELETE' });
           if (closesCurrent) window.location.replace('/login?next=/admin');
-          else if (requestId === sessionsRequest && !sessionsModal.classList.contains('hidden')) {
+          else if (requestId === sessionsRequest && sessionsModal.open) {
             await showUserSessions(user);
           }
         } catch (err) {
@@ -2379,7 +2517,7 @@
             Number(u.id);
 
         tr.innerHTML = `
-          <td>${u.id}</td>
+          <td class="numeric-cell">${u.id}</td>
 
           <td>
             <strong>
@@ -2444,7 +2582,7 @@
             </span>
           </td>
 
-          <td>
+          <td class="text-muted">
             ${formatDate(
               u.created_at
             )}
@@ -2457,7 +2595,7 @@
           </td>
 
           <td class="action-buttons">
-            <button class="btn-sm btn-outline btn-user-sessions" type="button">Sesiones</button>
+            <button class="btn-sm btn-outline btn-user-sessions" type="button" data-user-id="${u.id}">Sesiones</button>
 
             <button
               class="btn-sm btn-outline btn-toggle-active"
@@ -2505,7 +2643,7 @@
           </td>
         `;
 
-        tr.querySelector('.btn-user-sessions').addEventListener('click', () => showUserSessions(u));
+        tr.querySelector('.btn-user-sessions').addEventListener('click', (event) => showUserSessions(u, event.currentTarget));
         tbody.appendChild(tr);
       });
 
@@ -2634,7 +2772,10 @@
               }
 
               if (res.ok) {
+                const restoreFocus = document.activeElement === btn;
                 await loadUsers();
+                if (restoreFocus && document.activeElement === document.body) adminFocusFallback()?.focus();
+                document.getElementById('users-feedback').textContent = 'Usuario eliminado.';
                 await loadDashboardStats();
               } else {
                 const data =
@@ -2693,13 +2834,7 @@
                 'hidden'
               );
 
-            document
-              .getElementById(
-                'modal-reset-password'
-              )
-              .classList.remove(
-                'hidden'
-              );
+            showAdminDialog(document.getElementById('modal-reset-password'), btn);
           }
         );
       });
@@ -2718,13 +2853,9 @@
             const username =
               btn.dataset.username;
 
-            if (
-              !confirm(
-                `¿Estás seguro de que deseas eliminar permanentemente al usuario '${username}'?`
-              )
-            ) {
-              return;
-            }
+            if (!await confirmAdminAction(
+              `Se eliminará permanentemente la cuenta «${username}».`, 'Eliminar usuario', btn
+            )) return;
 
             try {
               const res =
@@ -2827,96 +2958,14 @@
       'btn-open-create-user'
     );
 
-  if (createUserButton) {
-    createUserButton.addEventListener(
-      'click',
-      async () => {
-        const form =
-          document.getElementById(
-            'form-create-user'
-          );
-
-        if (form) {
-          form.reset();
-        }
-
-        await loadGroups();
-        populateCreateUserGroups();
-
-        const errorBox =
-          document.getElementById(
-            'create-user-error'
-          );
-
-        if (errorBox) {
-          errorBox.classList.add(
-            'hidden'
-          );
-        }
-
-        const modal =
-          document.getElementById(
-            'modal-create-user'
-          );
-
-        if (modal) {
-          modal.classList.remove(
-            'hidden'
-          );
-        }
-      }
-    );
-  }
-
-  document
-    .querySelectorAll(
-      '.modal-close'
-    )
-    .forEach((btn) => {
-      btn.addEventListener(
-        'click',
-        () => {
-          const modal = btn.closest('.modal-backdrop');
-          if (modal) {
-            modal.classList.add('hidden');
-          }
-        }
-      );
-    });
-
-  document
-    .querySelectorAll(
-      '.modal-backdrop'
-    )
-    .forEach((modal) => {
-      modal.addEventListener(
-        'click',
-        (e) => {
-          if (e.target === modal) {
-            modal.classList.add(
-              'hidden'
-            );
-          }
-        }
-      );
-    });
-
-  document.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.key === 'Escape') {
-        document
-          .querySelectorAll(
-            '.modal-backdrop'
-          )
-          .forEach((modal) =>
-            modal.classList.add(
-              'hidden'
-            )
-          );
-      }
-    }
-  );
+  createUserButton?.addEventListener('click', async () => {
+    const dialog = document.getElementById('modal-create-user');
+    dialog.querySelector('form').reset();
+    dialog.querySelector('#create-user-error').classList.add('hidden');
+    showAdminDialog(dialog, createUserButton);
+    await loadGroups();
+    populateCreateUserGroups();
+  });
 
   const createUserForm =
     document.getElementById(
@@ -3018,16 +3067,7 @@
             return;
           }
 
-          const modal =
-            document.getElementById(
-              'modal-create-user'
-            );
-
-          if (modal) {
-            modal.classList.add(
-              'hidden'
-            );
-          }
+          closeAdminDialog(document.getElementById('modal-create-user'));
 
           await loadUsers();
           await loadGroups();
@@ -3129,20 +3169,8 @@
             return;
           }
 
-          alert(
-            'Contraseña actualizada correctamente.'
-          );
-
-          const modal =
-            document.getElementById(
-              'modal-reset-password'
-            );
-
-          if (modal) {
-            modal.classList.add(
-              'hidden'
-            );
-          }
+          closeAdminDialog(document.getElementById('modal-reset-password'));
+          document.getElementById('users-feedback').textContent = 'Contraseña actualizada.';
         } catch (err) {
           console.error(
             'Error restableciendo contraseña:',
@@ -3340,7 +3368,7 @@
   async function refreshProcessingDetails() {
     if (processingDetailsPollTimer) clearTimeout(processingDetailsPollTimer);
     const context = processingDetailsContext;
-    if (!context || !processingDetailsModal || processingDetailsModal.classList.contains('hidden')) return;
+    if (!context || !processingDetailsModal || !processingDetailsModal.open) return;
 
     try {
       const res = await fetch(`/api/admin/library/${context.kind}/${context.jobId}/details`, {
@@ -3349,12 +3377,14 @@
       });
       if (handleAuthFailure(res)) return;
       const job = await readResponseData(res);
+      if (processingDetailsContext !== context || !processingDetailsModal.open) return;
       if (!res.ok) throw new Error(getErrorMessage(job, 'No se pudo cargar el detalle del proceso.'));
       renderProcessingDetails(job, context.kind);
       if (job.status === 'queued' || job.status === 'running') {
         processingDetailsPollTimer = setTimeout(refreshProcessingDetails, 1000);
       }
     } catch (err) {
+      if (processingDetailsContext !== context || !processingDetailsModal.open) return;
       console.error('Error loading processing details:', err);
       if (processingDetailsSubtitle) processingDetailsSubtitle.textContent = err.message || 'No se pudo cargar el detalle.';
     }
@@ -3370,7 +3400,7 @@
     if (processingDetailsSubtitle) processingDetailsSubtitle.textContent = 'Cargando detalle...';
     if (processingDetailsSummary) processingDetailsSummary.innerHTML = '';
     if (processingDetailsList) processingDetailsList.innerHTML = '<div class="processing-details-empty">Cargando archivos...</div>';
-    processingDetailsModal.classList.remove('hidden');
+    showAdminDialog(processingDetailsModal, kind === 'normalization' ? document.getElementById('btn-normalization-details') : document.getElementById('btn-optimization-details'));
     refreshProcessingDetails();
   }
 
@@ -3486,9 +3516,9 @@
 
   async function startNormalizationLibrary() {
     if (!btnNormalizeLibrary) return;
-    const proceed = window.confirm(
+    const proceed = await confirmAdminAction(
       'Los archivos compatibles se remuxearán sin pérdida. Los codecs incompatibles se transcodificarán a H.264/AAC.\n\n' +
-      'El archivo original solo se elimina después de validar el MP4 resultante. ¿Continuar?'
+      'El archivo original solo se elimina después de validar el MP4 resultante.', 'Convertir a MP4', btnNormalizeLibrary
     );
     if (!proceed) return;
     btnNormalizeLibrary.disabled = true;
@@ -3515,7 +3545,7 @@
 
   async function stopNormalizationLibrary() {
     if (!activeNormalizationJobId || !btnStopNormalization) return;
-    if (!window.confirm('¿Detener la conversión a MP4 actual? El archivo que se está procesando conservará su original.')) return;
+    if (!await confirmAdminAction('El archivo que se está procesando conservará su original.', 'Detener conversión', btnStopNormalization)) return;
     btnStopNormalization.disabled = true;
     btnStopNormalization.textContent = 'Deteniendo...';
     try {
@@ -3626,11 +3656,11 @@
     let confirmResolutionLoss = false;
 
     if (newHeight < oldHeight) {
-      confirmResolutionLoss = window.confirm(
+      confirmResolutionLoss = await confirmAdminAction(
         `Vas a reducir la resolución máxima de ${optimizationProfile?.resolution || '1080p'} a ${resolution}.\n\n` +
         'Los vídeos que superen ese límite podrán ser reemplazados por versiones de menor resolución. ' +
         'Esta pérdida NO se puede revertir aumentando después la configuración.\n\n' +
-        '¿Guardar esta configuración?'
+        '¿Guardar esta configuración?', 'Guardar perfil', btnSaveOptimizationProfile
       );
       if (!confirmResolutionLoss) return;
     }
@@ -3795,11 +3825,11 @@
     if (!btnOptimizeLibrary) return;
 
     if (optimizationProfile?.resolution && optimizationProfile.resolution !== '1080p') {
-      const proceed = window.confirm(
+      const proceed = await confirmAdminAction(
         `El perfil actual limita la resolución a ${optimizationProfile.resolution}.\n\n` +
         'Los vídeos de mayor resolución que sean candidatos serán reemplazados por versiones reducidas. ' +
         'Subir la configuración a 1080p más adelante NO restaurará el detalle perdido.\n\n' +
-        '¿Iniciar la optimización?'
+        '¿Iniciar la optimización?', 'Optimizar biblioteca', btnOptimizeLibrary
       );
       if (!proceed) return;
     }
@@ -3832,7 +3862,7 @@
 
   async function stopOptimizationLibrary() {
     if (!activeOptimizationJobId || !btnStopOptimization) return;
-    if (!window.confirm('¿Detener la optimización actual? El archivo que se está procesando conservará su versión original.')) return;
+    if (!await confirmAdminAction('El archivo que se está procesando conservará su versión original.', 'Detener optimización', btnStopOptimization)) return;
     btnStopOptimization.disabled = true;
     btnStopOptimization.textContent = 'Deteniendo...';
     try {
@@ -3868,31 +3898,27 @@
   // 4. BIBLIOTECA MULTIMEDIA
   // =========================================================
 
-  const librarySearch =
-    document.getElementById(
-      'library-search'
-    );
-
-  if (librarySearch) {
-    librarySearch.addEventListener(
-      'input',
-      (e) => {
-        clearTimeout(
-          searchDebounceTimer
-        );
-
-        searchDebounceTimer =
-          setTimeout(() => {
-            loadLibrary(
-              e.target.value.trim()
-            );
-          }, 300);
-      }
-    );
-  }
-
+  const librarySearch = document.getElementById('library-search');
+  const libraryContent = document.getElementById('library-content');
+  const librarySummary = document.getElementById('library-summary');
+  const libraryFeedback = document.getElementById('library-feedback');
+  const libraryStatus = document.getElementById('library-status');
+  const libraryRetry = document.getElementById('library-retry');
+  let libraryRequest;
   let libraryItemsCache = [];
   let libraryViewMode = 'tree';
+
+  librarySearch.addEventListener('input', () => {
+    clearTimeout(searchDebounceTimer);
+    libraryRequest?.abort();
+    setLibraryState('loading', 'Buscando en la biblioteca…');
+    searchDebounceTimer = setTimeout(() => loadLibrary(), 300);
+  });
+
+  libraryRetry.addEventListener('click', () => {
+    document.getElementById('library-results-title').focus();
+    loadLibrary();
+  });
 
   function libraryChannelName(item) {
     if (item.channel_name) return item.channel_name;
@@ -4011,11 +4037,6 @@
     if (!container) return;
 
     const channels = groupLibrary(items);
-    if (!channels.length) {
-      container.innerHTML = '<div class="library-empty">No se encontró contenido en la biblioteca.</div>';
-      return;
-    }
-
     container.innerHTML = channels.map((channel, channelIndex) => {
       const seriesBlocks = Array.from(channel.series.entries())
         .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
@@ -4136,11 +4157,6 @@
     const container = document.getElementById('library-content');
     if (!container) return;
 
-    if (!items.length) {
-      container.innerHTML = '<div class="library-empty">No se encontró contenido en la biblioteca.</div>';
-      return;
-    }
-
     container.innerHTML = `
       <div class="library-file-list">
         ${items.map((item) => `
@@ -4196,44 +4212,69 @@
     `;
   }
 
-  function renderLibrary(items = libraryItemsCache) {
-    renderLibrarySummary(items);
-    if (libraryViewMode === 'files') renderLibraryFiles(items);
-    else renderLibraryTree(items);
-
-    document.getElementById('library-view-tree')?.setAttribute('aria-pressed', libraryViewMode === 'tree');
-    document.getElementById('library-view-files')?.setAttribute('aria-pressed', libraryViewMode === 'files');
+  function setLibraryState(state, message) {
+    libraryFeedback.dataset.state = state;
+    libraryStatus.textContent = message;
+    libraryRetry.hidden = state !== 'error';
+    librarySummary.hidden = state === 'loading' || state === 'error';
+    libraryContent.setAttribute('aria-busy', state === 'loading');
+    if (state !== 'ready') libraryContent.replaceChildren();
   }
 
-  async function loadLibrary(query = '') {
+  function renderLibrary() {
+    document.getElementById('library-view-tree').setAttribute('aria-pressed', libraryViewMode === 'tree');
+    document.getElementById('library-view-files').setAttribute('aria-pressed', libraryViewMode === 'files');
+
+    if (libraryFeedback.dataset.state !== 'ready') return;
+    if (libraryViewMode === 'files') renderLibraryFiles(libraryItemsCache);
+    else renderLibraryTree(libraryItemsCache);
+  }
+
+  async function loadLibrary() {
+    clearTimeout(searchDebounceTimer);
+    libraryRequest?.abort();
+    const controller = new AbortController();
+    libraryRequest = controller;
+    const query = librarySearch.value.trim();
+    const url = query ? `/api/admin/library?q=${encodeURIComponent(query)}` : '/api/admin/library';
+    setLibraryState('loading', query ? 'Buscando en la biblioteca…' : 'Cargando biblioteca…');
+
     try {
-      const url = query
-        ? `/api/admin/library?q=${encodeURIComponent(query)}`
-        : '/api/admin/library';
+      const res = await fetch(url, { credentials: 'same-origin', signal: controller.signal });
+      if (controller.signal.aborted || handleAuthFailure(res)) return;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const items = await res.json();
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(items)) throw new Error('Respuesta de biblioteca inválida.');
 
-      const res = await fetch(url, { credentials: 'same-origin' });
-      if (handleAuthFailure(res)) return;
-      if (!res.ok) return;
+      libraryItemsCache = items;
+      renderLibrarySummary(items);
+      if (!items.length) {
+        const message = query
+          ? 'No hay coincidencias para esta búsqueda.'
+          : 'La biblioteca está vacía. Añade archivos multimedia para verlos aquí.';
+        setLibraryState('empty', message);
+        return;
+      }
 
-      libraryItemsCache = await res.json();
-      renderLibrary(libraryItemsCache);
+      setLibraryState('ready', items.length === 1 ? '1 archivo encontrado.' : `${items.length} archivos encontrados.`);
+      renderLibrary();
     } catch (err) {
+      if (controller.signal.aborted) return;
       console.error('Error loading library:', err);
-      const container = document.getElementById('library-content');
-      if (container) container.innerHTML = '<div class="library-empty">No se pudo cargar la biblioteca.</div>';
+      setLibraryState('error', 'No se pudo cargar la biblioteca.');
     }
   }
 
-  document.getElementById('library-view-tree')?.addEventListener('click', () => {
+  document.getElementById('library-view-tree').addEventListener('click', () => {
     libraryViewMode = 'tree';
     renderLibrary();
   });
 
-  document.getElementById('library-view-files')?.addEventListener('click', () => {
+  document.getElementById('library-view-files').addEventListener('click', () => {
     libraryViewMode = 'files';
     renderLibrary();
   });
-
 
   // =========================================================
   // GRUPOS DE ACCESO
@@ -4265,7 +4306,7 @@
         const channelNames = (group.channel_ids || []).map((id) => channelsById.get(Number(id)) || `#${id}`);
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td>${group.id}</td>
+          <td class="numeric-cell">${group.id}</td>
           <td><strong>${escapeHtml(group.name)}</strong></td>
           <td>${userNames.length ? userNames.map(escapeHtml).join(', ') : '<span class="text-muted">Sin usuarios</span>'}</td>
           <td>${channelNames.length ? channelNames.map(escapeHtml).join(', ') : '<span class="text-muted">Ninguno</span>'}</td>
@@ -4281,19 +4322,25 @@
       tbody.querySelectorAll('.btn-edit-group').forEach((btn) => {
         btn.addEventListener('click', () => {
           const group = groupsCache.find((g) => Number(g.id) === Number(btn.dataset.groupId));
-          if (group) openGroupModal(group);
+          if (group) openGroupModal(group, btn);
         });
       });
 
       tbody.querySelectorAll('.btn-delete-group').forEach((btn) => {
         btn.addEventListener('click', async () => {
-          if (!confirm(`¿Eliminar el grupo '${btn.dataset.groupName}'? No se permitirá si deja a algún espectador sin grupo.`)) return;
+          if (!await confirmAdminAction(
+            `Se eliminará el grupo «${btn.dataset.groupName}». SimpliTV rechazará la operación si deja a un espectador sin grupo.`,
+            'Eliminar grupo', btn
+          )) return;
           try {
             const res = await fetch(`/api/admin/groups/${btn.dataset.groupId}`, { method: 'DELETE', credentials: 'same-origin' });
             if (handleAuthFailure(res)) return;
             const data = await readResponseData(res);
             if (!res.ok) throw new Error(getErrorMessage(data, 'No se pudo eliminar el grupo.'));
+            const restoreFocus = document.activeElement === btn;
             await loadGroups();
+            if (restoreFocus && document.activeElement === document.body) adminFocusFallback()?.focus();
+            document.getElementById('groups-feedback').textContent = 'Grupo eliminado.';
           } catch (err) {
             alert(err.message || 'No se pudo eliminar el grupo.');
           }
@@ -4329,7 +4376,7 @@
     }).join('');
   }
 
-  function openGroupModal(group = null) {
+  function openGroupModal(group, opener) {
     const modal = document.getElementById('modal-access-group');
     const idInput = document.getElementById('access-group-id');
     const nameInput = document.getElementById('access-group-name');
@@ -4344,21 +4391,26 @@
 
     renderAccessChecks('access-group-users', usersCache, group?.user_ids || [], 'user');
     renderAccessChecks('access-group-channels', channelsCache, group?.channel_ids || [], 'channel');
-    modal.classList.remove('hidden');
+    showAdminDialog(modal, opener);
   }
 
   const openCreateGroupButton = document.getElementById('btn-open-create-group');
   if (openCreateGroupButton) {
     openCreateGroupButton.addEventListener('click', async () => {
       await Promise.all([loadUsers(), loadChannels({ preserveSelection: true })]);
-      openGroupModal();
+      if (!openCreateGroupButton.closest('.tab-content').classList.contains('active') || openDialogs.length) return;
+      openGroupModal(null, openCreateGroupButton);
     });
   }
 
   const accessGroupForm = document.getElementById('form-access-group');
   if (accessGroupForm) {
+    const submitButton = accessGroupForm.querySelector('[type="submit"]');
+    const dialog = accessGroupForm.closest('dialog');
     accessGroupForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (submitButton.disabled) return;
+      const view = dialogOpeners.get(dialog);
       const id = document.getElementById('access-group-id').value;
       const name = document.getElementById('access-group-name').value.trim();
       const errorBox = document.getElementById('access-group-error');
@@ -4367,6 +4419,7 @@
       const userIds = Array.from(document.querySelectorAll('#access-group-users input:checked')).map((el) => Number(el.value));
       const channelIds = Array.from(document.querySelectorAll('#access-group-channels input:checked')).map((el) => Number(el.value));
 
+      submitButton.disabled = true;
       try {
         const res = await fetch(id ? `/api/admin/groups/${id}` : '/api/admin/groups', {
           method: id ? 'PATCH' : 'POST',
@@ -4378,13 +4431,16 @@
         const data = await readResponseData(res);
         if (!res.ok) throw new Error(getErrorMessage(data, 'No se pudo guardar el grupo.'));
 
-        document.getElementById('modal-access-group').classList.add('hidden');
         await loadGroups();
+        if (dialogOpeners.get(dialog) === view) closeAdminDialog(dialog);
+        document.getElementById('groups-feedback').textContent = id ? 'Grupo actualizado.' : 'Grupo creado.';
       } catch (err) {
-        if (errorBox) {
+        if (dialog.open && dialogOpeners.get(dialog) === view && errorBox) {
           errorBox.textContent = err.message || 'No se pudo guardar el grupo.';
           errorBox.classList.remove('hidden');
         }
+      } finally {
+        submitButton.disabled = false;
       }
     });
   }
@@ -4406,14 +4462,13 @@
           (channel) => Number(channel.id) === configuredChannelId
         )) {
           activeChannelConfiguration = null;
-          ['modal-config-channel', 'modal-config-series', 'modal-config-franchise']
-            .forEach((id) => document.getElementById(id)?.classList.add('hidden'));
+          ['modal-config-franchise', 'modal-config-series', 'modal-config-channel']
+            .forEach((id) => closeAdminDialog(document.getElementById(id)));
         }
 
-        const search = document.getElementById('library-search')?.value.trim() || '';
         await Promise.all([
           loadDashboardStats(),
-          loadLibrary(search),
+          loadLibrary(),
           loadGroups(),
         ]);
         await loadSelectedChannelState();

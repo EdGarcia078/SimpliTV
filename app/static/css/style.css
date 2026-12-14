@@ -1094,7 +1094,7 @@ video#tv-player {
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 1.5rem;
 }
 
@@ -1119,16 +1119,27 @@ video#tv-player {
 
 .card-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 0.75rem;
   margin-bottom: 1rem;
+}
+
+.card-header h3 {
+  margin-bottom: 0;
+}
+
+#admin-dash-channel {
+  max-width: 100%;
+  margin-inline-end: auto;
 }
 
 .broadcast-details {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 1rem;
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--theme-neutral-fill);
   padding: 1.25rem;
   border-radius: 8px;
   border: 1px solid var(--border-color);
@@ -1142,14 +1153,14 @@ video#tv-player {
 
 .detail-row .label {
   font-size: 0.75rem;
-  color: var(--text-muted);
+  color: var(--admin-row-hover-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
 
 .detail-row .val {
   font-size: 1rem;
-  color: var(--preferred-text-main, #fff);
+  color: var(--theme-neutral-ink);
 }
 
 .font-mono { font-family: monospace; }
@@ -1163,7 +1174,7 @@ video#tv-player {
 
 .stat-box {
   flex: 1;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--theme-neutral-fill);
   border-radius: 8px;
   padding: 1rem;
   text-align: center;
@@ -1174,13 +1185,13 @@ video#tv-player {
   display: block;
   font-size: 1.8rem;
   font-weight: 800;
-  color: var(--preferred-text-main, #fff);
+  color: var(--theme-neutral-ink);
   margin-bottom: 0.2rem;
 }
 
 .stat-lbl {
   font-size: 0.75rem;
-  color: var(--text-muted);
+  color: var(--admin-row-hover-muted);
   text-transform: uppercase;
 }
 
@@ -1188,7 +1199,35 @@ video#tv-player {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 1rem;
   margin-bottom: 1.5rem;
+}
+
+.section-toolbar h2 {
+  font-size: 1.5rem;
+}
+
+.section-toolbar p + p,
+.section-toolbar h2 + p,
+.media-defaults-card p + p {
+  margin-top: 0.5rem;
+}
+
+.section-actions {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.admin-feedback:not(:empty),
+#media-defaults-forms {
+  margin-top: 1rem;
+}
+
+.admin-main :where(h2, h3, [role="region"]):focus-visible,
+.modal-card h3:focus-visible,
+.channel-drag-handle:focus-visible {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 2px;
 }
 
 .search-box input {
@@ -1228,6 +1267,15 @@ video#tv-player {
   border-bottom: 1px solid var(--border-color);
   color: var(--admin-row-text, var(--admin-panel-text, #e2e8f0));
   vertical-align: middle;
+}
+
+.admin-table .numeric-cell {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-table td {
+  overflow-wrap: anywhere;
 }
 
 .admin-table tbody tr:hover {
@@ -1312,13 +1360,37 @@ video#tv-player {
 /* Modals */
 .modal-backdrop {
   position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.modal-backdrop::backdrop {
   background: rgba(0, 0, 0, 0.75);
   backdrop-filter: blur(4px);
+}
+
+.modal-backdrop[open] {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+}
+
+.admin-body:has(.modal-backdrop[open]) {
+  overflow: hidden;
+}
+
+#admin-confirm-message {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .modal-card {
@@ -1334,6 +1406,7 @@ video#tv-player {
 .modal-card h3 {
   font-size: 1.25rem;
   margin-bottom: 0.5rem;
+  overflow-wrap: anywhere;
 }
 
 .modal-card .subtitle {
@@ -2063,8 +2136,6 @@ a {
   }
 
   .admin-user-nav .user-badge {
-    grid-column: 1;
-    grid-row: 2;
     min-height: 34px;
     display: inline-flex;
     align-items: center;
@@ -2079,8 +2150,6 @@ a {
   }
 
   .admin-user-nav .system-update-button {
-    grid-column: 2;
-    grid-row: 2;
     min-height: 34px;
     overflow: hidden;
     padding: 0.35rem 0.55rem;
@@ -2090,15 +2159,8 @@ a {
   }
 
   .admin-user-nav > a[href="/"] {
-    grid-column: 1;
-    grid-row: 1;
     min-height: 42px;
     font-weight: 700;
-  }
-
-  #btn-admin-logout {
-    grid-column: 2;
-    grid-row: 1;
   }
 
   .admin-nav-tabs {
@@ -2288,7 +2350,7 @@ a {
     grid-template-columns: 1fr;
   }
 
-  .modal-backdrop {
+  .modal-backdrop[open] {
     align-items: flex-end;
     padding: max(0.65rem, env(safe-area-inset-top)) max(0.65rem, env(safe-area-inset-right)) max(0.65rem, env(safe-area-inset-bottom)) max(0.65rem, env(safe-area-inset-left));
   }
@@ -2732,16 +2794,6 @@ a {
   font-size: .82rem;
 }
 
-.portable-sticky-actions {
-  position: sticky;
-  bottom: -2rem;
-  margin-left: -2rem;
-  margin-right: -2rem;
-  padding: .85rem 2rem 0;
-  background: linear-gradient(180deg, rgba(18,20,28,0), var(--surface-color) 28%);
-  z-index: 2;
-}
-
 @media (max-width: 700px) {
   .modal-card-channel-config {
     max-width: none;
@@ -2770,13 +2822,6 @@ a {
     width: 100%;
   }
 
-  .portable-sticky-actions {
-    bottom: -1.2rem;
-    margin-left: -1rem;
-    margin-right: -1rem;
-    padding-left: 1rem;
-    padding-right: 1rem;
-  }
 }
 
 /* ==========================================
@@ -3488,7 +3533,7 @@ a {
   gap: 1rem;
 }
 
-.library-browser-header h2 {
+.library-browser-header h3 {
   margin: 0 0 0.3rem;
 }
 
@@ -3506,6 +3551,16 @@ a {
 
 .library-search-box {
   min-width: min(360px, 70vw);
+}
+
+.library-search-box label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.85rem;
+}
+
+.library-search-box input {
+  width: 100%;
 }
 
 .library-view-toggle {
@@ -3580,6 +3635,25 @@ a {
   color: var(--text-muted);
   border: 1px dashed var(--border-color);
   border-radius: 14px;
+}
+
+#library-feedback[data-state="ready"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+}
+
+#library-summary[hidden],
+#library-retry[hidden] {
+  display: none;
+}
+
+#library-retry {
+  margin-top: 0.75rem;
 }
 
 .library-channel {
