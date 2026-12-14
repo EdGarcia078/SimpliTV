@@ -136,9 +136,10 @@
   photo.addEventListener('change', async () => {
     const file = photo.files[0];
     if (!file) return;
-    if (!['image/png', 'image/webp'].includes(file.type)) {
+    const isJpeg = file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name);
+    if (!isJpeg && !['image/png', 'image/webp'].includes(file.type)) {
       photo.value = '';
-      status.textContent = 'Selecciona un logo PNG o WebP.';
+      status.textContent = 'Selecciona un logo PNG, WebP o JPG.';
       return;
     }
 

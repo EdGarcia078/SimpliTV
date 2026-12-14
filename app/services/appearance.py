@@ -143,9 +143,11 @@ def normalize_logo(encoded: str) -> bytes:
     except Base64Error as exc:
         raise ValueError("El archivo del logo no es válido.") from exc
     try:
-        with Image.open(BytesIO(raw), formats=("PNG", "WEBP")) as source:
+        with Image.open(BytesIO(raw), formats=("PNG", "WEBP", "JPEG")) as source:
             if max(source.size) > 1024 or getattr(source, "is_animated", False):
                 raise ValueError("Usa una imagen estática de hasta 1024 × 1024 píxeles.")
+            if source.format == "JPEG":
+                ImageOps.exif_transpose(source, in_place=True)
             with source.convert("RGBA") as decoded:
                 # Start with a fresh image so the published file carries no upload metadata.
                 with Image.new("RGBA", decoded.size) as pixels:
@@ -154,7 +156,7 @@ def normalize_logo(encoded: str) -> bytes:
                     pixels.save(output, format="WEBP", quality=88)
                     return output.getvalue()
     except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
-        raise ValueError("Sube un archivo PNG o WebP válido.") from exc
+        raise ValueError("Sube un archivo PNG, WebP o JPG válido.") from exc
 
 
 def save_appearance(session: Session, update: AppearanceUpdate) -> None:
