@@ -785,7 +785,8 @@ video#tv-player {
 }
 
 .form-group input,
-.form-group select {
+.form-group select,
+.settings-field input {
   width: 100%;
   background-color: rgba(0, 0, 0, 0.35);
   border: 1px solid var(--border-color);
@@ -798,7 +799,8 @@ video#tv-player {
 }
 
 .form-group input:focus,
-.form-group select:focus {
+.form-group select:focus,
+.settings-field input:focus {
   border-color: var(--primary-accent);
 }
 
@@ -1038,14 +1040,16 @@ video#tv-player {
   gap: 1.5rem;
 }
 
-.admin-card {
+.admin-card,
+.settings-section {
   background: var(--surface-color);
   border: 1px solid var(--border-color);
   border-radius: 12px;
   padding: 1.5rem;
 }
 
-.admin-card h3 {
+.admin-card h3,
+.settings-section h3 {
   font-size: 1.1rem;
   margin-bottom: 1rem;
   color: #fff;
@@ -2059,12 +2063,14 @@ a {
     margin-bottom: 0.85rem;
   }
 
-  .admin-card {
+  .admin-card,
+  .settings-section {
     padding: 1rem;
     border-radius: 10px;
   }
 
-  .admin-card h3 {
+  .admin-card h3,
+  .settings-section h3 {
     font-size: 1rem;
   }
 
@@ -2744,8 +2750,9 @@ a {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--surface-color);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  color-scheme: dark;
+  background: var(--bg-color);
+  border: 1px solid var(--border-color);
   border-radius: 18px;
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
   user-select: text;
@@ -2762,12 +2769,10 @@ a {
 
 .viewer-settings-header h2 {
   margin: 0;
-  color: var(--primary-accent);
   font-size: 1.35rem;
 }
 
 .viewer-settings-header p,
-.settings-section-heading p,
 .settings-help {
   margin-top: 0.35rem;
   color: var(--text-muted);
@@ -2783,21 +2788,15 @@ a {
   place-items: center;
   border: 1px solid var(--border-color);
   border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
   font-size: 1.5rem;
   line-height: 1;
   cursor: pointer;
 }
 
-.settings-close-btn,
-.viewer-settings-panel .btn-secondary {
-  background: var(--bg-color);
-  color: var(--text-main);
-}
-
-.settings-close-btn:hover,
-.viewer-settings-panel .btn-secondary:hover {
-  border-color: var(--primary-accent);
-  color: var(--primary-accent);
+.settings-close-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
 }
 
 .viewer-settings-panel button:focus-visible,
@@ -2807,28 +2806,14 @@ a {
 }
 
 .viewer-settings-scroll {
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 1.5rem 1.5rem;
+  padding: 1rem 1.5rem 1.5rem;
 }
 
 .settings-section {
-  padding: 1.35rem 0;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.settings-section:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-
-.settings-section h3 {
-  margin: 0 0 0.85rem;
-  font-size: 1rem;
-}
-
-.settings-section-heading h3 {
-  margin-bottom: 0;
+  margin-bottom: 1rem;
 }
 
 .settings-form-grid {
@@ -2853,20 +2838,7 @@ a {
 }
 
 .settings-field input {
-  width: 100%;
   min-height: 42px;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid var(--border-color);
-  border-radius: 9px;
-  outline: none;
-  background: var(--bg-color);
-  color: var(--text-main);
-  font: inherit;
-  font-size: 0.9rem;
-}
-
-.settings-field input:focus {
-  border-color: var(--primary-accent);
 }
 
 .settings-section-actions {
@@ -2897,15 +2869,6 @@ a {
   align-items: end;
   gap: 0.75rem;
   margin-top: 0.95rem;
-  padding: 0.9rem;
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  background: var(--bg-color);
-}
-
-.settings-unlock-box input,
-.settings-unlock-box .btn-secondary {
-  background: var(--surface-color);
 }
 
 .settings-unlock-box .settings-message {
@@ -2928,12 +2891,12 @@ a {
   padding: 0.65rem 0.8rem;
   border: 1px solid var(--border-color);
   border-radius: 10px;
-  background: var(--bg-color);
+  background: rgba(0, 0, 0, 0.25);
   cursor: pointer;
 }
 
 .blocked-channel-row:hover {
-  border-color: var(--primary-accent);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .blocked-channel-name {
@@ -2971,8 +2934,7 @@ a {
 .sensitive-toggle-zone {
   display: flex;
   justify-content: flex-end;
-  margin-top: 2.4rem;
-  padding-top: 0.7rem;
+  margin-top: 1rem;
 }
 
 .sensitive-eye-toggle {
@@ -2983,7 +2945,7 @@ a {
   padding: 0;
   border: 1px solid var(--border-color);
   border-radius: 50%;
-  background: var(--bg-color);
+  background: transparent;
   color: var(--text-muted);
   cursor: pointer;
   transition: opacity 0.2s ease, color 0.2s ease, background 0.2s ease;
@@ -3013,7 +2975,17 @@ a {
 
 .settings-app-section {
   display: grid;
-  gap: 0.9rem;
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+.settings-app-section h3,
+.settings-app-section > .settings-help {
+  margin: 0;
+}
+
+.settings-app-section > .settings-help:empty {
+  display: none;
 }
 
 .pwa-install-heading {
@@ -3099,20 +3071,6 @@ a {
 .settings-session-section {
   display: flex;
   justify-content: flex-end;
-}
-
-.settings-logout-btn {
-  border: 1px solid rgba(255, 71, 87, 0.25);
-  border-radius: 8px;
-  padding: 0.6rem 0.9rem;
-  background: rgba(255, 71, 87, 0.08);
-  color: #ff7d8a;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.settings-logout-btn:hover {
-  background: rgba(255, 71, 87, 0.15);
 }
 
 @media (max-width: 600px) {

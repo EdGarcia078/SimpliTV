@@ -190,8 +190,8 @@
           </div>
 
           <div class="viewer-settings-scroll">
-            <section class="settings-section">
-              <h3>Perfil</h3>
+            <section class="settings-section" aria-labelledby="profile-settings-title">
+              <h3 id="profile-settings-title">Perfil</h3>
               <form id="form-profile-settings" autocomplete="off">
                 <div class="settings-form-grid">
                   <label class="settings-field">
@@ -219,13 +219,9 @@
               </form>
             </section>
 
-            <section class="settings-section settings-channel-section">
-              <div class="settings-section-heading">
-                <div>
-                  <h3>Preferencias de canales</h3>
-                  <p>Esta zona requiere volver a verificar tu contraseña.</p>
-                </div>
-              </div>
+            <section class="settings-section" aria-labelledby="channel-settings-title">
+              <h3 id="channel-settings-title">Preferencias de canales</h3>
+              <p class="settings-help">Esta zona requiere volver a verificar tu contraseña.</p>
 
               <form id="form-unlock-channel-settings" class="settings-unlock-box">
                 <label class="settings-field">
@@ -254,7 +250,7 @@
               </div>
             </section>
 
-            <section id="pwa-appearance" class="settings-section hidden" aria-labelledby="pwa-appearance-title">
+            <section id="pwa-appearance" class="settings-section settings-app-section hidden" aria-labelledby="pwa-appearance-title">
               <h3 id="pwa-appearance-title">Apariencia de la app instalada</h3>
               <p id="pwa-appearance-status" class="settings-help" role="status"></p>
               <details>
@@ -264,9 +260,9 @@
               <button id="pwa-appearance-reviewed" class="btn-secondary hidden" type="button">Marcar como revisada</button>
             </section>
 
-            <section class="settings-section settings-session-section">
-              <button id="settings-logout" class="settings-logout-btn" type="button">Cerrar sesión</button>
-            </section>
+            <div class="settings-session-section">
+              <button id="settings-logout" class="btn-outline" type="button">Cerrar sesión</button>
+            </div>
           </div>
         </div>
       </div>
