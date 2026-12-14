@@ -6,10 +6,15 @@ import os
 import subprocess
 import sys
 import threading
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from app.core.config import settings
+
+
+REMOTE_MAIN = "refs/remotes/origin/main"
+VERIFIED_MAIN = "refs/simplitv/verified-main"
+ROLLBACK_BACKUP = "refs/simplitv/pre-rollback"
 
 
 class SystemUpdateError(RuntimeError):
@@ -39,6 +44,7 @@ class SystemUpdateManager:
                 env=env,
                 capture_output=True,
                 text=True,
+                errors="surrogateescape",
                 timeout=timeout,
                 check=False,
             )
@@ -59,7 +65,7 @@ class SystemUpdateManager:
                 detail = "Git terminó con un error desconocido."
             raise SystemUpdateError(detail, http_status=503)
 
-        return result.stdout.strip()
+        return result.stdout if "-z" in args else result.stdout.strip()
 
     def _status_without_lock(self, *, fetch: bool) -> dict[str, Any]:
         inside_repo = self._git("rev-parse", "--is-inside-work-tree")
@@ -77,12 +83,12 @@ class SystemUpdateManager:
             )
 
         if fetch:
-            self._git("fetch", "--quiet", "origin", "main", timeout=45)
+            self._git("fetch", "--quiet", "origin", f"+refs/heads/main:{REMOTE_MAIN}", timeout=45)
 
         local_commit = self._git("rev-parse", "HEAD")
-        remote_commit = self._git("rev-parse", "refs/remotes/origin/main")
+        remote_commit = self._git("rev-parse", REMOTE_MAIN)
         counts = self._git(
-            "rev-list", "--left-right", "--count", "HEAD...refs/remotes/origin/main"
+            "rev-list", "--left-right", "--count", f"{local_commit}...{remote_commit}"
         ).split()
         if len(counts) != 2:
             raise SystemUpdateError(
@@ -93,7 +99,12 @@ class SystemUpdateManager:
         tracked_changes = bool(
             self._git("status", "--porcelain", "--untracked-files=no")
         )
-        update_available = behind_by > 0
+        verified_commit = self._git("for-each-ref", "--format=%(objectname)", VERIFIED_MAIN)
+        if fetch and local_commit == remote_commit and verified_commit != local_commit:
+            self._git("update-ref", VERIFIED_MAIN, local_commit)
+
+        rollback = ahead_by > 0 and behind_by == 0 and local_commit == verified_commit
+        update_available = behind_by > 0 or rollback
         diverged = ahead_by > 0 and behind_by > 0
         can_update = update_available and not diverged and not tracked_changes
 
@@ -109,6 +120,9 @@ class SystemUpdateManager:
                 "Hay una actualización, pero existen cambios locales rastreados. "
                 "Guárdalos o revísalos antes de actualizar."
             )
+        elif rollback:
+            state = "rollback_available"
+            message = f"origin/main retrocedió de {local_commit[:12]} a {remote_commit[:12]}."
         elif update_available:
             state = "update_available"
             message = f"Hay {behind_by} commit(s) nuevo(s) en origin/main."
@@ -131,6 +145,7 @@ class SystemUpdateManager:
             "can_update": can_update,
             "dirty": tracked_changes,
             "diverged": diverged,
+            "rollback": rollback,
             "ahead_by": ahead_by,
             "behind_by": behind_by,
             "local_commit": local_commit,
@@ -143,13 +158,69 @@ class SystemUpdateManager:
         with self._lock:
             return self._status_without_lock(fetch=fetch)
 
-    def apply_update(self) -> dict[str, Any]:
-        """Fast-forward the clean local checkout and report the resulting revision."""
+    def _apply_rollback(self, previous: str, target: str) -> None:
+        for operation in (
+            "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge",
+            "rebase-apply", "sequencer", "BISECT_START",
+        ):
+            git_path = Path(self._git("rev-parse", "--git-path", operation))
+            if (self.project_dir / git_path).exists():
+                raise SystemUpdateError("Hay una operación de Git en curso.")
+
+        compatibility_changes = self._git(
+            "diff", "--name-only", previous, target, "--",
+            "requirements.txt", "app/db", "app/models", "scripts/patch_migrate.py",
+            "scripts/migrate_v2.py",
+        )
+        if compatibility_changes:
+            raise SystemUpdateError(
+                "El retroceso cambia dependencias o archivos de base de datos. Requiere revisión manual."
+            )
+
+        index_entries = self._git("ls-files", "-v", "-z").split("\0")
+        if any(entry and (entry[0] == "S" or entry[0].islower()) for entry in index_entries):
+            raise SystemUpdateError("El índice de Git oculta cambios de algunos archivos rastreados.")
+
+        # Git's two-tree check may allow overwriting ignored paths. Check those
+        # explicitly as well, including file-to-directory changes.
+        target_files = {
+            PurePosixPath(name.casefold())
+            for name in self._git("ls-tree", "-r", "--name-only", "-z", target).split("\0")
+            if name
+        }
+        target_dirs = {parent for name in target_files for parent in name.parents}
+        ignored_paths = self._git(
+            "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"
+        ).split("\0")
+        for name in filter(None, ignored_paths):
+            path = PurePosixPath(name.casefold())
+            if path in target_files or path in target_dirs or target_files.intersection(path.parents):
+                raise SystemUpdateError("Git bloqueó el retroceso para proteger archivos locales ignorados.")
+
+        try:
+            self._git("read-tree", "-n", "-m", "-u", previous, target)
+        except SystemUpdateError as exc:
+            raise SystemUpdateError(f"Git bloqueó el retroceso para proteger archivos locales. {exc}") from exc
+
+        self._git("update-ref", ROLLBACK_BACKUP, previous)
+        self._git("reset", "--hard", target, timeout=120)
+
+    def apply_update(
+        self, *, rollback_from: str | None = None, rollback_to: str | None = None
+    ) -> dict[str, Any]:
+        """Apply the available fast-forward or the explicitly confirmed rollback."""
         with self._lock:
             if self._restart_scheduled:
                 raise SystemUpdateError("El reinicio del sistema ya está programado.")
 
             current = self._status_without_lock(fetch=True)
+            if current["rollback"] or rollback_from is not None or rollback_to is not None:
+                if not current["rollback"] or (rollback_from, rollback_to) != (
+                    current["local_commit"], current["remote_commit"]
+                ):
+                    raise SystemUpdateError(
+                        "El retroceso requiere confirmar las revisiones actuales. Vuelve a comprobar el estado."
+                    )
             if not current["update_available"]:
                 raise SystemUpdateError("El sistema ya está actualizado.")
             if current["diverged"]:
@@ -158,20 +229,32 @@ class SystemUpdateManager:
                 )
             if current["dirty"]:
                 raise SystemUpdateError(
-                    "Hay cambios locales rastreados. El pull fue cancelado para no sobrescribirlos."
+                    "Hay cambios locales rastreados. Se canceló la actualización para protegerlos."
                 )
 
             previous_commit = current["local_commit"]
-            self._git("pull", "--ff-only", "origin", "main", timeout=120)
+            if current["rollback"]:
+                self._apply_rollback(previous_commit, current["remote_commit"])
+            else:
+                self._git("pull", "--ff-only", "origin", "main", timeout=120)
             updated = self._status_without_lock(fetch=False)
-            if updated["local_commit"] == previous_commit or updated["behind_by"] != 0:
+            if (
+                updated["local_commit"] == previous_commit
+                or updated["local_commit"] != updated["remote_commit"]
+                or (current["rollback"] and updated["local_commit"] != current["remote_commit"])
+            ):
                 raise SystemUpdateError(
                     "Git no dejó la copia local sincronizada con origin/main.",
                     http_status=500,
                 )
 
+            self._git("update-ref", VERIFIED_MAIN, updated["local_commit"])
             return {
-                "message": "Actualización aplicada. SimpliTV se reiniciará ahora.",
+                "message": (
+                    "Retroceso aplicado. SimpliTV se reiniciará ahora."
+                    if current["rollback"]
+                    else "Actualización aplicada. SimpliTV se reiniciará ahora."
+                ),
                 "previous_commit": previous_commit,
                 "current_commit": updated["local_commit"],
                 "restart_pending": True,

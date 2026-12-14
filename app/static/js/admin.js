@@ -243,6 +243,7 @@
 
   const systemUpdateButton = document.getElementById('btn-system-update');
   const systemUpdateLabel = document.getElementById('system-update-label');
+  let systemUpdateStatus = null;
 
   function setSystemUpdateButton({
     label,
@@ -263,6 +264,7 @@
 
   async function loadSystemUpdateStatus() {
     if (!systemUpdateButton) return;
+    systemUpdateStatus = null;
     const notice = document.getElementById('dashboard-update');
     notice.hidden = true;
 
@@ -286,10 +288,13 @@
 
       notice.hidden = !data.update_available;
       notice.textContent = data.can_update
-        ? 'Actualización pendiente. Disponible en la barra superior.'
+        ? (data.rollback
+          ? 'origin/main retrocedió. Puedes aplicar el retroceso desde la barra superior.'
+          : 'Actualización pendiente. Disponible en la barra superior.')
         : 'Actualización pendiente. Revisa el estado en la barra superior.';
 
       if (data.can_update) {
+        systemUpdateStatus = data;
         setSystemUpdateButton({
           label: 'Actualizar sistema',
           title: data.message,
@@ -346,11 +351,16 @@
   }
 
   systemUpdateButton?.addEventListener('click', async () => {
-    if (!confirm('¿Actualizar desde origin/main y reiniciar SimpliTV ahora?')) return;
+    if (!systemUpdateStatus) return;
+    const { rollback, local_commit, remote_commit } = systemUpdateStatus;
+    const question = rollback
+      ? `origin/main retrocedió de ${local_commit.slice(0, 12)} a ${remote_commit.slice(0, 12)}. ¿Volver a esa versión y reiniciar SimpliTV ahora?`
+      : '¿Actualizar desde origin/main y reiniciar SimpliTV ahora?';
+    if (!confirm(question)) return;
 
     setSystemUpdateButton({
       label: 'Actualizando...',
-      title: 'Aplicando git pull --ff-only origin main.',
+      title: rollback ? 'Aplicando el retroceso confirmado.' : 'Aplicando git pull --ff-only origin main.',
       restarting: true,
     });
 
@@ -359,6 +369,7 @@
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
+        body: rollback ? JSON.stringify({ rollback_from: local_commit, rollback_to: remote_commit }) : undefined,
       });
       if (handleAuthFailure(res)) return;
 

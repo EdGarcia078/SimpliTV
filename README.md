@@ -279,9 +279,20 @@ activa **Actualizar sistema**. Al confirmarlo, SimpliTV ejecuta
 `git pull --ff-only origin main`, responde al navegador y vuelve a ejecutar el
 mismo proceso de Python para cargar completamente el código nuevo.
 
+Si `origin/main` retrocede a un ancestro de una versión que SimpliTV comprobó
+que estaba publicada, **Actualizar sistema** indica los commits del retroceso
+y pide confirmación. El servidor vuelve a comprobar ambos commits y ejecuta
+`git reset --hard` sobre el SHA confirmado de `origin/main`. La referencia
+local `refs/simplitv/pre-rollback` guarda el commit anterior al último reset.
+Si falta un antecedente verificado, los commits locales adelantados requieren
+revisión manual.
+
 La actualización automática se cancela sin modificar archivos cuando la rama
-ha divergido o hay cambios locales rastreados. Los archivos ignorados por Git,
-como `.env`, `simplitv.db` y el contenido de `media/`, no bloquean el proceso.
+ha divergido o hay cambios locales rastreados. El retroceso también se bloquea
+si hay una operación Git en curso, si el destino pisa archivos locales
+(incluidos los ignorados) o si cambian las dependencias, los modelos o las
+migraciones de base de datos. Los datos locales no se restauran a una versión
+anterior.
 El remoto `origin` debe estar configurado y disponer de acceso no interactivo
 si el repositorio es privado.
 

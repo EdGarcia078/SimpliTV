@@ -142,11 +142,16 @@ def update_media_defaults(
 
 @router.get("/system/update", summary="Check System Update")
 async def get_system_update_status():
-    """Fetch origin/main and report whether this clean main checkout is behind."""
+    """Fetch origin/main and report available updates."""
     try:
         return await asyncio.to_thread(system_update_manager.get_status, fetch=True)
     except SystemUpdateError as exc:
         raise HTTPException(status_code=exc.http_status, detail=str(exc)) from exc
+
+
+class SystemRollbackConfirmation(BaseModel):
+    rollback_from: str
+    rollback_to: str
 
 
 @router.post(
@@ -154,10 +159,13 @@ async def get_system_update_status():
     status_code=status.HTTP_202_ACCEPTED,
     summary="Update and Restart System",
 )
-async def update_and_restart_system():
-    """Fast-forward from origin/main, then restart after returning the response."""
+async def update_and_restart_system(confirmation: SystemRollbackConfirmation | None = None):
+    """Apply the update, then restart after returning the response."""
     try:
-        result = await asyncio.to_thread(system_update_manager.apply_update)
+        result = await asyncio.to_thread(
+            system_update_manager.apply_update,
+            **(confirmation.model_dump() if confirmation else {}),
+        )
         system_update_manager.schedule_restart()
         return result
     except SystemUpdateError as exc:

@@ -88,6 +88,103 @@ def test_refuses_update_when_tracked_files_are_modified(git_update_repositories)
     assert (installed / "version.txt").read_text(encoding="utf-8") == "local change\n"
 
 
+def _publish_rollback(publisher: Path, installed: Path) -> tuple[str, str]:
+    target = _git(publisher, "rev-parse", "HEAD")
+    _commit(publisher, "remote update", "v2\n")
+    _git(publisher, "push", "origin", "main")
+    manager = SystemUpdateManager(installed)
+    previous = manager.apply_update()["current_commit"]
+    _git(publisher, "push", "--force", "origin", f"{target}:refs/heads/main")
+    return previous, target
+
+
+def test_applies_confirmed_rollback_after_multiple_checks(git_update_repositories):
+    _, publisher, installed = git_update_repositories
+    previous, target = _publish_rollback(publisher, installed)
+    (installed / ".env").write_text("MEDIA_DIR=media\n", encoding="utf-8")
+
+    for _ in range(2):
+        manager = SystemUpdateManager(installed)
+        status = manager.get_status()
+        assert status["state"] == "rollback_available"
+        assert status["can_update"] is True
+        assert status["remote_commit"] == target
+
+    with pytest.raises(SystemUpdateError, match="confirmar"):
+        manager.apply_update()
+    assert _git(installed, "rev-parse", "HEAD") == previous
+
+    result = manager.apply_update(rollback_from=previous, rollback_to=target)
+
+    assert result["current_commit"] == target
+    assert result["restart_pending"] is True
+    assert _git(installed, "rev-parse", "refs/simplitv/pre-rollback") == previous
+    assert (installed / "version.txt").read_text(encoding="utf-8") == "v1\n"
+    assert (installed / ".env").read_text(encoding="utf-8") == "MEDIA_DIR=media\n"
+    assert manager.get_status()["state"] == "up_to_date"
+
+
+def test_local_commits_do_not_offer_rollback(git_update_repositories):
+    _, _, installed = git_update_repositories
+    manager = SystemUpdateManager(installed)
+    assert manager.get_status()["state"] == "up_to_date"
+    _commit(installed, "local update", "local\n")
+    status = manager.get_status()
+    assert status["state"] == "local_ahead"
+    assert status["can_update"] is False
+
+
+def test_rollback_rejects_stale_confirmation(git_update_repositories):
+    _, publisher, installed = git_update_repositories
+    previous, target = _publish_rollback(publisher, installed)
+    manager = SystemUpdateManager(installed)
+    assert manager.get_status()["remote_commit"] == target
+    _git(publisher, "push", "origin", "main")
+
+    with pytest.raises(SystemUpdateError, match="confirmar"):
+        manager.apply_update(rollback_from=previous, rollback_to=target)
+
+    assert _git(installed, "rev-parse", "HEAD") == previous
+
+
+def test_rollback_requires_manual_review_for_dependency_changes(git_update_repositories):
+    _, publisher, installed = git_update_repositories
+    target = _git(publisher, "rev-parse", "HEAD")
+    (publisher / "requirements.txt").write_text("example==1.0\n", encoding="utf-8")
+    _git(publisher, "add", "requirements.txt")
+    _git(publisher, "commit", "-m", "change dependencies")
+    _git(publisher, "push", "origin", "main")
+    manager = SystemUpdateManager(installed)
+    previous = manager.apply_update()["current_commit"]
+    _git(publisher, "push", "--force", "origin", f"{target}:refs/heads/main")
+
+    with pytest.raises(SystemUpdateError, match="revisión manual"):
+        manager.apply_update(rollback_from=previous, rollback_to=target)
+
+    assert _git(installed, "rev-parse", "HEAD") == previous
+
+
+@pytest.mark.parametrize("ignored", [False, True])
+def test_rollback_protects_colliding_local_files(git_update_repositories, ignored):
+    _, publisher, installed = git_update_repositories
+    target = _git(publisher, "rev-parse", "HEAD")
+    _git(publisher, "rm", "version.txt")
+    _git(publisher, "commit", "-m", "remove version file")
+    _git(publisher, "push", "origin", "main")
+    manager = SystemUpdateManager(installed)
+    previous = manager.apply_update()["current_commit"]
+    _git(publisher, "push", "--force", "origin", f"{target}:refs/heads/main")
+    if ignored:
+        (installed / ".git/info/exclude").write_text("version.txt\n", encoding="utf-8")
+    (installed / "version.txt").write_text("local data\n", encoding="utf-8")
+
+    with pytest.raises(SystemUpdateError, match="proteger archivos locales"):
+        manager.apply_update(rollback_from=previous, rollback_to=target)
+
+    assert _git(installed, "rev-parse", "HEAD") == previous
+    assert (installed / "version.txt").read_text(encoding="utf-8") == "local data\n"
+
+
 def test_restart_reexecutes_the_current_python_entrypoint(tmp_path, monkeypatch):
     manager = SystemUpdateManager(tmp_path)
     calls = {}
