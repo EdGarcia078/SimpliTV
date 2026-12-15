@@ -514,25 +514,28 @@
                     </div>
                   </div>
                   <div class="form-group">
-                    <label class="portable-check">
-                      <input name="auto_text_colors" type="checkbox" checked aria-describedby="appearance-text-mode-help">
-                      <span>Colores de texto automáticos</span>
-                    </label>
-                    <small id="appearance-text-mode-help" class="text-muted">Al desactivar esta opción, los colores elegidos pueden dificultar la lectura.</small>
+                    <label for="appearance-text-mode">Colores del texto</label>
+                    <select id="appearance-text-mode" name="auto_text_colors">
+                      <option value="automatic">Automáticos</option>
+                      <option value="manual">Manuales</option>
+                    </select>
                   </div>
-                  <fieldset id="appearance-manual-text" class="appearance-colors" aria-label="Colores de texto manuales" disabled>
-                    <div class="form-group">
-                      <label for="appearance-text-main">Texto principal</label>
-                      <div class="appearance-input">
-                        <input id="appearance-text-main" name="text_main" type="color">
-                        <button type="button" class="btn-secondary" data-appearance-reset="text_main" aria-label="Restaurar color del texto principal">Restaurar</button>
+                  <fieldset id="appearance-manual-text" aria-label="Colores de texto manuales" aria-describedby="appearance-text-mode-help" hidden>
+                    <p id="appearance-text-mode-help" class="text-muted">Los colores manuales pueden dificultar la lectura.</p>
+                    <div class="appearance-colors">
+                      <div class="form-group">
+                        <label for="appearance-text-main">Texto principal</label>
+                        <div class="appearance-input">
+                          <input id="appearance-text-main" name="text_main" type="color">
+                          <button type="button" class="btn-secondary" data-appearance-reset="text_main" aria-label="Restaurar color del texto principal">Restaurar</button>
+                        </div>
                       </div>
-                    </div>
-                    <div class="form-group">
-                      <label for="appearance-text-muted">Texto secundario</label>
-                      <div class="appearance-input">
-                        <input id="appearance-text-muted" name="text_muted" type="color">
-                        <button type="button" class="btn-secondary" data-appearance-reset="text_muted" aria-label="Restaurar color del texto secundario">Restaurar</button>
+                      <div class="form-group">
+                        <label for="appearance-text-muted">Texto secundario</label>
+                        <div class="appearance-input">
+                          <input id="appearance-text-muted" name="text_muted" type="color">
+                          <button type="button" class="btn-secondary" data-appearance-reset="text_muted" aria-label="Restaurar color del texto secundario">Restaurar</button>
+                        </div>
                       </div>
                     </div>
                   </fieldset>

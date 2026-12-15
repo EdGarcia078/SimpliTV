@@ -5,7 +5,7 @@
   const preview = document.getElementById('appearance-preview');
   const previewStatus = document.getElementById('appearance-preview-status');
   const photo = document.getElementById('appearance-logo');
-  const autoText = form.elements.auto_text_colors;
+  const textMode = form.elements.auto_text_colors;
   const manualText = document.getElementById('appearance-manual-text');
   const colors = ['accent', 'background', 'surface'];
   const editable = ['name', ...colors];
@@ -28,7 +28,7 @@
 
   function draftColors() {
     const draft = Object.fromEntries(colors.map(key => [key, form.elements[key].value]));
-    draft.auto_text_colors = autoText.checked;
+    draft.auto_text_colors = textMode.value === 'automatic';
     for (const key of Object.keys(textDefaults)) {
       draft[key] = customText.has(key) ? form.elements[key].value : null;
     }
@@ -75,11 +75,15 @@
     else customText.add(field);
   }
 
+  function setTextMode(automatic) {
+    textMode.value = automatic ? 'automatic' : 'manual';
+    manualText.hidden = automatic;
+  }
+
   function fillAppearance(result) {
     published = result;
     for (const key of editable) form.elements[key].value = result.appearance[key];
-    autoText.checked = result.appearance.auto_text_colors;
-    manualText.disabled = autoText.checked;
+    setTextMode(result.appearance.auto_text_colors);
     for (const key of Object.keys(textDefaults)) setTextColor(key, result.appearance[key]);
     photo.value = '';
     draftLogo = '';
@@ -117,8 +121,12 @@
       customText.add(event.target.name);
     }
     if (event.target.name === 'name') updatePreviewIdentity();
-    if (event.target === autoText) manualText.disabled = autoText.checked;
-    if (event.target.type === 'color' || event.target === autoText) updatePreviewColors();
+    if (event.target.type === 'color') updatePreviewColors();
+  });
+
+  textMode.addEventListener('change', () => {
+    manualText.hidden = textMode.value === 'automatic';
+    updatePreviewColors();
   });
 
   function readLogoData(file) {
@@ -231,8 +239,7 @@
       if (key === 'all' || key === field) setTextColor(field, null);
     }
     if (key === 'all') {
-      autoText.checked = published.defaults.auto_text_colors;
-      manualText.disabled = autoText.checked;
+      setTextMode(published.defaults.auto_text_colors);
     }
     status.textContent = 'Guarda para aplicar los valores restaurados.';
     updatePreviewIdentity();
