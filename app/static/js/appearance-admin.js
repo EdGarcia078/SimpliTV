@@ -5,6 +5,8 @@
   const preview = document.getElementById('appearance-preview');
   const previewStatus = document.getElementById('appearance-preview-status');
   const photo = document.getElementById('appearance-logo');
+  const autoText = form.elements.auto_text_colors;
+  const manualText = document.getElementById('appearance-manual-text');
   const colors = ['accent', 'background', 'surface'];
   const editable = ['name', ...colors];
   const textDefaults = { text_main: '#f1f2f6', text_muted: '#8e99a8' };
@@ -26,6 +28,7 @@
 
   function draftColors() {
     const draft = Object.fromEntries(colors.map(key => [key, form.elements[key].value]));
+    draft.auto_text_colors = autoText.checked;
     for (const key of Object.keys(textDefaults)) {
       draft[key] = customText.has(key) ? form.elements[key].value : null;
     }
@@ -75,6 +78,8 @@
   function fillAppearance(result) {
     published = result;
     for (const key of editable) form.elements[key].value = result.appearance[key];
+    autoText.checked = result.appearance.auto_text_colors;
+    manualText.disabled = autoText.checked;
     for (const key of Object.keys(textDefaults)) setTextColor(key, result.appearance[key]);
     photo.value = '';
     draftLogo = '';
@@ -112,7 +117,8 @@
       customText.add(event.target.name);
     }
     if (event.target.name === 'name') updatePreviewIdentity();
-    if (event.target.type === 'color') updatePreviewColors();
+    if (event.target === autoText) manualText.disabled = autoText.checked;
+    if (event.target.type === 'color' || event.target === autoText) updatePreviewColors();
   });
 
   function readLogoData(file) {
@@ -223,6 +229,10 @@
     }
     for (const field of Object.keys(textDefaults)) {
       if (key === 'all' || key === field) setTextColor(field, null);
+    }
+    if (key === 'all') {
+      autoText.checked = published.defaults.auto_text_colors;
+      manualText.disabled = autoText.checked;
     }
     status.textContent = 'Guarda para aplicar los valores restaurados.';
     updatePreviewIdentity();

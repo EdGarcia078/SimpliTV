@@ -134,6 +134,43 @@ def test_appearance_preview_matches_saved_css_without_publishing(admin_client):
         assert contrast(css[foreground], css[background]) >= minimum
 
 
+def test_appearance_text_mode_preserves_choices_and_matches_preview(admin_client):
+    endpoint = "/api/admin/appearance"
+    manual = {
+        "background": "#ffffff",
+        "surface": "#ffffff",
+        "auto_text_colors": False,
+        "text_main": "#ffffff",
+        "text_muted": "#fefefe",
+    }
+    preview = admin_client.post(f"{endpoint}/preview", json=manual)
+    saved = admin_client.put(endpoint, json={"appearance": manual, "logo_action": "keep"})
+    assert saved.status_code == 200, saved.text
+    assert preview.json()["css"] == saved.json()["css"]
+    css = admin_client.get("/api/appearance").json()["css"]
+    assert css == saved.json()["css"]
+    assert css["--preferred-text-main"] == "#ffffff"
+    assert css["--surface-text-muted"] == "#fefefe"
+    assert css["--admin-selection-text"] == "#ffffff"
+    assert css["--admin-row-hover-muted"] == "#fefefe"
+    assert admin_client.get(endpoint).json()["appearance"]["auto_text_colors"] is False
+
+    automatic = {**manual, "auto_text_colors": True}
+    saved = admin_client.put(endpoint, json={"appearance": automatic, "logo_action": "keep"})
+    assert saved.status_code == 200, saved.text
+    css = saved.json()["css"]
+    assert css == Appearance(background="#ffffff", surface="#ffffff").css_values()
+    assert saved.json()["appearance"]["text_main"] == "#ffffff"
+    assert saved.json()["appearance"]["text_muted"] == "#fefefe"
+
+    saved = admin_client.put(endpoint, json={
+        "appearance": {"background": "#ffffff", "surface": "#ffffff", "auto_text_colors": False},
+        "logo_action": "keep",
+    })
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["css"] == preview.json()["css"]
+
+
 def test_public_appearance_only_exposes_branding(unauth_client):
     response = unauth_client.get("/api/appearance")
     assert response.status_code == 200

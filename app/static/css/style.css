@@ -4431,6 +4431,13 @@ a {
   gap: 1rem;
 }
 
+#appearance-manual-text {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .appearance-input input[type="color"] {
   width: 3rem;
   height: 2.25rem;

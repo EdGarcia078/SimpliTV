@@ -65,16 +65,22 @@ def admin_color_roles(appearance: "Appearance") -> dict[str, str]:
     page_hover = tint(page, readable_text("#f1f2f6", page), 0.08)
     panel_hover = tint(panel, readable_text("#f1f2f6", panel), 0.08)
     selection = tint(page, appearance.accent, 0.12)
-    main = appearance.text_main or "#f1f2f6"
-    muted = appearance.text_muted or "#8e99a8"
+    main = "#f1f2f6"
+    muted = "#8e99a8"
+
+    def resolve_text(default: str, preferred: str | None, surface: str) -> str:
+        if not appearance.auto_text_colors:
+            return preferred or default
+        return readable_text(default, surface)
+
     warning_ink = "#ffb84d"
     warning_fill = tint(panel, warning_ink, 0.15)
     values = {
         "--admin-page-hover": page_hover,
-        "--admin-page-hover-text": readable_text(main, page_hover),
+        "--admin-page-hover-text": resolve_text(main, appearance.text_main, page_hover),
         "--admin-panel-hover": panel_hover,
         "--admin-selection": selection,
-        "--admin-selection-text": readable_text(main, selection),
+        "--admin-selection-text": resolve_text(main, appearance.text_main, selection),
         "--admin-panel-warning-fill": warning_fill,
         "--admin-panel-warning-ink": semantic_ink(warning_ink, warning_fill),
         "--admin-field-scheme": "light" if contrast("#000000", panel) >= contrast("#ffffff", panel) else "dark",
@@ -82,8 +88,8 @@ def admin_color_roles(appearance: "Appearance") -> dict[str, str]:
     for role, surface in (("page", page), ("panel", panel), ("row-hover", panel_hover)):
         # Use a neutral boundary with contrast against the surface surrounding the control.
         values[f"--admin-{role}-edge"] = readable_text("#8e99a8", surface)
-        values[f"--admin-{role}-text"] = readable_text(main, surface)
-        values[f"--admin-{role}-muted"] = readable_text(muted, surface)
+        values[f"--admin-{role}-text"] = resolve_text(main, appearance.text_main, surface)
+        values[f"--admin-{role}-muted"] = resolve_text(muted, appearance.text_muted, surface)
         if role != "row-hover":
             subtle_accent = tint(surface, appearance.accent, 0.15)
             values[f"--theme-{role}-accent-fill"] = subtle_accent
@@ -111,6 +117,7 @@ class Appearance(BaseModel):
     accent: Color = "#ff4757"
     background: Color = "#08090d"
     surface: Color = "#12141c"
+    auto_text_colors: bool = True
     text_main: Color | None = None
     text_muted: Color | None = None
 
@@ -166,6 +173,7 @@ class InstallationAppearance(SQLModel, table=True):
     accent: str
     background: str
     surface: str
+    auto_text_colors: bool = Field(default=True, sa_column_kwargs={"server_default": "1"})
     text_main: str | None = None
     text_muted: str | None = None
     logo_hash: str | None = None
@@ -176,14 +184,15 @@ def _read_appearance(session: Session) -> tuple[Appearance, str | None]:
     row = session.exec(select(
         InstallationAppearance.name, InstallationAppearance.accent,
         InstallationAppearance.background, InstallationAppearance.surface,
-        InstallationAppearance.text_main, InstallationAppearance.text_muted,
+        InstallationAppearance.auto_text_colors, InstallationAppearance.text_main,
+        InstallationAppearance.text_muted,
         InstallationAppearance.logo_hash,
     ).where(InstallationAppearance.id == 1)).first()
     if row is None:
         return Appearance(), None
     return Appearance(
         name=row.name, accent=row.accent, background=row.background, surface=row.surface,
-        text_main=row.text_main, text_muted=row.text_muted,
+        auto_text_colors=row.auto_text_colors, text_main=row.text_main, text_muted=row.text_muted,
     ), row.logo_hash
 
 
@@ -261,8 +270,8 @@ def normalize_logo(encoded: str) -> bytes:
 
 def save_appearance(session: Session, update: AppearanceUpdate) -> None:
     values = update.appearance.model_dump()
-    # The existing panel sends neither field. Only explicit null resets a preference.
-    for key in ("text_main", "text_muted"):
+    # Older clients may omit the text settings when saving other appearance fields.
+    for key in ("auto_text_colors", "text_main", "text_muted"):
         if key not in update.appearance.model_fields_set:
             del values[key]
     if update.logo_action == "replace":

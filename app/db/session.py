@@ -91,6 +91,10 @@ def _migrate_appearance_text_colors() -> None:
         for name in ("text_main", "text_muted"):
             if name not in columns:
                 connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} VARCHAR")
+        if "auto_text_colors" not in columns:
+            connection.exec_driver_sql(
+                f"ALTER TABLE {table} ADD COLUMN auto_text_colors BOOLEAN NOT NULL DEFAULT 1"
+            )
 
 
 def _migrate_user_security_fields() -> None:
