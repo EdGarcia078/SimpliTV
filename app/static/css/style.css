@@ -1252,6 +1252,10 @@ video#tv-player {
   flex-wrap: wrap;
 }
 
+#tab-channels > .media-defaults-card {
+  margin-top: 2rem;
+}
+
 .admin-feedback:not(:empty),
 #media-defaults-forms {
   margin-top: 1rem;
