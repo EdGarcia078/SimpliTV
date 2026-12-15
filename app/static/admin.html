@@ -265,179 +265,6 @@
             <h2 id="library-section-title" tabindex="-1">Biblioteca Multimedia</h2>
             <p class="text-muted">Convierte archivos para máxima compatibilidad u optimiza el espacio de la biblioteca. Las emisiones siempre tienen prioridad sobre el procesamiento.</p>
           </div>
-
-          <div class="processing-priority-compact" aria-label="Rendimiento del procesamiento multimedia">
-            <div class="processing-priority-topline">
-              <span class="processing-priority-title">Rendimiento FFmpeg</span>
-              <span id="processing-priority-status" class="processing-priority-status" aria-live="polite"></span>
-            </div>
-            <label class="processing-priority-select" for="processing-priority">
-              <span>Prioridad</span>
-              <select id="processing-priority">
-                <option value="low">Baja</option>
-                <option value="normal">Normal</option>
-                <option value="high">Alta</option>
-              </select>
-            </label>
-            <small id="processing-priority-description">Protege la emisión · 1 CPU lógica</small>
-          </div>
-        </div>
-
-        <div class="admin-card optimization-card">
-          <div class="optimization-header">
-            <div>
-              <h3>Compatibilidad MP4</h3>
-              <p class="text-muted">Reutiliza sin pérdida los streams compatibles y transcodifica solo lo necesario.</p>
-            </div>
-            <div class="optimization-actions">
-              <button id="btn-analyze-normalization" class="btn-secondary" type="button"><span aria-hidden="true">🔍</span> Analizar MP4</button>
-              <button id="btn-normalize-library" class="btn-primary" type="button" disabled><span aria-hidden="true">🎞️</span> Convertir a MP4</button>
-              <button id="btn-stop-normalization" class="btn-danger hidden" type="button"><span aria-hidden="true">⏹</span> Detener</button>
-            </div>
-          </div>
-
-          <div id="normalization-summary" class="optimization-summary hidden">
-            <div class="stats-row optimization-stats">
-              <div class="stat-box"><span id="norm-total" class="stat-num">0</span><span class="stat-lbl">Archivos</span></div>
-              <div class="stat-box"><span id="norm-ready" class="stat-num">0</span><span class="stat-lbl">Listos</span></div>
-              <div class="stat-box"><span id="norm-convert" class="stat-num">0</span><span class="stat-lbl">A convertir</span></div>
-              <div class="stat-box"><span id="norm-remux" class="stat-num">0</span><span class="stat-lbl">Remux</span></div>
-              <div class="stat-box"><span id="norm-transcode" class="stat-num">0</span><span class="stat-lbl">Transcodificar</span></div>
-              <div class="stat-box"><span id="norm-errors" class="stat-num">0</span><span class="stat-lbl">Bloqueados/error</span></div>
-            </div>
-            <div class="optimization-space text-muted">
-              <span>Protegidos: <strong id="norm-protected">0</strong></span>
-              <span>Escaneo: <strong id="norm-scan-time">0 s</strong></span>
-            </div>
-          </div>
-
-          <div id="normalization-progress" class="optimization-progress hidden">
-            <div class="optimization-progress-row">
-              <strong id="norm-job-status">Preparando...</strong>
-              <div class="processing-progress-meta">
-                <span id="norm-job-count">0 / 0</span>
-                <span class="processing-elapsed" title="Tiempo transcurrido">⏱ <span id="norm-job-elapsed">00:00</span></span>
-                <button id="btn-normalization-details" class="processing-info-button" type="button" title="Ver archivos del proceso" aria-label="Ver archivos de la conversión">ⓘ</button>
-              </div>
-            </div>
-            <div class="optimization-progress-track"><div id="norm-job-bar" class="optimization-progress-bar"></div></div>
-            <div class="optimization-progress-row text-muted">
-              <span id="norm-job-file">—</span>
-              <span id="norm-job-result">Remux: 0 · Transcodificados: 0 · Errores: 0</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="admin-card optimization-card">
-          <div class="optimization-header">
-            <div>
-              <h3>Optimización de Biblioteca</h3>
-              <p class="text-muted">Analiza el estado real de los archivos con FFprobe. No guarda flags ni metadatos de optimización.</p>
-            </div>
-            <div class="optimization-actions">
-              <button id="btn-analyze-library" class="btn-secondary" type="button"><span aria-hidden="true">🔍</span> Analizar biblioteca</button>
-              <button id="btn-optimize-library" class="btn-primary" type="button" disabled><span aria-hidden="true">⚡</span> Optimizar biblioteca</button>
-              <button id="btn-stop-optimization" class="btn-danger hidden" type="button"><span aria-hidden="true">⏹</span> Detener</button>
-            </div>
-          </div>
-
-          <details class="optimization-settings optimization-settings-collapsible" id="optimization-settings">
-            <summary class="optimization-settings-summary">
-              <div>
-                <strong>Perfil de optimización</strong>
-                <span>Resolución, calidad y criterios de ahorro</span>
-              </div>
-              <span class="optimization-settings-summary-action" aria-hidden="true">Configurar</span>
-            </summary>
-
-            <div class="optimization-settings-body">
-              <div class="optimization-settings-title">
-                <p class="text-muted">Estos valores se aplican al próximo análisis y a la siguiente optimización.</p>
-                <button id="btn-save-optimization-profile" class="btn-secondary" type="button">Guardar configuración</button>
-              </div>
-
-              <div class="optimization-settings-grid">
-              <label class="optimization-setting">
-                <span>Resolución máxima</span>
-                <select id="opt-profile-resolution">
-                  <option value="1080p">1080p — conservar Full HD</option>
-                  <option value="720p">720p — más ahorro, menos detalle</option>
-                  <option value="480p">480p — máximo ahorro, pérdida visible</option>
-                </select>
-                <small>Los vídeos con menor resolución nunca se escalan hacia arriba.</small>
-              </label>
-
-              <label class="optimization-setting">
-                <span>Calidad / compresión</span>
-                <select id="opt-profile-crf">
-                  <option value="20">Muy alta — archivos mayores</option>
-                  <option value="22">Alta — poco sacrificio</option>
-                  <option value="24">Equilibrada — recomendado</option>
-                  <option value="26">Ahorro — más compresión</option>
-                  <option value="28">Fuerte — mayor pérdida de calidad</option>
-                </select>
-                <small>CRF menor = más calidad y tamaño; CRF mayor = más compresión y pérdida.</small>
-              </label>
-            </div>
-
-            <div id="opt-resolution-warning" class="optimization-warning hidden">
-              <strong>⚠ Reducción irreversible de resolución</strong>
-              <p>Al optimizar, los archivos que superen la resolución elegida serán reemplazados por versiones reducidas. Cambiar después el ajuste a 1080p <strong>no recuperará</strong> el detalle eliminado. Conserva una copia externa si necesitas poder volver al original.</p>
-            </div>
-
-            <details class="optimization-advanced">
-              <summary>Avanzado: bitrates de referencia</summary>
-              <p class="text-muted">Se usan para decidir si un archivo ya es suficientemente eficiente y para estimar el ahorro. <strong>No son un límite exacto de salida:</strong> FFmpeg codifica HEVC con CRF y el bitrate real varía según cada escena.</p>
-              <div class="optimization-bitrate-grid">
-                <label class="optimization-setting">
-                  <span>1080p</span>
-                  <div class="optimization-input-unit"><input id="opt-profile-bitrate-1080" type="number" min="0.1" max="20" step="0.1"><span>Mbps</span></div>
-                </label>
-                <label class="optimization-setting">
-                  <span>720p</span>
-                  <div class="optimization-input-unit"><input id="opt-profile-bitrate-720" type="number" min="0.1" max="12" step="0.1"><span>Mbps</span></div>
-                </label>
-                <label class="optimization-setting">
-                  <span>SD / 480p</span>
-                  <div class="optimization-input-unit"><input id="opt-profile-bitrate-sd" type="number" min="0.1" max="8" step="0.1"><span>Mbps</span></div>
-                </label>
-              </div>
-            </details>
-              <div id="opt-profile-status" class="optimization-profile-status text-muted"></div>
-            </div>
-          </details>
-
-          <div id="optimization-summary" class="optimization-summary hidden">
-            <div class="stats-row optimization-stats">
-              <div class="stat-box"><span id="opt-total" class="stat-num">0</span><span class="stat-lbl">Vídeos</span></div>
-              <div class="stat-box"><span id="opt-ok" class="stat-num">0</span><span class="stat-lbl">Ya optimizados</span></div>
-              <div class="stat-box"><span id="opt-candidates" class="stat-num">0</span><span class="stat-lbl">Candidatos</span></div>
-              <div class="stat-box"><span id="opt-skipped" class="stat-num">0</span><span class="stat-lbl">No conviene / protegidos</span></div>
-              <div class="stat-box"><span id="opt-errors" class="stat-num">0</span><span class="stat-lbl">Errores</span></div>
-            </div>
-            <div class="optimization-space">
-              <span>Tamaño actual: <strong id="opt-current-size">—</strong></span>
-              <span>Estimado: <strong id="opt-estimated-size">—</strong></span>
-              <span>Ahorro estimado: <strong id="opt-savings">—</strong></span>
-              <span>Escaneo: <strong id="opt-scan-time">—</strong></span>
-            </div>
-          </div>
-
-          <div id="optimization-progress" class="optimization-progress hidden">
-            <div class="optimization-progress-row">
-              <strong id="opt-job-status">Preparando...</strong>
-              <div class="processing-progress-meta">
-                <span id="opt-job-count">0 / 0</span>
-                <span class="processing-elapsed" title="Tiempo transcurrido">⏱ <span id="opt-job-elapsed">00:00</span></span>
-                <button id="btn-optimization-details" class="processing-info-button" type="button" title="Ver archivos del proceso" aria-label="Ver archivos de la optimización">ⓘ</button>
-              </div>
-            </div>
-            <div class="optimization-progress-track"><div id="opt-job-bar" class="optimization-progress-bar"></div></div>
-            <div class="optimization-progress-row text-muted">
-              <span id="opt-job-file">—</span>
-              <span id="opt-job-saved">Ahorrado: 0 B</span>
-            </div>
-          </div>
         </div>
 
         <section class="library-browser" aria-labelledby="library-results-title">
@@ -463,6 +290,186 @@
             <button id="library-retry" class="btn-secondary" type="button" hidden>Reintentar</button>
           </div>
           <div id="library-content" class="library-content" aria-busy="true"></div>
+        </section>
+
+        <section class="library-processing" aria-labelledby="library-processing-title">
+          <div class="section-toolbar library-toolbar">
+            <div class="library-toolbar-copy">
+              <h3 id="library-processing-title">Procesamiento multimedia</h3>
+            </div>
+            <div class="processing-priority-compact" aria-label="Rendimiento del procesamiento multimedia">
+              <div class="processing-priority-topline">
+                <span class="processing-priority-title">Rendimiento FFmpeg</span>
+                <span id="processing-priority-status" class="processing-priority-status" aria-live="polite"></span>
+              </div>
+              <label class="processing-priority-select" for="processing-priority">
+                <span>Prioridad</span>
+                <select id="processing-priority">
+                  <option value="low">Baja</option>
+                  <option value="normal">Normal</option>
+                  <option value="high">Alta</option>
+                </select>
+              </label>
+              <small id="processing-priority-description">Protege la emisión · 1 CPU lógica</small>
+            </div>
+          </div>
+
+          <div class="admin-card optimization-card">
+            <div class="optimization-header">
+              <div>
+                <h3>Compatibilidad MP4</h3>
+                <p class="text-muted">Reutiliza sin pérdida los streams compatibles y transcodifica solo lo necesario.</p>
+              </div>
+              <div class="optimization-actions">
+                <button id="btn-analyze-normalization" class="btn-secondary" type="button"><span aria-hidden="true">🔍</span> Analizar MP4</button>
+                <button id="btn-normalize-library" class="btn-primary" type="button" disabled><span aria-hidden="true">🎞️</span> Convertir a MP4</button>
+                <button id="btn-stop-normalization" class="btn-danger hidden" type="button"><span aria-hidden="true">⏹</span> Detener</button>
+              </div>
+            </div>
+
+            <div id="normalization-summary" class="optimization-summary hidden">
+              <div class="stats-row optimization-stats">
+                <div class="stat-box"><span id="norm-total" class="stat-num">0</span><span class="stat-lbl">Archivos</span></div>
+                <div class="stat-box"><span id="norm-ready" class="stat-num">0</span><span class="stat-lbl">Listos</span></div>
+                <div class="stat-box"><span id="norm-convert" class="stat-num">0</span><span class="stat-lbl">A convertir</span></div>
+                <div class="stat-box"><span id="norm-remux" class="stat-num">0</span><span class="stat-lbl">Remux</span></div>
+                <div class="stat-box"><span id="norm-transcode" class="stat-num">0</span><span class="stat-lbl">Transcodificar</span></div>
+                <div class="stat-box"><span id="norm-errors" class="stat-num">0</span><span class="stat-lbl">Bloqueados/error</span></div>
+              </div>
+              <div class="optimization-space text-muted">
+                <span>Protegidos: <strong id="norm-protected">0</strong></span>
+                <span>Escaneo: <strong id="norm-scan-time">0 s</strong></span>
+              </div>
+            </div>
+
+            <div id="normalization-progress" class="optimization-progress hidden">
+              <div class="optimization-progress-row">
+                <strong id="norm-job-status">Preparando...</strong>
+                <div class="processing-progress-meta">
+                  <span id="norm-job-count">0 / 0</span>
+                  <span class="processing-elapsed" title="Tiempo transcurrido">⏱ <span id="norm-job-elapsed">00:00</span></span>
+                  <button id="btn-normalization-details" class="processing-info-button" type="button" title="Ver archivos del proceso" aria-label="Ver archivos de la conversión">ⓘ</button>
+                </div>
+              </div>
+              <div class="optimization-progress-track"><div id="norm-job-bar" class="optimization-progress-bar"></div></div>
+              <div class="optimization-progress-row text-muted">
+                <span id="norm-job-file">—</span>
+                <span id="norm-job-result">Remux: 0 · Transcodificados: 0 · Errores: 0</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-card optimization-card">
+            <div class="optimization-header">
+              <div>
+                <h3>Optimización de Biblioteca</h3>
+                <p class="text-muted">Analiza el estado real de los archivos con FFprobe. No guarda flags ni metadatos de optimización.</p>
+              </div>
+              <div class="optimization-actions">
+                <button id="btn-analyze-library" class="btn-secondary" type="button"><span aria-hidden="true">🔍</span> Analizar biblioteca</button>
+                <button id="btn-optimize-library" class="btn-primary" type="button" disabled><span aria-hidden="true">⚡</span> Optimizar biblioteca</button>
+                <button id="btn-stop-optimization" class="btn-danger hidden" type="button"><span aria-hidden="true">⏹</span> Detener</button>
+              </div>
+            </div>
+
+            <details class="optimization-settings optimization-settings-collapsible" id="optimization-settings">
+              <summary class="optimization-settings-summary">
+                <div>
+                  <strong>Perfil de optimización</strong>
+                  <span>Resolución, calidad y criterios de ahorro</span>
+                </div>
+                <span class="optimization-settings-summary-action" aria-hidden="true">Configurar</span>
+              </summary>
+
+              <div class="optimization-settings-body">
+                <div class="optimization-settings-title">
+                  <p class="text-muted">Estos valores se aplican al próximo análisis y a la siguiente optimización.</p>
+                  <button id="btn-save-optimization-profile" class="btn-secondary" type="button">Guardar configuración</button>
+                </div>
+
+                <div class="optimization-settings-grid">
+                <label class="optimization-setting">
+                  <span>Resolución máxima</span>
+                  <select id="opt-profile-resolution">
+                    <option value="1080p">1080p — conservar Full HD</option>
+                    <option value="720p">720p — más ahorro, menos detalle</option>
+                    <option value="480p">480p — máximo ahorro, pérdida visible</option>
+                  </select>
+                  <small>Los vídeos con menor resolución nunca se escalan hacia arriba.</small>
+                </label>
+
+                <label class="optimization-setting">
+                  <span>Calidad / compresión</span>
+                  <select id="opt-profile-crf">
+                    <option value="20">Muy alta — archivos mayores</option>
+                    <option value="22">Alta — poco sacrificio</option>
+                    <option value="24">Equilibrada — recomendado</option>
+                    <option value="26">Ahorro — más compresión</option>
+                    <option value="28">Fuerte — mayor pérdida de calidad</option>
+                  </select>
+                  <small>CRF menor = más calidad y tamaño; CRF mayor = más compresión y pérdida.</small>
+                </label>
+              </div>
+
+              <div id="opt-resolution-warning" class="optimization-warning hidden">
+                <strong>⚠ Reducción irreversible de resolución</strong>
+                <p>Al optimizar, los archivos que superen la resolución elegida serán reemplazados por versiones reducidas. Cambiar después el ajuste a 1080p <strong>no recuperará</strong> el detalle eliminado. Conserva una copia externa si necesitas poder volver al original.</p>
+              </div>
+
+              <details class="optimization-advanced">
+                <summary>Avanzado: bitrates de referencia</summary>
+                <p class="text-muted">Se usan para decidir si un archivo ya es suficientemente eficiente y para estimar el ahorro. <strong>No son un límite exacto de salida:</strong> FFmpeg codifica HEVC con CRF y el bitrate real varía según cada escena.</p>
+                <div class="optimization-bitrate-grid">
+                  <label class="optimization-setting">
+                    <span>1080p</span>
+                    <div class="optimization-input-unit"><input id="opt-profile-bitrate-1080" type="number" min="0.1" max="20" step="0.1"><span>Mbps</span></div>
+                  </label>
+                  <label class="optimization-setting">
+                    <span>720p</span>
+                    <div class="optimization-input-unit"><input id="opt-profile-bitrate-720" type="number" min="0.1" max="12" step="0.1"><span>Mbps</span></div>
+                  </label>
+                  <label class="optimization-setting">
+                    <span>SD / 480p</span>
+                    <div class="optimization-input-unit"><input id="opt-profile-bitrate-sd" type="number" min="0.1" max="8" step="0.1"><span>Mbps</span></div>
+                  </label>
+                </div>
+              </details>
+                <div id="opt-profile-status" class="optimization-profile-status text-muted"></div>
+              </div>
+            </details>
+
+            <div id="optimization-summary" class="optimization-summary hidden">
+              <div class="stats-row optimization-stats">
+                <div class="stat-box"><span id="opt-total" class="stat-num">0</span><span class="stat-lbl">Vídeos</span></div>
+                <div class="stat-box"><span id="opt-ok" class="stat-num">0</span><span class="stat-lbl">Ya optimizados</span></div>
+                <div class="stat-box"><span id="opt-candidates" class="stat-num">0</span><span class="stat-lbl">Candidatos</span></div>
+                <div class="stat-box"><span id="opt-skipped" class="stat-num">0</span><span class="stat-lbl">No conviene / protegidos</span></div>
+                <div class="stat-box"><span id="opt-errors" class="stat-num">0</span><span class="stat-lbl">Errores</span></div>
+              </div>
+              <div class="optimization-space">
+                <span>Tamaño actual: <strong id="opt-current-size">—</strong></span>
+                <span>Estimado: <strong id="opt-estimated-size">—</strong></span>
+                <span>Ahorro estimado: <strong id="opt-savings">—</strong></span>
+                <span>Escaneo: <strong id="opt-scan-time">—</strong></span>
+              </div>
+            </div>
+
+            <div id="optimization-progress" class="optimization-progress hidden">
+              <div class="optimization-progress-row">
+                <strong id="opt-job-status">Preparando...</strong>
+                <div class="processing-progress-meta">
+                  <span id="opt-job-count">0 / 0</span>
+                  <span class="processing-elapsed" title="Tiempo transcurrido">⏱ <span id="opt-job-elapsed">00:00</span></span>
+                  <button id="btn-optimization-details" class="processing-info-button" type="button" title="Ver archivos del proceso" aria-label="Ver archivos de la optimización">ⓘ</button>
+                </div>
+              </div>
+              <div class="optimization-progress-track"><div id="opt-job-bar" class="optimization-progress-bar"></div></div>
+              <div class="optimization-progress-row text-muted">
+                <span id="opt-job-file">—</span>
+                <span id="opt-job-saved">Ahorrado: 0 B</span>
+              </div>
+            </div>
+          </div>
         </section>
       </section>
       <section id="tab-configuration" class="tab-content" aria-labelledby="configuration-section-title">

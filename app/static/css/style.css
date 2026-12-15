@@ -4061,6 +4061,10 @@ a {
 /* ==========================================
    LIBRARY PROCESSING — COMPACT NAVIGATION
    ========================================== */
+.library-processing {
+  margin-top: 2rem;
+}
+
 .library-toolbar {
   align-items: flex-start;
   gap: 1.25rem;
