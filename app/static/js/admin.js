@@ -725,9 +725,8 @@
     if (panel.childElementCount) return;
 
     [['channel', 'Canales'], ['series', 'Series'], ['franchise', 'Franquicias']]
-      .forEach(([kind, label], index) => {
+      .forEach(([kind, label]) => {
         const section = defaultsElement('details', '', 'config-section media-default-panel');
-        section.open = index === 0;
         const form = defaultsElement('form');
         const editor = defaultsElement('fieldset', '', 'media-default-editor');
         const fields = defaultsElement('div');
