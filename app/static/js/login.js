@@ -16,17 +16,19 @@
 
   const form = document.getElementById('login-form');
   if (!form) return;
+  const error = document.getElementById('login-error');
+  const progress = document.getElementById('login-progress');
+  const button = document.getElementById('btn-submit');
+  const { pending } = window.SimpliTVFormFeedback;
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const errBox = document.getElementById('login-error');
-    const btn = document.getElementById('btn-submit');
+    if (button.getAttribute('aria-disabled') === 'true') return;
     const username = document.getElementById('username').value.trim();
     const password = document.getElementById('password').value;
 
-    errBox.classList.add('hidden');
-    btn.disabled = true;
-    btn.textContent = 'Verificando...';
+    error.textContent = '';
+    pending(button, progress, 'Verificando credenciales…');
 
     try {
       const res = await fetch('/api/auth/login', {
@@ -35,11 +37,12 @@
         credentials: 'same-origin',
         body: JSON.stringify({ username, password }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        errBox.textContent = data.detail || 'Usuario o contraseña incorrectos.';
-        errBox.classList.remove('hidden');
+        error.textContent = typeof data.detail === 'string' ? data.detail
+          : res.status === 401 ? 'Usuario o contraseña incorrectos.'
+          : 'No se pudo iniciar sesión. Intenta nuevamente.';
         return;
       }
 
@@ -52,11 +55,9 @@
       const candidate = new URLSearchParams(window.location.search).get('next');
       window.location.href = safeInternalDestination(candidate, fallback);
     } catch {
-      errBox.textContent = 'Error de conexión con el servidor.';
-      errBox.classList.remove('hidden');
+      error.textContent = 'Error de conexión con el servidor.';
     } finally {
-      btn.disabled = false;
-      btn.textContent = 'Iniciar Sesión';
+      pending(button, progress);
     }
   });
 })();

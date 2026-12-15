@@ -760,8 +760,10 @@ video#tv-player {
   background-color: var(--bg-color);
   display: flex;
   align-items: center;
+  align-items: safe center;
   justify-content: center;
   min-height: 100vh;
+  height: auto;
 }
 
 .auth-container {
@@ -772,15 +774,23 @@ video#tv-player {
 
 .auth-card {
   background: var(--surface-color);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--admin-page-edge);
   border-radius: 16px;
-  padding: 2.5rem 2rem;
+  padding: 1.5rem;
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6);
 }
 
 .auth-header {
   text-align: center;
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
+}
+
+.auth-header .channel-badge {
+  max-width: 100%;
+  background: var(--theme-neutral-fill);
+  border-color: var(--theme-edge);
+  color: var(--theme-neutral-ink);
+  backdrop-filter: none;
 }
 
 .auth-header h1 {
@@ -793,6 +803,22 @@ video#tv-player {
 .auth-header p {
   font-size: 0.9rem;
   color: var(--text-muted);
+}
+
+.form-feedback:empty {
+  display: none;
+}
+
+.auth-form [role="status"] .form-feedback {
+  margin-bottom: 0.5rem;
+}
+
+.alert-error.field-error {
+  margin: 0.4rem 0 0;
+}
+
+:is(.auth-form, .viewer-settings-panel) button[aria-disabled="true"] {
+  cursor: progress;
 }
 
 .form-group {
@@ -813,6 +839,11 @@ video#tv-player {
   width: 100%;
   padding: 0.75rem 1rem;
   font-size: 0.95rem;
+}
+
+.auth-form .form-group input,
+.settings-field input {
+  font-size: 1rem;
 }
 
 .alert-error {
@@ -2843,15 +2874,28 @@ a {
 .viewer-settings-backdrop {
   position: absolute;
   inset: 0;
-  z-index: 90;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: hidden;
+}
+
+.viewer-settings-backdrop[open] {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+
+.viewer-settings-backdrop::backdrop {
   background: rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(13px) brightness(0.72);
   -webkit-backdrop-filter: blur(13px) brightness(0.72);
-  pointer-events: auto;
 }
 
 .viewer-settings-panel {
@@ -2862,7 +2906,7 @@ a {
   flex-direction: column;
   overflow: hidden;
   background: var(--bg-color);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--theme-edge);
   border-radius: 18px;
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
   user-select: text;
@@ -2892,25 +2936,27 @@ a {
 
 .settings-close-btn {
   flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--theme-edge);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-main);
+  background: var(--theme-neutral-fill);
+  color: var(--theme-neutral-ink);
   font-size: 1.5rem;
   line-height: 1;
   cursor: pointer;
 }
 
 .settings-close-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--theme-accent-fill);
+  color: var(--theme-accent-ink);
 }
 
 .viewer-settings-panel button:focus-visible,
-.blocked-channel-checkbox:focus-visible {
+.blocked-channel-checkbox:focus-visible,
+.settings-app-section summary:focus-visible {
   outline: 2px solid var(--theme-focus);
   outline-offset: 2px;
 }
@@ -2935,11 +2981,15 @@ a {
 .settings-field {
   display: flex;
   flex-direction: column;
-  gap: 0.42rem;
   min-width: 0;
   color: var(--text-main);
   font-size: 0.82rem;
   font-weight: 600;
+}
+
+.settings-field input,
+.settings-field small {
+  margin-top: 0.4rem;
 }
 
 .settings-field small {
@@ -2977,13 +3027,16 @@ a {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: 0.75rem;
+  column-gap: 0.75rem;
   margin-top: 0.95rem;
 }
 
-.settings-unlock-box .settings-message {
+.settings-unlock-message {
   grid-column: 1 / -1;
-  margin-top: 0;
+}
+
+.settings-unlock-box > .settings-help {
+  margin: 0 0 0.75rem;
 }
 
 .blocked-channels-list {
@@ -2999,21 +3052,22 @@ a {
   justify-content: space-between;
   gap: 1rem;
   padding: 0.65rem 0.8rem;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--theme-edge);
   border-radius: 10px;
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--surface-color);
   cursor: pointer;
 }
 
-.blocked-channel-row:hover {
-  background: rgba(255, 255, 255, 0.05);
+.blocked-channel-row:hover,
+.blocked-channel-row:focus-within {
+  background: var(--theme-neutral-fill);
+  color: var(--theme-neutral-ink);
+  --text-muted: var(--admin-row-hover-muted);
 }
 
 .blocked-channel-name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: 0.9rem;
   font-weight: 650;
 }
@@ -3029,7 +3083,7 @@ a {
 .blocked-channel-checkbox {
   width: 18px;
   height: 18px;
-  accent-color: var(--primary-accent);
+  accent-color: var(--theme-focus);
 }
 
 .blocked-channels-empty {
@@ -3048,12 +3102,12 @@ a {
 }
 
 .sensitive-eye-toggle {
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--theme-edge);
   border-radius: 50%;
   background: transparent;
   color: var(--text-muted);
@@ -3061,10 +3115,14 @@ a {
   transition: opacity 0.2s ease, color 0.2s ease, background 0.2s ease;
 }
 
-.sensitive-eye-toggle:hover,
+.sensitive-eye-toggle:hover {
+  background: var(--theme-neutral-fill);
+  color: var(--theme-neutral-ink);
+}
+
 .sensitive-eye-toggle.active {
-  border-color: var(--primary-accent);
-  color: var(--primary-accent);
+  background: var(--theme-accent-fill);
+  color: var(--theme-accent-ink);
 }
 
 .sensitive-eye-toggle .eye-open {
@@ -3096,6 +3154,15 @@ a {
 
 .settings-app-section > .settings-help:empty {
   display: none;
+}
+
+.settings-app-section summary {
+  cursor: pointer;
+}
+
+.settings-app-section summary:hover {
+  background: var(--theme-neutral-fill);
+  color: var(--theme-neutral-ink);
 }
 
 .pwa-install-heading {
@@ -3184,7 +3251,7 @@ a {
 }
 
 @media (max-width: 600px) {
-  .viewer-settings-backdrop {
+  .viewer-settings-backdrop[open] {
     align-items: stretch;
     padding: 0;
   }
@@ -3216,6 +3283,7 @@ a {
 
   .settings-unlock-box .btn-secondary {
     width: 100%;
+    margin-top: 0.75rem;
   }
 
   .settings-section-actions .btn-primary {

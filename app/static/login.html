@@ -9,7 +9,7 @@
   <link rel="icon" type="{{appearance_logo_type}}" href="{{appearance_logo}}">
 </head>
 <body class="auth-body">
-  <div class="auth-container">
+  <main class="auth-container">
     <div class="auth-card">
       <div class="auth-header">
         <div class="channel-badge">
@@ -20,8 +20,6 @@
         <p>Introduce tus credenciales para acceder a la emisión.</p>
       </div>
 
-      <div id="login-error" class="alert-error hidden"></div>
-
       <form id="login-form" class="auth-form">
         <div class="form-group">
           <label for="username">Usuario</label>
@@ -30,7 +28,6 @@
             id="username"
             name="username"
             required
-            placeholder="Introduce tu usuario"
             maxlength="50"
             autocomplete="username"
             autofocus
@@ -46,17 +43,17 @@
             required
             maxlength="128"
             autocomplete="current-password"
-            placeholder="Introduce tu contraseña"
           />
         </div>
 
-        <button type="submit" id="btn-submit" class="btn-primary btn-block">
-          Iniciar Sesión
-        </button>
+        <div role="alert"><p id="login-error" class="alert-error form-feedback"></p></div>
+        <div role="status"><p id="login-progress" class="text-muted form-feedback"></p></div>
+        <button type="submit" id="btn-submit" class="btn-primary btn-block">Iniciar sesión</button>
       </form>
     </div>
-  </div>
+  </main>
 
+  <script src="/static/js/form-feedback.js" defer></script>
   <script src="/static/js/login.js" defer></script>
 </body>
 </html>

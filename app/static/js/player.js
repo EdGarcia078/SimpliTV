@@ -37,12 +37,15 @@
   const settingsNewPassword = document.getElementById('settings-new-password');
   const settingsConfirmPassword = document.getElementById('settings-confirm-password');
   const profileSettingsMessage = document.getElementById('profile-settings-message');
+  const profileSettingsProgress = document.getElementById('profile-settings-progress');
   const formUnlockChannelSettings = document.getElementById('form-unlock-channel-settings');
   const settingsChannelPassword = document.getElementById('settings-channel-password');
   const channelSettingsUnlockMessage = document.getElementById('channel-settings-unlock-message');
+  const channelSettingsUnlockProgress = document.getElementById('channel-settings-unlock-progress');
   const channelSettingsContent = document.getElementById('channel-settings-content');
   const blockedChannelsList = document.getElementById('blocked-channels-list');
   const channelSettingsMessage = document.getElementById('channel-settings-message');
+  const channelSettingsProgress = document.getElementById('channel-settings-progress');
   const btnSensitiveToggle = document.getElementById('btn-sensitive-toggle');
   const pwaInstallState = document.getElementById('pwa-install-state');
   const btnInstallPwa = document.getElementById('btn-install-pwa');
@@ -59,6 +62,7 @@
   const actionFeedbackIcon = document.getElementById('action-feedback-icon');
   const actionFeedbackLabel = document.getElementById('action-feedback-label');
   const btnPlaybackToggle = document.getElementById('btn-playback-toggle');
+  const { field, clear, pending } = window.SimpliTVFormFeedback;
 
   // State
   let currentUser = null;
@@ -235,6 +239,9 @@
   let actionFeedbackTimer = null;
   let preferencesPassword = null;
   let viewerPreferences = null;
+  let preferencesRevision = 0;
+  let settingsRevision = 0;
+  let preferencesUpdatePending = false;
 
   const VOLUME_STEP = 0.05;
 
@@ -1005,9 +1012,10 @@
   }
 
   async function refreshUnlockedViewerPreferences() {
-    if (!preferencesPassword || !channelSettingsContent || channelSettingsContent.classList.contains('hidden')) {
+    if (!preferencesPassword || preferencesUpdatePending) {
       return;
     }
+    const revision = preferencesRevision;
 
     try {
       const response = await fetch('/api/auth/preferences', {
@@ -1017,9 +1025,11 @@
         cache: 'no-store',
       });
       const data = await readJsonResponse(response);
+      if (revision !== preferencesRevision) return;
       if (response.status === 401) {
         lockChannelPreferences();
         setSettingsMessage(channelSettingsUnlockMessage, 'Vuelve a verificar tu contraseña.');
+        settingsChannelPassword?.focus();
         return;
       }
       if (response.ok) {
@@ -1180,13 +1190,12 @@
   });
 
   function isViewerSettingsOpen() {
-    return viewerSettings && !viewerSettings.classList.contains('hidden');
+    return Boolean(viewerSettings?.open);
   }
 
   function setSettingsMessage(element, message = '', type = 'error') {
     if (!element) return;
     element.textContent = message;
-    element.classList.toggle('hidden', !message);
     element.classList.toggle('success', Boolean(message) && type === 'success');
   }
 
@@ -1272,36 +1281,50 @@
   }
 
   function lockChannelPreferences() {
+    preferencesRevision++;
     preferencesPassword = null;
     viewerPreferences = null;
     if (settingsChannelPassword) settingsChannelPassword.value = '';
     if (formUnlockChannelSettings) formUnlockChannelSettings.classList.remove('hidden');
     if (channelSettingsContent) channelSettingsContent.classList.add('hidden');
     if (blockedChannelsList) blockedChannelsList.innerHTML = '';
+    if (formUnlockChannelSettings) {
+      clear(formUnlockChannelSettings);
+      pending(formUnlockChannelSettings.querySelector('[type="submit"]'), channelSettingsUnlockProgress);
+    }
     setSettingsMessage(channelSettingsUnlockMessage);
     setSettingsMessage(channelSettingsMessage);
+    setSettingsMessage(channelSettingsProgress);
   }
 
   function openViewerSettings() {
-    if (!viewerSettings) return;
+    if (!viewerSettings || viewerSettings.open) return;
+    settingsRevision++;
     clearTimeout(osdTimer);
     if (settingsUsername && currentUser) settingsUsername.value = currentUser.username || '';
     if (settingsCurrentPassword) settingsCurrentPassword.value = '';
     if (settingsNewPassword) settingsNewPassword.value = '';
     if (settingsConfirmPassword) settingsConfirmPassword.value = '';
+    clear(formProfileSettings);
     setSettingsMessage(profileSettingsMessage);
+    pending(formProfileSettings.querySelector('[type="submit"]'), profileSettingsProgress);
     lockChannelPreferences();
     setPwaInstallHelpVisible(false);
     refreshPwaInstallUI();
-    viewerSettings.classList.remove('hidden');
+    viewerSettings.querySelector('.viewer-settings-scroll').scrollTop = 0;
+    viewerSettings.showModal();
+    document.getElementById('viewer-settings-title').focus();
     document.body.style.cursor = 'default';
   }
 
   function closeViewerSettings() {
-    if (!viewerSettings) return;
-    viewerSettings.classList.add('hidden');
+    if (!isViewerSettingsOpen()) return;
+    viewerSettings.close();
+    settingsRevision++;
+    formProfileSettings?.reset();
     lockChannelPreferences();
     showOSD();
+    btnAccount?.focus({ preventScroll: true });
   }
 
   async function readJsonResponse(response) {
@@ -1313,8 +1336,11 @@
   }
 
   function renderViewerPreferences(data) {
+    if (!data) return;
     viewerPreferences = data;
     if (!blockedChannelsList || !btnSensitiveToggle) return;
+    const focusedId = blockedChannelsList.contains(document.activeElement)
+      ? document.activeElement.dataset.channelId : null;
 
     const channels = Array.isArray(data.channels) ? data.channels : [];
     if (!channels.length) {
@@ -1351,17 +1377,25 @@
     const sensitiveEnabled = Boolean(data.sensitive_content_enabled);
     btnSensitiveToggle.classList.toggle('active', sensitiveEnabled);
     btnSensitiveToggle.setAttribute('aria-pressed', String(sensitiveEnabled));
+    if (focusedId) {
+      (blockedChannelsList.querySelector(`[data-channel-id="${Number(focusedId)}"]`) ||
+        document.getElementById('channel-settings-title')).focus({ preventScroll: true });
+    }
   }
 
-  async function updateViewerPreferences(patch) {
-    if (!preferencesPassword) return null;
+  async function updateViewerPreferences(patch, control) {
+    if (!preferencesPassword || preferencesUpdatePending) return;
+    const revision = ++preferencesRevision;
+    preferencesUpdatePending = true;
     setSettingsMessage(channelSettingsMessage);
+    setSettingsMessage(channelSettingsProgress, 'Guardando preferencias…');
 
     const controls = blockedChannelsList
       ? blockedChannelsList.querySelectorAll('input, button')
       : [];
     controls.forEach((control) => { control.disabled = true; });
     if (btnSensitiveToggle) btnSensitiveToggle.disabled = true;
+    let savedPreferences;
 
     try {
       const response = await fetch('/api/auth/preferences', {
@@ -1371,55 +1405,84 @@
       });
       const data = await readJsonResponse(response);
       if (!response.ok) {
+        if (revision !== preferencesRevision) return;
         if (response.status === 401) {
           lockChannelPreferences();
           setSettingsMessage(channelSettingsUnlockMessage, data.detail || 'Vuelve a verificar tu contraseña.');
-          return null;
+          settingsChannelPassword?.focus();
+          return;
         }
         throw new Error(data.detail || 'No se pudieron guardar las preferencias.');
       }
 
-      renderViewerPreferences(data);
-      setSettingsMessage(channelSettingsMessage, 'Preferencias actualizadas.', 'success');
+      savedPreferences = data;
       await refreshPlayerChannels();
-      return data;
     } catch (err) {
-      setSettingsMessage(channelSettingsMessage, err.message || 'No se pudieron guardar las preferencias.');
-      return null;
+      if (savedPreferences) {
+        console.warn('Could not refresh player after saving preferences:', err);
+      } else if (revision === preferencesRevision) {
+        renderViewerPreferences(viewerPreferences);
+        setSettingsMessage(channelSettingsMessage, err.message || 'No se pudieron guardar las preferencias.');
+      }
     } finally {
+      preferencesUpdatePending = false;
+      if (revision === preferencesRevision && savedPreferences) {
+        renderViewerPreferences(savedPreferences);
+        setSettingsMessage(channelSettingsMessage, 'Preferencias actualizadas.', 'success');
+      }
       if (blockedChannelsList) {
         blockedChannelsList.querySelectorAll('input, button').forEach((control) => {
           control.disabled = false;
         });
       }
       if (btnSensitiveToggle) btnSensitiveToggle.disabled = false;
+      if (revision === preferencesRevision) {
+        setSettingsMessage(channelSettingsProgress);
+        if (document.activeElement === document.body || document.activeElement === viewerSettings) {
+          const nextControl = control.dataset.channelId
+            ? blockedChannelsList.querySelector(`[data-channel-id="${Number(control.dataset.channelId)}"]`)
+            : btnSensitiveToggle;
+          (nextControl || document.getElementById('channel-settings-title')).focus({ preventScroll: true });
+        }
+      }
     }
   }
 
-  async function saveBlockedChannels() {
+  async function saveBlockedChannels(event) {
     if (!blockedChannelsList) return;
     const blockedIds = Array.from(
       blockedChannelsList.querySelectorAll('.blocked-channel-checkbox:checked')
     ).map((input) => Number(input.dataset.channelId));
-    await updateViewerPreferences({ blocked_channel_ids: blockedIds });
+    await updateViewerPreferences({ blocked_channel_ids: blockedIds }, event.currentTarget);
   }
 
   if (formProfileSettings) {
+    settingsNewPassword.addEventListener('input', () => field(settingsConfirmPassword));
     formProfileSettings.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const submitButton = formProfileSettings.querySelector('[type="submit"]');
+      if (submitButton.getAttribute('aria-disabled') === 'true') return;
+      const revision = settingsRevision;
+      const submitFocus = document.activeElement;
       setSettingsMessage(profileSettingsMessage);
+      clear(formProfileSettings);
 
       const username = settingsUsername.value.trim();
       const currentPassword = settingsCurrentPassword.value;
       const newPassword = settingsNewPassword.value;
       const confirmPassword = settingsConfirmPassword.value;
 
-      if (newPassword !== confirmPassword) {
-        setSettingsMessage(profileSettingsMessage, 'Las nuevas contraseñas no coinciden.');
+      if (username.length < 3) {
+        field(settingsUsername, 'El nombre de usuario debe tener al menos 3 caracteres.');
+        settingsUsername.focus();
         return;
       }
-      const submitButton = e.submitter;
-      if (submitButton) submitButton.disabled = true;
+      if (newPassword !== confirmPassword) {
+        field(settingsConfirmPassword, 'Las nuevas contraseñas no coinciden.');
+        settingsConfirmPassword.focus();
+        return;
+      }
+      pending(submitButton, profileSettingsProgress, 'Guardando cambios…');
       try {
         const response = await fetch('/api/auth/me', {
           method: 'PATCH',
@@ -1431,19 +1494,36 @@
           }),
         });
         const data = await readJsonResponse(response);
-        if (!response.ok) throw new Error(data.detail || 'No se pudo actualizar la cuenta.');
+        if (!response.ok) {
+          if (revision !== settingsRevision) return;
+          const message = typeof data.detail === 'string' ? data.detail : 'No se pudo actualizar la cuenta.';
+          const invalidField = response.status === 409 ? settingsUsername
+            : response.status === 400 && newPassword ? settingsNewPassword
+            : response.status === 401 && data.detail === 'La contraseña actual no es correcta.' ? settingsCurrentPassword
+            : null;
+          if (invalidField) {
+            field(invalidField, message);
+            if (document.activeElement === submitFocus) invalidField.focus();
+          } else {
+            setSettingsMessage(profileSettingsMessage, message);
+          }
+          return;
+        }
 
         currentUser = data;
+        if (newPassword) lockChannelPreferences();
+        if (revision !== settingsRevision) return;
         settingsUsername.value = data.username;
         settingsCurrentPassword.value = '';
         settingsNewPassword.value = '';
         settingsConfirmPassword.value = '';
-        if (newPassword) lockChannelPreferences();
         setSettingsMessage(profileSettingsMessage, 'Cuenta actualizada.', 'success');
       } catch (err) {
-        setSettingsMessage(profileSettingsMessage, err.message || 'No se pudo actualizar la cuenta.');
+        if (revision === settingsRevision) {
+          setSettingsMessage(profileSettingsMessage, 'Error de conexión al actualizar la cuenta.');
+        }
       } finally {
-        if (submitButton) submitButton.disabled = false;
+        if (revision === settingsRevision) pending(submitButton, profileSettingsProgress);
       }
     });
   }
@@ -1451,10 +1531,14 @@
   if (formUnlockChannelSettings) {
     formUnlockChannelSettings.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const submitButton = formUnlockChannelSettings.querySelector('[type="submit"]');
+      if (submitButton.getAttribute('aria-disabled') === 'true') return;
+      const revision = ++preferencesRevision;
+      clear(formUnlockChannelSettings);
       setSettingsMessage(channelSettingsUnlockMessage);
       const password = settingsChannelPassword.value;
-      const submitButton = e.submitter;
-      if (submitButton) submitButton.disabled = true;
+      const submitFocus = document.activeElement;
+      pending(submitButton, channelSettingsUnlockProgress, 'Verificando contraseña…');
 
       try {
         const response = await fetch('/api/auth/preferences', {
@@ -1463,17 +1547,31 @@
           body: JSON.stringify({ current_password: password }),
         });
         const data = await readJsonResponse(response);
-        if (!response.ok) throw new Error(data.detail || 'No se pudo abrir esta sección.');
+        if (revision !== preferencesRevision) return;
+        if (!response.ok) {
+          const message = typeof data.detail === 'string' ? data.detail : 'No se pudieron abrir las preferencias.';
+          if (response.status === 401 && data.detail === 'La contraseña actual no es correcta.') {
+            field(settingsChannelPassword, message);
+            if (document.activeElement === submitFocus) settingsChannelPassword.focus();
+          } else {
+            setSettingsMessage(channelSettingsUnlockMessage, message);
+          }
+          return;
+        }
 
         preferencesPassword = password;
         settingsChannelPassword.value = '';
+        const restoreFocus = formUnlockChannelSettings.contains(document.activeElement);
         formUnlockChannelSettings.classList.add('hidden');
         channelSettingsContent.classList.remove('hidden');
         renderViewerPreferences(data);
+        if (restoreFocus) document.getElementById('channel-settings-title').focus();
       } catch (err) {
-        setSettingsMessage(channelSettingsUnlockMessage, err.message || 'No se pudo abrir esta sección.');
+        if (revision === preferencesRevision) {
+          setSettingsMessage(channelSettingsUnlockMessage, 'Error de conexión al verificar la contraseña.');
+        }
       } finally {
-        if (submitButton) submitButton.disabled = false;
+        if (revision === preferencesRevision) pending(submitButton, channelSettingsUnlockProgress);
       }
     });
   }
@@ -1481,7 +1579,7 @@
   if (btnSensitiveToggle) {
     btnSensitiveToggle.addEventListener('click', async () => {
       const nextValue = !Boolean(viewerPreferences?.sensitive_content_enabled);
-      await updateViewerPreferences({ sensitive_content_enabled: nextValue });
+      await updateViewerPreferences({ sensitive_content_enabled: nextValue }, btnSensitiveToggle);
     });
   }
 
@@ -1518,8 +1616,32 @@
 
   if (btnCloseSettings) btnCloseSettings.addEventListener('click', closeViewerSettings);
   if (viewerSettings) {
+    let pressedBackdrop = false;
+    viewerSettings.addEventListener('pointerdown', (event) => {
+      pressedBackdrop = event.target === viewerSettings;
+    });
     viewerSettings.addEventListener('click', (e) => {
-      if (e.target === viewerSettings) closeViewerSettings();
+      if (pressedBackdrop && e.target === viewerSettings) closeViewerSettings();
+    });
+    viewerSettings.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      closeViewerSettings();
+    });
+    viewerSettings.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeViewerSettings();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const controls = [...viewerSettings.querySelectorAll('button, input, summary')]
+        .filter(control => !control.disabled && control.getClientRects().length);
+      const current = controls.indexOf(document.activeElement);
+      if (event.shiftKey ? current <= 0 : current === controls.length - 1) {
+        event.preventDefault();
+        (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
+      }
     });
   }
   if (settingsLogout) {
