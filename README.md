@@ -6,14 +6,14 @@ Este proyecto está optimizado para ejecutarse eficientemente en hardware de rec
 
 ---
 
-## 🚀 Requisitos Previos
+## Requisitos Previos
 
 - Python 3.10+
 - `ffmpeg` y `ffprobe` (instalados en el sistema para la extracción de metadatos)
 
 ---
 
-## 🛠️ Instalación y Configuración
+## Instalación y Configuración
 
 1. **Crear y activar el entorno virtual**:
    ```bash
@@ -241,7 +241,7 @@ Cada guardado valida y escribe atómicamente el archivo correspondiente (`channe
 
 ---
 
-## 📡 Ejecución del Servidor
+## Ejecución del Servidor
 
 Para permitir el acceso desde cualquier dispositivo de tu red local (LAN) y desde el propio equipo:
 
@@ -298,7 +298,7 @@ si el repositorio es privado.
 
 ---
 
-## 🎮 Controles del Reproductor Web
+## Controles del Reproductor Web
 
 - **Pantalla Completa**: Tecla `F` o clic en el botón superior derecho.
 - **Silenciar / Activar Sonido**: Tecla `M` o clic en la pantalla.
@@ -308,7 +308,7 @@ si el repositorio es privado.
 
 ---
 
-## 🧪 Pruebas Automatizadas
+## Pruebas Automatizadas
 
 Para ejecutar la suite de pruebas:
 
@@ -317,7 +317,7 @@ source .venv/bin/activate
 pytest -v
 ```
 
-## ⚡ Optimización de biblioteca
+## Optimización de biblioteca
 
 El panel de administración incluye un optimizador de almacenamiento basado en el estado actual de los archivos:
 

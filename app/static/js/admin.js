@@ -1,6 +1,13 @@
 (function () {
   'use strict';
 
+  function renderIcons() {
+    window.lucide?.createIcons();
+    document.querySelectorAll('svg[data-lucide]').forEach((icon) => icon.removeAttribute('data-lucide'));
+  }
+
+  renderIcons();
+
   let currentUser = null;
   let channelsCache = [];
   let usersCache = [];
@@ -1442,7 +1449,7 @@
       tr.dataset.channelId = String(channel.id);
       tr.className = 'channel-row';
       tr.innerHTML = `
-        <td class="channel-drag-cell"><button type="button" class="channel-drag-handle" aria-label="Reordenar ${escapeHtml(channel.name)}" aria-describedby="channel-order-help" title="Reordenar">☰</button></td>
+        <td class="channel-drag-cell"><button type="button" class="channel-drag-handle" aria-label="Reordenar ${escapeHtml(channel.name)}" aria-describedby="channel-order-help" title="Reordenar"><span class="ui-icon" data-lucide="grip-vertical" aria-hidden="true"></span></button></td>
         <td class="numeric-cell">${channel.id}</td>
         <td><strong>${escapeHtml(channel.name)}</strong>${channel.sensitive_content ? ' <span class="badge-tag">Sensible</span>' : ''}</td>
         <td>${escapeHtml(channel.folder_name || channel.name)}</td>
@@ -1450,12 +1457,13 @@
         <td>${escapeHtml(defaults)} <span class="text-muted">• ${escapeHtml(slotText)}</span></td>
         <td>
           <button type="button" class="btn-sm btn-outline btn-config-channel" data-channel-id="${channel.id}">
-            ⚙ Administrar
+            <span class="ui-icon" data-lucide="settings" aria-hidden="true"></span> Administrar
           </button>
         </td>`;
       tbody.appendChild(tr);
     });
 
+    renderIcons();
     attachChannelActionListeners();
     attachChannelReorder(tbody);
     if (focusedId) {
@@ -2620,7 +2628,7 @@
                 u.username
               )}"
             >
-              🔑 Reset Pass
+              <span class="ui-icon" data-lucide="key-round" aria-hidden="true"></span> Reset Pass
             </button>
 
             ${
@@ -2633,7 +2641,7 @@
                       u.username
                     )}"
                   >
-                    🗑 Eliminar
+                    <span class="ui-icon" data-lucide="trash-2" aria-hidden="true"></span> Eliminar
                   </button>
                 `
                 : ''
@@ -2646,6 +2654,7 @@
         tbody.appendChild(tr);
       });
 
+      renderIcons();
       attachUserActionListeners();
     } catch (err) {
       console.error(
@@ -3546,7 +3555,7 @@
     if (!activeNormalizationJobId || !btnStopNormalization) return;
     if (!await confirmAdminAction('El archivo que se está procesando conservará su original.', 'Detener conversión', btnStopNormalization)) return;
     btnStopNormalization.disabled = true;
-    btnStopNormalization.textContent = 'Deteniendo...';
+    btnStopNormalization.querySelector('[data-stop-label]').textContent = 'Deteniendo...';
     try {
       const res = await fetch(`/api/admin/library/normalization/${activeNormalizationJobId}/stop`, {
         method: 'POST', credentials: 'same-origin'
@@ -3560,7 +3569,7 @@
       console.error('Error stopping MP4 normalization:', err);
       alert(err.message || 'No se pudo detener la conversión.');
     } finally {
-      btnStopNormalization.textContent = '⏹ Detener';
+      btnStopNormalization.querySelector('[data-stop-label]').textContent = 'Detener';
     }
   }
 
@@ -3863,7 +3872,7 @@
     if (!activeOptimizationJobId || !btnStopOptimization) return;
     if (!await confirmAdminAction('El archivo que se está procesando conservará su versión original.', 'Detener optimización', btnStopOptimization)) return;
     btnStopOptimization.disabled = true;
-    btnStopOptimization.textContent = 'Deteniendo...';
+    btnStopOptimization.querySelector('[data-stop-label]').textContent = 'Deteniendo...';
     try {
       const res = await fetch(`/api/admin/library/optimization/${activeOptimizationJobId}/stop`, {
         method: 'POST', credentials: 'same-origin'
@@ -3878,7 +3887,7 @@
       console.error('Error stopping optimization:', err);
       alert(err.message || 'No se pudo detener la optimización.');
     } finally {
-      btnStopOptimization.textContent = '⏹ Detener';
+      btnStopOptimization.querySelector('[data-stop-label]').textContent = 'Detener';
     }
   }
 
@@ -4014,7 +4023,6 @@
     return `
       <div class="library-leaf">
         <div class="library-leaf-main">
-          <span class="library-leaf-icon">${item.media_type === 'movie' ? '🎬' : '▶'}</span>
           <div class="library-leaf-copy">
             <div class="library-leaf-title">
               ${item.media_type === 'movie' ? '' : `<span class="library-episode-code">${escapeHtml(libraryMediaItemLabel(item))}</span>`}
@@ -4056,7 +4064,7 @@
               return `
                 <details class="library-node library-season-node">
                   <summary>
-                    <span class="library-node-title"><span class="library-node-icon">📁</span>Temporada ${season}</span>
+                    <span class="library-node-title"><span class="library-node-icon"><span class="ui-icon" data-lucide="folder" aria-hidden="true"></span></span>Temporada ${season}</span>
                     <span class="library-node-count">${episodes.length} episodio${episodes.length === 1 ? '' : 's'}</span>
                   </summary>
                   <div class="library-node-body">${leaves}</div>
@@ -4071,7 +4079,7 @@
           return `
             <details class="library-node library-series-node">
               <summary>
-                <span class="library-node-title"><span class="library-node-icon">📺</span>${escapeHtml(seriesName)}</span>
+                <span class="library-node-title"><span class="library-node-icon"><span class="ui-icon" data-lucide="tv" aria-hidden="true"></span></span>${escapeHtml(seriesName)}</span>
                 <span class="library-node-count">${seriesMeta}</span>
               </summary>
               <div class="library-node-body">${seasonBlocks}</div>
@@ -4084,7 +4092,7 @@
         .map(([franchise, movies]) => `
           <details class="library-node library-franchise-node">
             <summary>
-              <span class="library-node-title"><span class="library-node-icon">🎞️</span>${escapeHtml(franchise)}</span>
+              <span class="library-node-title"><span class="library-node-icon"><span class="ui-icon" data-lucide="film" aria-hidden="true"></span></span>${escapeHtml(franchise)}</span>
               <span class="library-node-count">${movies.length} película${movies.length === 1 ? '' : 's'}</span>
             </summary>
             <div class="library-node-body">
@@ -4101,7 +4109,7 @@
         ? `
           <details class="library-node library-franchise-node">
             <summary>
-              <span class="library-node-title"><span class="library-node-icon">🎬</span>Películas sueltas</span>
+              <span class="library-node-title">Películas sueltas</span>
               <span class="library-node-count">${channel.standaloneMovies.length}</span>
             </summary>
             <div class="library-node-body">
@@ -4122,7 +4130,7 @@
         <details class="library-channel">
           <summary class="library-channel-summary">
             <div class="library-channel-heading">
-              <span class="library-channel-icon">📡</span>
+              <span class="library-channel-icon"><span class="ui-icon" data-lucide="radio" aria-hidden="true"></span></span>
               <div>
                 <strong>${escapeHtml(channel.name)}</strong>
                 <span>${seriesCount} series · ${movieCount} películas · ${channel.count} archivos</span>
@@ -4136,13 +4144,13 @@
           <div class="library-channel-body">
             ${seriesBlocks ? `
               <section class="library-type-section">
-                <div class="library-type-heading"><span>📺 Series</span><span>${seriesCount}</span></div>
+                <div class="library-type-heading"><span>Series</span><span>${seriesCount}</span></div>
                 ${seriesBlocks}
               </section>
             ` : ''}
             ${(franchiseBlocks || standaloneMovies) ? `
               <section class="library-type-section">
-                <div class="library-type-heading"><span>🎬 Películas</span><span>${movieCount}</span></div>
+                <div class="library-type-heading"><span>Películas</span><span>${movieCount}</span></div>
                 ${franchiseBlocks}${standaloneMovies}
               </section>
             ` : ''}
@@ -4160,7 +4168,7 @@
       <div class="library-file-list">
         ${items.map((item) => `
           <div class="library-file-row">
-            <div class="library-file-kind">${item.media_type === 'movie' ? '🎬' : '▶'}</div>
+            <div class="library-file-kind"><span class="ui-icon" data-lucide="${item.media_type === 'movie' ? 'clapperboard' : 'play'}" aria-hidden="true"></span></div>
             <div class="library-file-copy">
               <strong>${escapeHtml(item.media_title || item.episode_title || 'Sin título')}</strong>
               <span>
@@ -4227,6 +4235,7 @@
     if (libraryFeedback.dataset.state !== 'ready') return;
     if (libraryViewMode === 'files') renderLibraryFiles(libraryItemsCache);
     else renderLibraryTree(libraryItemsCache);
+    renderIcons();
   }
 
   async function loadLibrary() {

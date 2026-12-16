@@ -31,7 +31,7 @@
           <span class="system-update-icon" aria-hidden="true">↻</span>
           <span id="system-update-label">Comprobando...</span>
         </button>
-        <a href="/" class="btn-secondary" title="Ver la emisión en directo"><span aria-hidden="true">📺</span> Ver TV</a>
+        <a href="/" class="btn-secondary" title="Ver la emisión en directo"><span class="ui-icon" data-lucide="tv" aria-hidden="true"></span> Ver TV</a>
         <span id="current-username" class="user-badge">Admin</span>
         <button id="btn-admin-logout" class="btn-outline" type="button">Cerrar Sesión</button>
       </div>
@@ -321,9 +321,9 @@
                 <p class="text-muted">Reutiliza sin pérdida los streams compatibles y transcodifica solo lo necesario.</p>
               </div>
               <div class="optimization-actions">
-                <button id="btn-analyze-normalization" class="btn-secondary" type="button"><span aria-hidden="true">🔍</span> Analizar MP4</button>
-                <button id="btn-normalize-library" class="btn-primary" type="button" disabled><span aria-hidden="true">🎞️</span> Convertir a MP4</button>
-                <button id="btn-stop-normalization" class="btn-danger hidden" type="button"><span aria-hidden="true">⏹</span> Detener</button>
+                <button id="btn-analyze-normalization" class="btn-secondary" type="button"><span class="ui-icon" data-lucide="search" aria-hidden="true"></span> Analizar MP4</button>
+                <button id="btn-normalize-library" class="btn-primary" type="button" disabled><span class="ui-icon" data-lucide="film" aria-hidden="true"></span> Convertir a MP4</button>
+                <button id="btn-stop-normalization" class="btn-danger hidden" type="button"><span class="ui-icon" data-lucide="square" aria-hidden="true"></span> <span data-stop-label>Detener</span></button>
               </div>
             </div>
 
@@ -347,7 +347,7 @@
                 <strong id="norm-job-status">Preparando...</strong>
                 <div class="processing-progress-meta">
                   <span id="norm-job-count">0 / 0</span>
-                  <span class="processing-elapsed" title="Tiempo transcurrido">⏱ <span id="norm-job-elapsed">00:00</span></span>
+                  <span class="processing-elapsed" title="Tiempo transcurrido"><span id="norm-job-elapsed">00:00</span></span>
                   <button id="btn-normalization-details" class="processing-info-button" type="button" title="Ver archivos del proceso" aria-label="Ver archivos de la conversión">ⓘ</button>
                 </div>
               </div>
@@ -366,9 +366,9 @@
                 <p class="text-muted">Analiza el estado real de los archivos con FFprobe. No guarda flags ni metadatos de optimización.</p>
               </div>
               <div class="optimization-actions">
-                <button id="btn-analyze-library" class="btn-secondary" type="button"><span aria-hidden="true">🔍</span> Analizar biblioteca</button>
-                <button id="btn-optimize-library" class="btn-primary" type="button" disabled><span aria-hidden="true">⚡</span> Optimizar biblioteca</button>
-                <button id="btn-stop-optimization" class="btn-danger hidden" type="button"><span aria-hidden="true">⏹</span> Detener</button>
+                <button id="btn-analyze-library" class="btn-secondary" type="button"><span class="ui-icon" data-lucide="search" aria-hidden="true"></span> Analizar biblioteca</button>
+                <button id="btn-optimize-library" class="btn-primary" type="button" disabled><span class="ui-icon" data-lucide="zap" aria-hidden="true"></span> Optimizar biblioteca</button>
+                <button id="btn-stop-optimization" class="btn-danger hidden" type="button"><span class="ui-icon" data-lucide="square" aria-hidden="true"></span> <span data-stop-label>Detener</span></button>
               </div>
             </div>
 
@@ -412,7 +412,7 @@
               </div>
 
               <div id="opt-resolution-warning" class="optimization-warning hidden">
-                <strong>⚠ Reducción irreversible de resolución</strong>
+                <strong><span class="ui-icon" data-lucide="triangle-alert" aria-hidden="true"></span> Reducción irreversible de resolución</strong>
                 <p>Al optimizar, los archivos que superen la resolución elegida serán reemplazados por versiones reducidas. Cambiar después el ajuste a 1080p <strong>no recuperará</strong> el detalle eliminado. Conserva una copia externa si necesitas poder volver al original.</p>
               </div>
 
@@ -459,7 +459,7 @@
                 <strong id="opt-job-status">Preparando...</strong>
                 <div class="processing-progress-meta">
                   <span id="opt-job-count">0 / 0</span>
-                  <span class="processing-elapsed" title="Tiempo transcurrido">⏱ <span id="opt-job-elapsed">00:00</span></span>
+                  <span class="processing-elapsed" title="Tiempo transcurrido"><span id="opt-job-elapsed">00:00</span></span>
                   <button id="btn-optimization-details" class="processing-info-button" type="button" title="Ver archivos del proceso" aria-label="Ver archivos de la optimización">ⓘ</button>
                 </div>
               </div>
@@ -948,6 +948,7 @@
   </dialog>
 
   <script src="/static/js/session-activity.js" defer></script>
+  <script src="/static/js/lucide.min.js"></script>
   <script src="/static/js/admin.js"></script>
   <script src="/static/js/appearance-admin.js" defer></script>
 </body>

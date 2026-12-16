@@ -68,7 +68,7 @@ Un usuario «Inactivo» normal se muestra como estado neutro. Una incidencia, bl
 
 - Emplear textos de acción breves y específicos. Un control momentáneamente indisponible debe conservar su lugar y mostrar una causa útil cuando la persona necesite saber cómo habilitarlo. En acciones asíncronas, indicar el proceso cerca del control y comunicar resultado sin mover el foco innecesariamente.
 - Usar iconos monocromáticos herederos de `currentColor` para controles funcionales, como buscar, cerrar, desplegar y eliminar. Los botones de solo icono necesitan nombre accesible y un área de interacción adecuada. En pantallas táctiles, procurar áreas de 44 × 44 px para acciones principales y controles del reproductor, con espacio entre ellas.
-- Un emoji puede acompañar una etiqueta visible cuando ayude a reconocer una función, como «📺 Ver TV». Mostrar como máximo uno junto a la etiqueta y ocultarlo de la tecnología asistiva si es decorativo. Usar texto y un icono funcional para errores, estados críticos y acciones destructivas. El color, la forma y el tamaño de un emoji dependen de la plataforma.
+- No usar emojis en la interfaz. Reservar los iconos Lucide para acciones, estados o señales de navegación que se reconozcan mejor con un símbolo. Servir el bundle desde estáticos y usar `currentColor` para heredar el color del componente en cada tema. Ocultar los iconos decorativos a la tecnología asistiva y acompañar errores, advertencias y acciones destructivas con texto explícito.
 
 ### Campos, selectores y formularios
 

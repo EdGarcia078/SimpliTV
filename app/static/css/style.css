@@ -3802,7 +3802,7 @@ a {
   font-size: 1.02rem;
 }
 
-.library-channel-heading span:not(.library-channel-icon) {
+.library-channel-heading > div > span {
   color: var(--text-muted);
   font-size: 0.78rem;
 }
@@ -3890,11 +3890,6 @@ a {
   align-items: center;
   gap: 0.7rem;
   min-width: 0;
-}
-
-.library-leaf-icon {
-  opacity: 0.72;
-  flex: 0 0 auto;
 }
 
 .library-leaf-copy {
@@ -4482,4 +4477,13 @@ a {
 
 #appearance-preview-status:empty {
   display: none;
+}
+
+.ui-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex: 0 0 auto;
+  vertical-align: -0.125em;
+  stroke: currentColor;
 }

@@ -82,13 +82,13 @@ channel_modal + """\n  <script src="/static/js/admin.js"></script>"""
 # And in Dashboard, add channel selector for skipping/viewing
 content = content.replace(
 """            <div class="card-header">
-              <h3>📡 Emisión Global del Canal</h3>
-              <button id="btn-skip-episode" class="btn-accent btn-sm">⏭ Saltar Episodio</button>
+              <h3>Emisión Global del Canal</h3>
+              <button id="btn-skip-episode" class="btn-accent btn-sm">Saltar Episodio</button>
             </div>""",
 """            <div class="card-header">
-              <h3>📡 Emisión Global del Canal</h3>
+              <h3>Emisión Global del Canal</h3>
               <select id="admin-dash-channel" class="channel-selector" style="margin-right: auto; margin-left: 1rem;"></select>
-              <button id="btn-skip-episode" class="btn-accent btn-sm">⏭ Saltar Episodio</button>
+              <button id="btn-skip-episode" class="btn-accent btn-sm">Saltar Episodio</button>
             </div>"""
 )
 

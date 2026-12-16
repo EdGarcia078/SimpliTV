@@ -144,7 +144,7 @@ content = content.replace(
                   <td>${ch.start_from_even ? 'Sí' : 'No'}</td>
                   <td>${ch.loop ? 'Sí' : 'No'}</td>
                   <td>
-                    <button class="btn-sm btn-outline btn-config-channel" data-id="${ch.id}" data-name="${escapeHtml(ch.name)}">⚙️ Configurar</button>
+                    <button class="btn-sm btn-outline btn-config-channel" data-id="${ch.id}" data-name="${escapeHtml(ch.name)}">Configurar</button>
                   </td>
                 `;
                 tbody.appendChild(tr);
