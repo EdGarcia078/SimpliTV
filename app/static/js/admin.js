@@ -536,6 +536,7 @@
         await loadChannels({
           preserveSelection: true,
         });
+        loadMediaDefaultsForms();
       }
 
       if (targetId === 'tab-users') {
@@ -553,7 +554,6 @@
 
       if (targetId === 'tab-configuration') {
         window.dispatchEvent(new Event('simplitv:configuration-open'));
-        loadMediaDefaultsForms();
       }
     });
   });
