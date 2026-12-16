@@ -7,10 +7,10 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import case, delete
-from sqlalchemy.orm import load_only
 from starlette.concurrency import run_in_threadpool
 from sqlmodel import Session, func, select
 
+from app.api.admin_audience import read_audience
 from app.api.deps import get_current_admin, session_is_expired
 from app.api.media import to_media_item_read
 from app.core.config import settings
@@ -65,7 +65,7 @@ from app.services.media_config import (
 from app.services.media_defaults import MediaConfigKind, media_defaults_for_admin, save_media_defaults
 from app.services.client_assets import appearance_assets, with_asset_version
 from app.services.scanner import bump_library_revision
-from app.services.viewer_presence import recent_sessions
+from app.services.viewer_presence import viewer_presence
 
 
 router = APIRouter(
@@ -1130,6 +1130,7 @@ def reorder_channels(payload: ChannelOrderUpdate, session: Session = Depends(get
 )
 async def admin_channel_now_playing(
     channel_id: int,
+    include_viewers: bool = True,
     session: Session = Depends(get_session),
 ):
     channel = _get_admin_channel_or_404(session, channel_id)
@@ -1139,35 +1140,12 @@ async def admin_channel_now_playing(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"El canal '{channel.name}' no tiene una emisión activa.",
         )
-    return {**state.model_dump(), "recent_viewers": _recent_channel_viewers(session, channel_id)}
-
-
-def _recent_channel_viewers(session: Session, channel_id: int) -> list[str]:
-    watching = recent_sessions(channel_id)
-    if not watching:
-        return []
-
-    session_ids = {session_id for session_id, _ in watching}
-    rows = session.exec(
-        select(UserSession, User.username)
-        .options(load_only(
-            UserSession.id, UserSession.public_id, UserSession.created_at,
-            UserSession.expires_at, UserSession.absolute_expires_at, UserSession.last_activity_at,
-        ))
-        .join(User, User.id == UserSession.user_id)
-        .where(
-            UserSession.id.in_(session_ids),
-            User.is_active.is_(True),
-            User.must_change_password.is_(False),
-        )
-    ).all()
-    policy = session.get(AccountPolicy, POLICY_ID)
-    now = datetime.now(timezone.utc)
-    return sorted({
-        username for active, username in rows
-        if (active.id, active.public_id) in watching
-        and not session_is_expired(active, now, policy)
-    }, key=str.casefold)
+    data = state.model_dump()
+    if include_viewers:
+        _, signals = viewer_presence(session.get_bind()).snapshot()
+        audience = read_audience(session, {signal for signal in signals if signal[2] == channel_id})
+        data["recent_viewers"] = audience[0]["viewers"] if audience else []
+    return data
 
 
 @router.post(

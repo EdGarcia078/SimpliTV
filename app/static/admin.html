@@ -77,7 +77,6 @@
             <div class="dashboard-broadcast-toolbar">
               <p id="dashboard-broadcast-status" class="text-muted" role="status">Consultando emisión…</p>
               <button id="dashboard-manage" class="btn-outline btn-sm" type="button" disabled>Administrar canal</button>
-              <button id="dashboard-refresh" class="btn-outline btn-sm" type="button">Actualizar</button>
             </div>
             <div class="broadcast-details">
               <div class="detail-row">
@@ -108,7 +107,6 @@
             <details id="dashboard-viewers" class="dashboard-viewers" hidden>
               <summary id="dashboard-viewer-count"></summary>
               <p id="dashboard-viewer-names"></p>
-              <small class="text-muted">Reproducción detectada en los últimos 45 segundos.</small>
             </details>
           </div>
 
@@ -134,6 +132,17 @@
               </div>
             </div>
             <p class="text-muted dashboard-storage">Espacio libre en el volumen de medios · <strong id="stat-free-space">—</strong></p>
+          </div>
+
+          <div class="admin-card">
+            <h3>Canales más vistos ahora</h3>
+            <p id="dashboard-audience-status" class="text-muted" role="status">Conectando con la audiencia…</p>
+            <table id="dashboard-audience-table" class="admin-table dashboard-audience-table" aria-label="Canales más vistos ahora" hidden>
+              <thead>
+                <tr><th scope="col">Canal</th><th scope="col" class="numeric-cell">Espectadores</th></tr>
+              </thead>
+              <tbody id="dashboard-audience-rows"></tbody>
+            </table>
           </div>
 
           <div class="admin-card">

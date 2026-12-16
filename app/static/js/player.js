@@ -171,6 +171,7 @@
     currentBroadcastStartedAt = null;
     confirmedSourceChannelId = null;
     delete video.dataset.playbackChannel;
+    video.dispatchEvent(new Event('simplitv:playback-stopped'));
     lastDriftSeekAt = -Infinity;
     recoveringLivePosition = false;
     video.pause();

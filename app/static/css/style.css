@@ -4373,6 +4373,10 @@ a {
   overflow-wrap: anywhere;
 }
 
+.admin-table.dashboard-audience-table {
+  min-width: 0;
+}
+
 .app-brand-logo {
   width: 2rem;
   height: 2rem;

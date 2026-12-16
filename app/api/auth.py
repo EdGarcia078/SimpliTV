@@ -1,6 +1,8 @@
 import asyncio
 import json
+import re
 from datetime import datetime, timedelta, timezone
+from time import monotonic_ns
 from typing import Optional
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
@@ -44,9 +46,10 @@ from app.services.access import (
     replace_user_blocked_channels,
     user_can_access_channel,
 )
-from app.services.viewer_presence import report_playback
+from app.services.viewer_presence import viewer_presence
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+_PLAYBACK_CLIENT = re.compile(r"([0-9a-f]{32}):([1-9][0-9]{0,14})")
 
 
 class ProfileUpdateRequest(BaseModel):
@@ -277,6 +280,7 @@ def record_activity(
     session_cookie: Optional[str] = Cookie(None, alias=SESSION_COOKIE_NAME),
     authorization: Optional[str] = Header(None),
     playback_channel: Optional[str] = Header(None, alias="X-SimpliTV-Playback-Channel"),
+    playback_client: Optional[str] = Header(None, alias="X-SimpliTV-Playback-Client"),
     session: Session = Depends(get_session),
 ) -> None:
     token = _request_session_token(session_cookie, authorization)
@@ -285,11 +289,15 @@ def record_activity(
     if user is None or not user.is_active:
         raise HTTPException(status_code=401, detail="Autenticación requerida.")
 
+    playback_stopped = _record_playback_activity(session, active, user, playback_channel, playback_client)
+    if playback_stopped:
+        return
+
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(seconds=10)
     absolute_expiry = as_utc(active.absolute_expires_at)
     if active.last_activity_at is None or as_utc(active.last_activity_at) <= cutoff:
-        result = session.execute(
+        session.execute(
             update(UserSession)
             .where(
                 UserSession.id == active.id,
@@ -300,20 +308,42 @@ def record_activity(
             execution_options={"synchronize_session": False},
         )
         session.commit()
-        if (
-            result.rowcount == 1 and active.id is not None and not user.must_change_password
-            and playback_channel and len(playback_channel) <= 19
-            and playback_channel.isascii() and playback_channel.isdecimal()
-        ):
-            channel_id = int(playback_channel)
-            if (
-                0 < channel_id <= 2**63 - 1
-                and session.get(Channel, channel_id) is not None
-                and user_can_access_channel(session, user, channel_id)
-            ):
-                report_playback(active.id, active.public_id, channel_id)
     if session_cookie and session.get(AccountPolicy, POLICY_ID) is not None:
         _set_session_cookie(response, session_cookie, absolute_expiry)
+
+
+def _record_playback_activity(
+    session: Session, active: UserSession, user: User, channel: str | None, client: str | None
+) -> bool:
+    """Update presence separately from session renewal. Return true for explicit stops."""
+    if (
+        user.must_change_password or active.id is None or not channel or len(channel) > 19
+        or not channel.isascii() or not channel.isdecimal()
+    ):
+        return False
+
+    channel_id = int(channel)
+    if channel_id > 2**63 - 1:
+        return False
+    if client is None:
+        if not channel_id:
+            return False
+        # Open players from before the deploy have one presence entry per session.
+        page, sequence = "", monotonic_ns()
+    else:
+        match = _PLAYBACK_CLIENT.fullmatch(client)
+        if match is None:
+            return False
+        page, sequence_text = match.groups()
+        sequence = int(sequence_text)
+
+    stopping = channel_id == 0
+    if not stopping and (
+        session.get(Channel, channel_id) is None or not user_can_access_channel(session, user, channel_id)
+    ):
+        channel_id = 0
+    viewer_presence(session.get_bind()).report(active.id, active.public_id, page, sequence, channel_id)
+    return stopping
 
 
 @router.post(

@@ -16,6 +16,8 @@
   let searchDebounceTimer = null;
   let activeChannelConfiguration = null;
   let catalogEventSource = null;
+  let audienceEventSource = null;
+  let audienceChannels = null;
   let catalogRefreshInFlight = false;
   let catalogRefreshQueued = false;
   let channelOrderSaveInFlight = false;
@@ -234,10 +236,6 @@
 
   function setDashboardEmpty(message = 'Sin emisión activa') {
     detailClock = null;
-    const viewers = document.getElementById('dashboard-viewers');
-    viewers.hidden = true;
-    viewers.open = false;
-    document.getElementById('dashboard-viewer-names').textContent = '';
     document.getElementById('dash-remaining').textContent = '—';
     const transition = document.getElementById('dash-transition');
     transition.textContent = '—';
@@ -300,6 +298,7 @@
       document.getElementById(
         'current-username'
       ).textContent = `${currentUser.username} (${currentUser.role})`;
+      syncAudienceConnection();
 
       // Primero cargamos los canales porque el Dashboard depende de ellos.
       await loadChannels({
@@ -519,6 +518,7 @@
 
       clearTimeout(broadcastTimer);
       clearTimeout(processingTimer);
+      syncAudienceConnection();
       if (targetId === 'tab-dashboard') {
         refreshDashboardProcessing();
         await loadDashboardStats();
@@ -870,6 +870,80 @@
     return !document.hidden && document.getElementById('tab-dashboard').classList.contains('active');
   }
 
+  function renderChannelAudience() {
+    const details = document.getElementById('dashboard-viewers');
+    const channel = String(currentDashboardChannelId || '');
+    if (details.dataset.channel !== channel) {
+      details.dataset.channel = channel;
+      details.open = false;
+    }
+    details.hidden = !channel;
+    const viewers = audienceChannels?.find((row) => row.channel_id === currentDashboardChannelId)?.viewers ?? [];
+    document.getElementById('dashboard-viewer-count').textContent = audienceChannels
+      ? `Viendo este canal · ${viewers.length}`
+      : 'Viendo este canal';
+    document.getElementById('dashboard-viewer-names').textContent = audienceChannels
+      ? viewers.join(', ') || 'Nadie está viendo este canal.'
+      : 'Audiencia en vivo no disponible.';
+  }
+
+  function renderAudience(channels, message = '') {
+    audienceChannels = channels;
+    const status = document.getElementById('dashboard-audience-status');
+    const rows = document.getElementById('dashboard-audience-rows');
+    const table = document.getElementById('dashboard-audience-table');
+    status.hidden = Boolean(channels?.length);
+    status.textContent = channels?.length ? '' : message || 'Nadie está viendo un canal.';
+    table.hidden = !channels?.length;
+    rows.replaceChildren(...(channels ?? []).map(({ name, viewers }) => {
+      const row = document.createElement('tr');
+      row.insertCell().textContent = name;
+      const count = row.insertCell();
+      count.className = 'numeric-cell';
+      count.textContent = String(viewers.length);
+      return row;
+    }));
+    renderChannelAudience();
+  }
+
+  function closeAudienceConnection() {
+    audienceEventSource?.close();
+    audienceEventSource = null;
+    renderAudience(null, 'Conectando con la audiencia…');
+  }
+
+  function syncAudienceConnection() {
+    if (!dashboardVisible() || currentUser?.role !== 'admin') {
+      if (audienceEventSource) closeAudienceConnection();
+      return;
+    }
+    if (audienceEventSource) return;
+    if (typeof EventSource === 'undefined') {
+      renderAudience(null, 'Este navegador no admite la audiencia en vivo.');
+      return;
+    }
+    const source = new EventSource('/api/admin/dashboard/audience-events');
+    audienceEventSource = source;
+    source.addEventListener('audience-update', (event) => {
+      if (audienceEventSource === source) renderAudience(JSON.parse(event.data));
+    });
+    source.addEventListener('session-invalid', () => {
+      if (audienceEventSource !== source) return;
+      closeAudienceConnection();
+      window.location.replace('/login?next=/admin');
+    });
+    source.onerror = () => {
+      if (audienceEventSource === source) {
+        renderAudience(null, source.readyState === EventSource.CLOSED
+          ? 'No se pudo conectar con la audiencia en vivo.'
+          : 'Reconectando con la audiencia…');
+      }
+    };
+  }
+
+  window.addEventListener('pagehide', closeAudienceConnection);
+  window.addEventListener('pageshow', syncAudienceConnection);
+
   async function refreshDashboardProcessing() {
     clearTimeout(processingTimer);
     if (!dashboardVisible() || processingLoading || currentUser?.role !== 'admin') return;
@@ -895,17 +969,13 @@
   document.getElementById('dashboard-manage').addEventListener('click', (event) => {
     if (currentDashboardChannelId) openChannelConfigModal(currentDashboardChannelId, event.currentTarget);
   });
-  document.getElementById('dashboard-refresh').addEventListener('click', () => {
-    loadSelectedChannelState();
-    loadDashboardStats();
-    refreshDashboardProcessing();
-  });
   document.getElementById('dashboard-job').addEventListener('click', () => {
     document.querySelector('[data-tab="tab-library"]').click();
   });
   document.addEventListener('visibilitychange', () => {
     clearTimeout(broadcastTimer);
     clearTimeout(processingTimer);
+    syncAudienceConnection();
     if (!dashboardVisible() || currentUser?.role !== 'admin') return;
     loadSelectedChannelState();
     refreshDashboardProcessing();
@@ -935,6 +1005,8 @@
       channelId <= 0
     ) {
       clearTimeout(broadcastTimer);
+      currentDashboardChannelId = null;
+      renderChannelAudience();
       setDashboardEmpty('No hay canales disponibles');
       document.getElementById('dashboard-broadcast-status').textContent = 'No hay canales disponibles';
 
@@ -946,8 +1018,10 @@
     }
 
     currentDashboardChannelId = channelId;
+    renderChannelAudience();
     if (detailClock?.channelId !== channelId) {
       setDashboardEmpty('Consultando emisión…');
+      document.getElementById('dashboard-broadcast-status').textContent = 'Consultando emisión…';
       document.getElementById('btn-skip-episode').disabled = true;
     }
 
@@ -964,7 +1038,7 @@
 
     try {
       const res = await fetch(
-        `/api/admin/channels/${channelId}/now-playing`,
+        `/api/admin/channels/${channelId}/now-playing?include_viewers=false`,
         {
           credentials: 'same-origin',
           cache: 'no-store',
@@ -987,7 +1061,7 @@
         );
 
         setDashboardEmpty(message);
-        status.textContent = `Consultado a las ${new Date().toLocaleTimeString()}`;
+        status.textContent = '';
 
         skipButton.disabled = true;
 
@@ -1022,6 +1096,7 @@
         setDashboardEmpty(
           'Canal sin emisión activa'
         );
+        status.textContent = '';
 
         skipButton.disabled = true;
 
@@ -1048,7 +1123,7 @@
       const transition = document.getElementById('dash-transition');
       transition.dateTime = nextChange.toISOString();
       transition.textContent = nextChange.toLocaleString();
-      status.textContent = `Actualizado a las ${new Date().toLocaleTimeString()}`;
+      status.textContent = '';
       delay = Math.min(delay, Math.max(5000, state.remaining_time * 1000 + 250));
 
       if (state.next_episode) {
@@ -1067,12 +1142,6 @@
         ).textContent =
           'Final de cola / sin siguiente episodio';
       }
-
-      const viewers = state.recent_viewers ?? [];
-      const viewerDetails = document.getElementById('dashboard-viewers');
-      viewerDetails.hidden = false;
-      document.getElementById('dashboard-viewer-count').textContent = `Viendo este canal · ${viewers.length}`;
-      document.getElementById('dashboard-viewer-names').textContent = viewers.join(', ') || 'Sin espectadores recientes.';
 
       skipButton.disabled = skipInProgress;
     } catch (err) {
@@ -4514,6 +4583,7 @@
       async () => {
         try {
           if (catalogEventSource) catalogEventSource.close();
+          closeAudienceConnection();
           await fetch(
             '/api/auth/logout',
             {
