@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from threading import Barrier
 from unittest.mock import Mock
 
 import httpx
@@ -6,6 +8,7 @@ import pytest
 from fastapi import Request
 from sqlmodel import Session, select
 
+from app.api import auth
 from app.api.deps import _find_valid_user_session
 from app.core import request_security
 from app.core.config import settings
@@ -19,9 +22,10 @@ from app.core.security import (
     session_token_key,
     session_token_matches,
 )
-from app.db.session import ensure_default_admin
+from app.db.session import ensure_default_admin, get_session
 from app.main import app
-from app.models.user import User, UserSession
+from app.models.user import AdminSetupCode, User, UserSession
+from app.services.admin_setup import MAX_SETUP_ATTEMPTS, issue_admin_setup_code
 
 
 def test_security_headers_and_private_same_origin_policy(unauth_client):
@@ -239,34 +243,94 @@ def test_login_limiter_bounds_state_and_expires_entries(monkeypatch):
     assert not limiter._pair and not limiter._ip
 
 
-def test_seeded_default_admin_must_change_password_before_normal_use(
+def test_initial_admin_setup_creates_a_session_and_consumes_console_code(
     unauth_client,
     test_db: Session,
+    capsys,
 ):
     admin = ensure_default_admin(test_db)
     assert admin is not None
     assert admin.must_change_password is True
 
-    login = unauth_client.post(
-        '/api/auth/login', json={'username': 'admin', 'password': 'admin123'}
+    assert unauth_client.get('/api/admin/users').status_code == 401
+    assert unauth_client.get('/change-password').status_code == 200
+    existing = UserSession(
+        user_id=admin.id, session_token=session_token_key(generate_session_token()),
+        expires_at=get_session_expiry(),
     )
-    assert login.status_code == 200
-    assert login.json()['must_change_password'] is True
+    test_db.add(existing)
+    test_db.commit()
+    existing_id = existing.id
+    issue_admin_setup_code(test_db)
+    assert test_db.get(UserSession, existing_id) is None
+    first_code = capsys.readouterr().err.strip().rsplit(" ", 1)[-1]
+    issue_admin_setup_code(test_db)
+    code = capsys.readouterr().err.strip().rsplit(" ", 1)[-1]
+    assert code != first_code
+    assert test_db.get(AdminSetupCode, admin.id).digest == session_token_key(code)
+    endpoint = '/api/auth/change-default-password'
+    payload = {'setup_code': code, 'new_password': 'a-stronger-admin-password'}
+    assert unauth_client.post(endpoint, json={**payload, 'setup_code': first_code}).status_code == 401
+    assert unauth_client.post(endpoint, json={**payload, 'new_password': 'short'}).status_code == 400
 
-    denied = unauth_client.get('/api/admin/users')
-    assert denied.status_code == 403
-    assert denied.headers['x-simplitv-password-change-required'] == '1'
-
-    changed = unauth_client.post(
-        '/api/auth/change-default-password',
-        json={
-            'current_password': 'admin123',
-            'new_password': 'a-stronger-admin-password',
-        },
-    )
+    changed = unauth_client.post(endpoint, json=payload)
     assert changed.status_code == 200
     assert changed.json()['must_change_password'] is False
     assert unauth_client.get('/api/admin/users').status_code == 200
+    assert unauth_client.post(endpoint, json=payload).status_code == 409
+
+
+def test_initial_admin_setup_rejects_expired_and_exhausted_codes(unauth_client, test_db, capsys):
+    admin = ensure_default_admin(test_db)
+    issue_admin_setup_code(test_db)
+    code = capsys.readouterr().err.strip().rsplit(" ", 1)[-1]
+    record = test_db.get(AdminSetupCode, admin.id)
+    record.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    test_db.commit()
+
+    endpoint = '/api/auth/change-default-password'
+    password = 'a-stronger-admin-password'
+    assert unauth_client.post(endpoint, json={'setup_code': code, 'new_password': password}).status_code == 401
+
+    issue_admin_setup_code(test_db)
+    code = capsys.readouterr().err.strip().rsplit(" ", 1)[-1]
+    for _ in range(MAX_SETUP_ATTEMPTS):
+        result = unauth_client.post(endpoint, json={'setup_code': 'invalid', 'new_password': password})
+        assert result.status_code == 401
+    assert unauth_client.post(endpoint, json={'setup_code': code, 'new_password': password}).status_code == 401
+
+
+def test_initial_admin_code_can_only_be_consumed_by_one_request(
+    unauth_client, test_db, capsys, monkeypatch,
+):
+    admin = ensure_default_admin(test_db)
+    issue_admin_setup_code(test_db)
+    code = capsys.readouterr().err.strip().rsplit(" ", 1)[-1]
+    bind = test_db.get_bind()
+    before_save = Barrier(2)
+
+    def separate_session():
+        with Session(bind) as session:
+            yield session
+
+    def synchronized_hash(password):
+        result = hash_password(password)
+        before_save.wait(timeout=10)
+        return result
+
+    monkeypatch.setitem(app.dependency_overrides, get_session, separate_session)
+    monkeypatch.setattr(auth, "hash_password", synchronized_hash)
+
+    def submit(password):
+        return unauth_client.post('/api/auth/change-default-password', json={
+            'setup_code': code, 'new_password': password,
+        })
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(submit, ['a-stronger-admin-password', 'another-admin-password']))
+    assert sorted(response.status_code for response in responses) == [200, 401]
+    with Session(bind) as session:
+        assert len(session.exec(select(UserSession).where(UserSession.user_id == admin.id)).all()) == 1
 
 
 def test_new_password_policy_does_not_break_existing_short_passwords(

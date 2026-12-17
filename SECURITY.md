@@ -6,12 +6,7 @@ Este documento explica el modelo de seguridad y qué cambia cuando una instalaci
 
 ## Primer inicio
 
-Cuando la tabla de usuarios está vacía, SimpliTV crea automáticamente:
-
-- usuario: `admin`
-- contraseña: `admin123`
-
-Estas credenciales existen para que una instalación nueva o una base de datos reiniciada pueda administrarse sin usar una CLI. El administrador queda marcado para **cambio obligatorio de contraseña** y no puede utilizar normalmente el reproductor, el panel administrativo ni los streams hasta establecer una contraseña nueva.
+Al arrancar una instalación nueva o una que conserva la contraseña de fábrica, SimpliTV muestra en la consola un código aleatorio de configuración para `admin`. Completa el formulario desde «Configurar administrador inicial» en la página de inicio de sesión. La cuenta solo puede iniciar sesión después de configurar su contraseña. El código caduca a los 15 minutos, se invalida tras 8 intentos incorrectos y se sustituye al reiniciar el servidor. La base de datos guarda el hash. Restringe el acceso a la consola y a los registros que recojan su salida.
 
 No expongas una instalación nueva a Internet antes de completar ese primer cambio.
 
@@ -158,7 +153,7 @@ La responsabilidad sobre licencias y derechos del contenido depende de cómo y d
 
 ## Recomendaciones para una instancia pública
 
-1. Cambia inmediatamente `admin/admin123` en el primer inicio.
+1. Completa la configuración del administrador con el código de consola antes de publicar la instancia.
 2. Usa HTTPS y `SECURE_COOKIES=true`.
 3. Activa HSTS únicamente cuando HTTPS sea exclusivo.
 4. No hagas port-forward directo del puerto 8000 sobre HTTP.

@@ -97,7 +97,9 @@ def appearance_wire(appearance: Appearance, logo_hash: str | None) -> Appearance
     )
 
 
-def client_page(filename: str, appearance: Appearance, logo_hash: str | None) -> HTMLResponse:
+def client_page(
+    filename: str, appearance: Appearance, logo_hash: str | None, *, initial_setup: bool = False,
+) -> HTMLResponse:
     """Serve an HTML shell that browsers must revalidate on navigation."""
     html = render_client_page(filename)
     assets = appearance_assets(appearance, logo_hash)
@@ -111,6 +113,7 @@ def client_page(filename: str, appearance: Appearance, logo_hash: str | None) ->
         "theme": f'<style id="appearance-theme">:root{{{css}}}</style>',
     }
     html = re.sub(r"\{\{appearance_(\w+)\}\}", lambda m: replacements[m[1]], html)
+    html = html.replace("{{initial_setup_hidden}}", "" if initial_setup else "hidden")
     return HTMLResponse(
         html,
         headers={

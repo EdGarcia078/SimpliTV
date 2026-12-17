@@ -2,13 +2,14 @@ import asyncio
 import json
 import re
 from datetime import datetime, timedelta, timezone
+from secrets import compare_digest
 from time import monotonic_ns
 from typing import Optional
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, update
+from sqlalchemy import delete, or_, update
 from sqlmodel import Session, select
 from starlette.concurrency import run_in_threadpool
 
@@ -35,8 +36,9 @@ from app.core.security import (
 )
 from app.db.session import get_session
 from app.models.channel import Channel
-from app.models.user import LoginRequest, User, UserRead, UserSession
+from app.models.user import AdminSetupCode, LoginRequest, User, UserRead, UserSession
 from app.services.account_policy import AccountPolicy, POLICY_ID, validate_account_password
+from app.services.admin_setup import MAX_SETUP_ATTEMPTS, pending_admin
 from app.services.access_realtime import build_user_access_fingerprint
 from app.services.access import (
     channel_is_sensitive,
@@ -59,7 +61,7 @@ class ProfileUpdateRequest(BaseModel):
 
 
 class MandatoryPasswordChangeRequest(BaseModel):
-    current_password: str = Field(min_length=1, max_length=128)
+    setup_code: str = Field(min_length=1, max_length=128)
     new_password: str = Field(min_length=1, max_length=128)
 
 
@@ -195,7 +197,7 @@ def login(
         )
 
     password_ok = verify_password(credentials.password, user.password_hash)
-    if not password_ok or not user.is_active:
+    if not password_ok or not user.is_active or user.must_change_password:
         login_rate_limiter.record_failure(client_ip, username)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -203,6 +205,10 @@ def login(
         )
 
     login_rate_limiter.record_success(client_ip, username)
+    return _start_session(session, user, request, response)
+
+
+def _start_session(session: Session, user: User, request: Request, response: Response) -> UserRead:
     now = datetime.now(timezone.utc)
     user.last_login_at = now
     session.add(user)
@@ -353,43 +359,66 @@ def _record_playback_activity(
 )
 def change_default_password(
     payload: MandatoryPasswordChangeRequest,
-    session_cookie: Optional[str] = Cookie(None, alias=SESSION_COOKIE_NAME),
-    authorization: Optional[str] = Header(None),
-    current_user: User = Depends(get_current_user_unrestricted),
+    request: Request,
+    response: Response,
     session: Session = Depends(get_session),
 ) -> UserRead:
-    """Unlock an automatically seeded administrator by replacing its known password."""
-    if not current_user.must_change_password:
+    """Complete initial setup using the code issued on the server console."""
+    user = pending_admin(session)
+    if user is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Esta cuenta no tiene un cambio obligatorio de contraseña pendiente.",
+            detail="La configuración inicial ya no está pendiente.",
         )
 
-    _require_current_password(current_user, payload.current_password)
-    _validate_password_or_400(session, payload.new_password, current_user.username)
-    if verify_password(payload.new_password, current_user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="La nueva contraseña debe ser diferente de la contraseña actual.",
-        )
+    invalid_code = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Código inválido o vencido. Si se agotaron los intentos, reinicia el servidor.",
+    )
+    code = session.get(AdminSetupCode, user.id)
+    now = datetime.now(timezone.utc)
+    if code is None or as_utc(code.expires_at) <= now or code.failed_attempts >= MAX_SETUP_ATTEMPTS:
+        raise invalid_code
 
-    current_user.password_hash = hash_password(payload.new_password)
-    current_user.must_change_password = False
-    session.add(current_user)
+    code_matches = (
+        AdminSetupCode.user_id == user.id,
+        AdminSetupCode.digest == code.digest,
+        AdminSetupCode.failed_attempts < MAX_SETUP_ATTEMPTS,
+    )
+    if not compare_digest(code.digest, session_token_key(payload.setup_code.strip())):
+        session.execute(update(AdminSetupCode).where(
+            *code_matches, AdminSetupCode.expires_at > now,
+        ).values(failed_attempts=AdminSetupCode.failed_attempts + 1).execution_options(
+            synchronize_session=False,
+        ))
+        session.commit()
+        raise invalid_code
 
-    # Keep only the browser completing the mandatory change. This prevents a
-    # copied default-password session from surviving after the password changes.
-    current_token = _request_session_token(session_cookie, authorization)
-    active_sessions = session.exec(
-        select(UserSession).where(UserSession.user_id == current_user.id)
-    ).all()
-    for active in active_sessions:
-        if not current_token or not session_token_matches(active.session_token, current_token):
-            session.delete(active)
+    _validate_password_or_400(session, payload.new_password, user.username)
+    password_hash = hash_password(payload.new_password)
+    consumed = session.execute(delete(AdminSetupCode).where(
+        *code_matches, AdminSetupCode.expires_at > datetime.now(timezone.utc),
+    ).returning(AdminSetupCode.user_id).execution_options(synchronize_session=False)).scalar_one_or_none()
+    if consumed is None:
+        session.rollback()
+        raise invalid_code
 
-    session.commit()
-    session.refresh(current_user)
-    return _user_read(current_user)
+    configured = session.execute(update(User).where(
+        User.id == user.id,
+        User.username == user.username,
+        User.role == "admin",
+        User.is_active.is_(True),
+        User.must_change_password.is_(True),
+        User.password_hash == user.password_hash,
+    ).values(
+        password_hash=password_hash, must_change_password=False,
+    ).returning(User.id)).scalar_one_or_none()
+    if configured is None:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="La configuración inicial ya no está pendiente.")
+
+    session.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    return _start_session(session, user, request, response)
 
 
 @router.get("/access-events", summary="Subscribe to realtime account access changes")

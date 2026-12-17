@@ -102,7 +102,7 @@ def _resolve_current_user(
         return None
 
     user = db.get(User, user_session.user_id)
-    if not user or not user.is_active:
+    if not user or not user.is_active or user.must_change_password:
         return None
 
     return user

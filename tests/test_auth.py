@@ -330,7 +330,7 @@ def test_database_initialization_seeds_default_admin_once(tmp_path, monkeypatch)
         assert created.role == "admin"
         assert created.is_active is True
         assert created.must_change_password is True
-        assert verify_password("admin123", original_hash)
+        assert not verify_password("admin123", original_hash)
 
     db_session.create_db_and_tables()
     with Session(isolated_engine) as session:
@@ -339,24 +339,18 @@ def test_database_initialization_seeds_default_admin_once(tmp_path, monkeypatch)
         assert users[0].password_hash == original_hash
 
 
-def test_default_admin_is_created_and_can_log_in(unauth_client, test_db: Session):
-    created = ensure_default_admin(test_db)
-
-    assert created is not None
-    assert created.username == "admin"
-    assert created.role == "admin"
-    assert created.is_active is True
-    assert created.must_change_password is True
-    assert created.password_hash != "admin123"
-    assert verify_password("admin123", created.password_hash)
-
+def test_upgraded_initial_admin_requires_console_setup(unauth_client, test_db: Session):
+    legacy = User(username="admin", role="admin", password_hash=hash_password("admin123"))
+    test_db.add(legacy)
+    test_db.commit()
+    db_session._mark_default_password_for_change(test_db)
+    assert legacy.must_change_password
     response = unauth_client.post(
         "/api/auth/login",
         json={"username": "admin", "password": "admin123"},
     )
-    assert response.status_code == 200
-    assert response.json()["role"] == "admin"
-    assert response.json()["must_change_password"] is True
+    assert response.status_code == 401
+    assert SESSION_COOKIE_NAME not in response.cookies
 
 
 def test_default_admin_seed_is_idempotent_and_never_overwrites_users(test_db: Session):

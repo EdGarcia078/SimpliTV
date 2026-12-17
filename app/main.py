@@ -17,6 +17,7 @@ from app.core.request_security import (
 )
 from app.db.session import create_db_and_tables, engine, get_session
 from app.models.user import User
+from app.services.admin_setup import issue_admin_setup_code, pending_admin
 from app.services.appearance import (
     PWA_ICON_SIZES, InstallationAppearance, load_appearance, render_pwa_icon,
 )
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI):
         load_appearance(session)
         await scan_library(session)
         await channel_engine.initialize(session)
+        issue_admin_setup_code(session)
 
     media_watcher.start()
     try:
@@ -247,12 +249,10 @@ def serve_login(
 ):
     """Serve the login page or continue an already authenticated session."""
     if user:
-        if user.must_change_password:
-            return RedirectResponse(url="/change-password")
         if user.role == "admin":
             return RedirectResponse(url="/admin")
         return RedirectResponse(url="/")
-    return client_page("login.html", *load_appearance(db))
+    return client_page("login.html", *load_appearance(db), initial_setup=pending_admin(db) is not None)
 
 
 @app.get("/change-password", include_in_schema=False)
@@ -260,11 +260,11 @@ def serve_required_password_change(
     user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_session),
 ):
-    """Serve the first-run password replacement page for the seeded admin."""
-    if not user:
-        return RedirectResponse(url="/login")
-    if not user.must_change_password:
+    """Serve the browser setup form while the initial administrator is pending."""
+    if user:
         return RedirectResponse(url="/admin" if user.role == "admin" else "/")
+    if pending_admin(db) is None:
+        return RedirectResponse(url="/login")
     return client_page("change-password.html", *load_appearance(db))
 
 

@@ -255,7 +255,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 ### Primer inicio y seguridad
 
-Cuando la tabla de usuarios está vacía, SimpliTV crea `admin / admin123`. En el primer login ese administrador debe establecer una contraseña nueva antes de acceder normalmente a la TV, streams o panel administrativo. Esto mantiene sencilla una instalación nueva o una base de datos reiniciada sin depender de comandos CLI.
+En una instalación nueva, abre «Configurar administrador inicial» en la página de inicio de sesión. Copia el código de un solo uso de la consola del servidor y elige una contraseña para `admin`. El código caduca a los 15 minutos y permite hasta 8 intentos incorrectos. Reinicia el servidor para obtener un código nuevo si vence o agotas los intentos. Las instalaciones actualizadas que aún usan la contraseña de fábrica deben completar el mismo paso.
 
 El acceso doméstico mediante `http://<IP_LOCAL>:8000` sigue soportado por defecto. Si expones SimpliTV fuera de tu LAN, colócalo detrás de HTTPS y configura `SECURE_COOKIES=true`; `ENABLE_HSTS=true` debe utilizarse únicamente cuando todo el acceso sea HTTPS. Cloudflare, un dominio o un reverse proxy son opcionales, no requisitos del proyecto.
 

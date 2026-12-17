@@ -6,7 +6,7 @@
   const error = document.getElementById('password-change-error');
   const progress = document.getElementById('password-change-progress');
   const button = document.getElementById('btn-change-required-password');
-  const currentPassword = document.getElementById('current-password');
+  const setupCode = document.getElementById('setup-code');
   const newPassword = document.getElementById('new-password-required');
   const confirmation = document.getElementById('confirm-password-required');
   const { field, clear, pending } = window.SimpliTVFormFeedback;
@@ -31,7 +31,7 @@
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         body: JSON.stringify({
-          current_password: currentPassword.value,
+          setup_code: setupCode.value.trim(),
           new_password: newPassword.value,
         }),
       });
@@ -39,7 +39,7 @@
       if (!response.ok) {
         const message = typeof data.detail === 'string' ? data.detail : 'No se pudo cambiar la contraseña.';
         const invalidField = response.status === 400 ? newPassword
-          : response.status === 401 && data.detail === 'La contraseña actual no es correcta.' ? currentPassword
+          : response.status === 401 ? setupCode
           : null;
         if (invalidField) {
           field(invalidField, message);

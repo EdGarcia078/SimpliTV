@@ -5,7 +5,7 @@ from sqlalchemy import event, inspect
 from sqlmodel import SQLModel, Session, create_engine, select
 
 from app.core.config import settings
-from app.core.security import hash_password, verify_password
+from app.core.security import generate_session_token, hash_password, verify_password
 from app.models.user import User
 from app.services.account_policy import AccountPolicy  # noqa: F401
 from app.services.appearance import InstallationAppearance
@@ -68,7 +68,7 @@ def ensure_default_admin(session: Session) -> Optional[User]:
 
     admin = User(
         username=DEFAULT_ADMIN_USERNAME,
-        password_hash=hash_password(DEFAULT_ADMIN_PASSWORD),
+        password_hash=hash_password(generate_session_token()),
         role="admin",
         is_active=True,
         must_change_password=True,
@@ -76,10 +76,6 @@ def ensure_default_admin(session: Session) -> Optional[User]:
     session.add(admin)
     session.commit()
     session.refresh(admin)
-    logger.warning(
-        "Created the default SimpliTV administrator '%s' with the documented first-run password. A password change is required before normal use.",
-        DEFAULT_ADMIN_USERNAME,
-    )
     return admin
 
 
@@ -138,14 +134,14 @@ def _mark_default_password_for_change(session: Session) -> None:
     ``must_change_password`` column existed. Other accounts are never modified.
     """
     admin = session.exec(select(User).where(User.username == DEFAULT_ADMIN_USERNAME)).first()
-    if admin is None or admin.must_change_password:
+    if admin is None or admin.role != "admin" or admin.must_change_password:
         return
     if verify_password(DEFAULT_ADMIN_PASSWORD, admin.password_hash):
         admin.must_change_password = True
         session.add(admin)
         session.commit()
         logger.warning(
-            "The default administrator password is still active. Change it before exposing SimpliTV outside a trusted LAN."
+            "The initial administrator still needs to complete browser setup."
         )
 
 

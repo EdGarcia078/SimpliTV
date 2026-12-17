@@ -17,14 +17,23 @@ class User(UserBase, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     password_hash: str
-    # Only the automatically seeded admin/admin123 account uses this flag. It
-    # keeps first-run/reset access simple while preventing continued use of the
-    # well-known default password.
+    # The initial administrator must finish setup before signing in.
     must_change_password: bool = Field(default=False, index=True)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
     )
     last_login_at: Optional[datetime] = Field(default=None)
+
+
+class AdminSetupCode(SQLModel, table=True):
+    """Single outstanding setup code for the initial administrator."""
+
+    __tablename__ = "admin_setup_codes"
+
+    user_id: int = Field(foreign_key="users.id", primary_key=True, ondelete="CASCADE")
+    digest: str
+    expires_at: datetime
+    failed_attempts: int = 0
 
 
 class UserSession(SQLModel, table=True):
