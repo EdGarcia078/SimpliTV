@@ -87,12 +87,17 @@ def session_token_key(token: str) -> str:
     return f"{_SESSION_HASH_PREFIX}{digest}"
 
 
+def is_session_token_digest(value: str) -> bool:
+    """The digest prefix is reserved and never appears in generated raw tokens."""
+    return value.startswith(_SESSION_HASH_PREFIX)
+
+
 def session_token_matches(stored_value: str, token: str) -> bool:
     """Compare a DB value with a raw token, including legacy plaintext rows."""
-    expected = session_token_key(token)
-    return secrets.compare_digest(stored_value, expected) or secrets.compare_digest(
-        stored_value, token
-    )
+    if is_session_token_digest(token):
+        return False
+    expected = session_token_key(token) if is_session_token_digest(stored_value) else token
+    return secrets.compare_digest(stored_value.encode("utf-8"), expected.encode("utf-8"))
 
 
 def as_utc(value: datetime) -> datetime:

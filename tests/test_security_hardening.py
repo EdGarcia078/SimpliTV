@@ -1,9 +1,15 @@
 from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock
+
+import httpx
+import pytest
 from fastapi import Request
 from sqlmodel import Session, select
 
+from app.api.deps import _find_valid_user_session
+from app.core import request_security
 from app.core.config import settings
-from app.core.request_security import get_client_ip
+from app.core.request_security import LoginRateLimiter, get_client_ip
 from app.core.security import (
     SESSION_COOKIE_NAME,
     as_utc,
@@ -11,8 +17,10 @@ from app.core.security import (
     get_session_expiry,
     hash_password,
     session_token_key,
+    session_token_matches,
 )
 from app.db.session import ensure_default_admin
+from app.main import app
 from app.models.user import User, UserSession
 
 
@@ -60,6 +68,29 @@ def test_cross_site_browser_mutation_is_rejected(auth_client):
     assert allowed.status_code == 200
 
 
+@pytest.mark.asyncio
+async def test_body_limit_applies_to_streamed_json(unauth_client, normal_user, monkeypatch):
+    json_body = b'{"username":"viewer_test","password":"viewer123"}'
+    monkeypatch.setattr(settings, "MAX_REQUEST_BODY_BYTES", len(json_body))
+
+    async def chunks(suffix=b""):
+        yield json_body[:16]
+        yield json_body[16:] + suffix
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://testserver",
+    ) as client:
+        headers = {"Content-Type": "application/json"}
+        allowed = await client.post("/api/auth/login", headers=headers, content=chunks())
+        assert allowed.status_code == 200
+        assert "content-length" not in allowed.request.headers
+
+        rejected = await client.post("/api/auth/login", headers=headers, content=chunks(b" "))
+        assert rejected.status_code == 413
+        assert rejected.headers["cache-control"] == "no-store"
+        assert rejected.headers["x-content-type-options"] == "nosniff"
+
+
 def test_login_cookie_supports_http_lan_by_default(unauth_client, normal_user):
     response = unauth_client.post(
         '/api/auth/login',
@@ -99,6 +130,20 @@ def test_new_sessions_are_hashed_in_database(unauth_client, test_db: Session, no
     assert all(row.session_token != raw_token for row in stored)
 
 
+def test_session_comparison_reserves_the_digest_format():
+    token = generate_session_token()
+    digest = session_token_key(token)
+    assert session_token_matches(digest, token)
+    assert session_token_matches(token, token)
+    assert not session_token_matches(digest, digest)
+
+
+def test_session_lookup_rejects_the_reserved_format_before_querying():
+    db = Mock(spec=Session)
+    assert _find_valid_user_session(db, session_token_key(generate_session_token())) is None
+    db.exec.assert_not_called()
+
+
 def test_legacy_plaintext_session_is_migrated_on_use(
     unauth_client,
     test_db: Session,
@@ -120,6 +165,10 @@ def test_legacy_plaintext_session_is_migrated_on_use(
     test_db.refresh(legacy)
     assert legacy.session_token == session_token_key(token)
     assert legacy.absolute_expires_at is not None
+
+    unauth_client.cookies.clear()
+    response = unauth_client.get('/api/auth/me', headers={'Authorization': f'Bearer {token}'})
+    assert response.status_code == 200
 
 
 def test_session_renewal_never_crosses_absolute_expiry(
@@ -156,6 +205,38 @@ def test_login_rate_limit_blocks_repeated_guessing(unauth_client, normal_user):
     )
     assert blocked.status_code == 429
     assert int(blocked.headers['retry-after']) > 0
+
+
+def test_login_limiter_bounds_state_and_expires_entries(monkeypatch):
+    now = 100.0
+    monkeypatch.setattr(request_security, "monotonic", lambda: now)
+    monkeypatch.setattr(settings, "LOGIN_IP_MAX_FAILURES", 2)
+    monkeypatch.setattr(settings, "LOGIN_WINDOW_SECONDS", 60)
+    monkeypatch.setattr(settings, "LOGIN_LOCKOUT_SECONDS", 60)
+    limiter = LoginRateLimiter()
+    monkeypatch.setattr(limiter, "_MAX_IP_BUCKETS", 2)
+    monkeypatch.setattr(limiter, "_MAX_PAIR_BUCKETS", 2)
+    first_ip, second_ip, third_ip = "192.0.2.1", "192.0.2.2", "192.0.2.3"
+
+    assert limiter.check(first_ip, "viewer") == (True, 0)
+    assert not limiter._pair and not limiter._ip
+    limiter.record_failure(first_ip, "viewer")
+    limiter.record_failure(first_ip, "viewer")
+    assert limiter.check(first_ip, "other") == (False, 60)
+    assert len(limiter._pair) == 1
+
+    limiter.record_failure(second_ip, "viewer")
+    assert limiter.check(second_ip, "viewer") == (True, 0)
+    assert limiter.check(second_ip, "other") == (False, 30)
+    assert limiter.check(third_ip, "viewer") == (False, 30)
+
+    # A login can finish after other requests fill the maps.
+    limiter.record_failure(third_ip, "viewer")
+    assert len(limiter._pair) == len(limiter._ip) == 2
+
+    now += 61
+    assert limiter.check(third_ip, "viewer") == (True, 0)
+    assert not limiter._pair and not limiter._ip
 
 
 def test_seeded_default_admin_must_change_password_before_normal_use(

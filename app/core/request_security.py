@@ -4,16 +4,47 @@ from __future__ import annotations
 
 import ipaddress
 import threading
-import time
-from collections import defaultdict, deque
+from collections import deque
 from dataclasses import dataclass
+from time import monotonic
 from urllib.parse import urlsplit
 
-from fastapi import Request
+from fastapi import HTTPException, Request, status
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import settings
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+REQUEST_BODY_TOO_LARGE = "La solicitud es demasiado grande."
+
+
+class RequestBodyLimitMiddleware:
+    """Enforce the configured limit as downstream handlers read request bodies."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"].upper() not in UNSAFE_METHODS:
+            await self.app(scope, receive, send)
+            return
+
+        total = 0
+        limit = settings.MAX_REQUEST_BODY_BYTES
+
+        async def receive_limited() -> Message:
+            nonlocal total
+            message = await receive()
+            if message["type"] == "http.request":
+                total += len(message.get("body", b""))
+                if total > limit:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        detail=REQUEST_BODY_TOO_LARGE,
+                    )
+            return message
+
+        await self.app(scope, receive_limited, send)
 
 
 def _trusted_proxy_networks():
@@ -125,18 +156,15 @@ class LoginRateLimiter:
     cycling through many usernames from the same source.
     """
 
+    _MAX_IP_BUCKETS = 4096
+    _MAX_PAIR_BUCKETS = 8192
+    _SWEEP_INTERVAL_SECONDS = 30
+
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self._pair: dict[str, _FailureBucket] = {}
         self._ip: dict[str, _FailureBucket] = {}
-
-    @staticmethod
-    def _bucket(mapping: dict[str, _FailureBucket], key: str) -> _FailureBucket:
-        bucket = mapping.get(key)
-        if bucket is None:
-            bucket = _FailureBucket(deque())
-            mapping[key] = bucket
-        return bucket
+        self._next_sweep = 0.0
 
     @staticmethod
     def _prune(bucket: _FailureBucket, now: float) -> None:
@@ -146,43 +174,69 @@ class LoginRateLimiter:
         if bucket.locked_until <= now:
             bucket.locked_until = 0.0
 
-    def _state(self, mapping, key: str, max_failures: int, now: float) -> tuple[bool, int]:
-        bucket = self._bucket(mapping, key)
+    def _sweep_expired(self, now: float) -> None:
+        if now < self._next_sweep:
+            return
+        self._next_sweep = now + self._SWEEP_INTERVAL_SECONDS
+        for mapping in (self._ip, self._pair):
+            expired = []
+            for key, bucket in mapping.items():
+                self._prune(bucket, now)
+                if not bucket.failures and not bucket.locked_until:
+                    expired.append(key)
+            for key in expired:
+                del mapping[key]
+
+    def _retry_after(
+        self, mapping: dict[str, _FailureBucket], key: str, capacity: int,
+        max_failures: int, now: float,
+    ) -> int:
+        bucket = mapping.get(key)
+        if bucket is None:
+            if len(mapping) >= capacity:
+                return self._SWEEP_INTERVAL_SECONDS
+            return 0
+
         self._prune(bucket, now)
         if bucket.locked_until > now:
-            return True, max(1, int(bucket.locked_until - now))
+            return max(1, int(bucket.locked_until - now))
         if len(bucket.failures) >= max_failures:
             bucket.locked_until = now + settings.LOGIN_LOCKOUT_SECONDS
-            return True, settings.LOGIN_LOCKOUT_SECONDS
-        return False, 0
+            return settings.LOGIN_LOCKOUT_SECONDS
+        return 0
 
     def check(self, client_ip: str, username: str) -> tuple[bool, int]:
-        now = time.monotonic()
+        now = monotonic()
         user_key = username.strip().casefold() or "<empty>"
         pair_key = f"{client_ip}\0{user_key}"
         with self._lock:
-            locked, retry = self._state(
-                self._pair, pair_key, settings.LOGIN_MAX_FAILURES, now
+            self._sweep_expired(now)
+            retry = self._retry_after(
+                self._ip, client_ip, self._MAX_IP_BUCKETS, settings.LOGIN_IP_MAX_FAILURES, now
             )
-            if locked:
+            if retry:
                 return False, retry
-            locked, retry = self._state(
-                self._ip, client_ip, settings.LOGIN_IP_MAX_FAILURES, now
+            retry = self._retry_after(
+                self._pair, pair_key, self._MAX_PAIR_BUCKETS, settings.LOGIN_MAX_FAILURES, now
             )
-            if locked:
-                return False, retry
-        return True, 0
+            return not retry, retry
 
     def record_failure(self, client_ip: str, username: str) -> None:
-        now = time.monotonic()
+        now = monotonic()
         user_key = username.strip().casefold() or "<empty>"
         pair_key = f"{client_ip}\0{user_key}"
         with self._lock:
-            for mapping, key, limit in (
-                (self._pair, pair_key, settings.LOGIN_MAX_FAILURES),
-                (self._ip, client_ip, settings.LOGIN_IP_MAX_FAILURES),
+            for mapping, key, capacity, limit in (
+                (self._ip, client_ip, self._MAX_IP_BUCKETS, settings.LOGIN_IP_MAX_FAILURES),
+                (self._pair, pair_key, self._MAX_PAIR_BUCKETS, settings.LOGIN_MAX_FAILURES),
             ):
-                bucket = self._bucket(mapping, key)
+                bucket = mapping.get(key)
+                if bucket is None:
+                    # Another in-flight login may have filled the map since check().
+                    if len(mapping) >= capacity:
+                        break
+                    bucket = _FailureBucket(deque(maxlen=limit))
+                    mapping[key] = bucket
                 self._prune(bucket, now)
                 bucket.failures.append(now)
                 if len(bucket.failures) >= limit:
@@ -199,6 +253,7 @@ class LoginRateLimiter:
         with self._lock:
             self._pair.clear()
             self._ip.clear()
+            self._next_sweep = 0.0
 
 
 login_rate_limiter = LoginRateLimiter()

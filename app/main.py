@@ -11,7 +11,10 @@ from sqlmodel import Session, select
 from app.api.deps import get_current_user_optional
 from app.api.router import api_router
 from app.core.config import settings
-from app.core.request_security import is_cross_site_browser_request
+from app.core.request_security import (
+    REQUEST_BODY_TOO_LARGE, UNSAFE_METHODS, RequestBodyLimitMiddleware,
+    is_cross_site_browser_request,
+)
 from app.db.session import create_db_and_tables, engine, get_session
 from app.models.user import User
 from app.services.appearance import (
@@ -104,10 +107,14 @@ def _apply_security_headers(response):
     return response
 
 
+# Keep the security policy outside the body reader so it decorates 413 responses.
+app.add_middleware(RequestBodyLimitMiddleware)
+
+
 @app.middleware("http")
 async def security_policy(request: Request, call_next):
     """Apply browser defenses, basic request limits and same-origin CSRF checks."""
-    if request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}:
+    if request.method.upper() in UNSAFE_METHODS:
         content_length = request.headers.get("content-length")
         if content_length:
             try:
@@ -122,8 +129,8 @@ async def security_policy(request: Request, call_next):
             if declared_size < 0 or declared_size > settings.MAX_REQUEST_BODY_BYTES:
                 return _apply_security_headers(
                     JSONResponse(
-                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                        content={"detail": "La solicitud es demasiado grande."},
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        content={"detail": REQUEST_BODY_TOO_LARGE},
                     )
                 )
 

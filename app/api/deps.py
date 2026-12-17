@@ -8,6 +8,7 @@ from app.core.security import (
     SESSION_COOKIE_NAME,
     as_utc,
     get_session_absolute_expiry,
+    is_session_token_digest,
     session_token_key,
 )
 from app.db.session import get_session
@@ -37,14 +38,14 @@ def _find_valid_user_session(db: Session, token: str) -> Optional[UserSession]:
     # values before hashing/querying them so attacker-controlled headers cannot
     # become oversized database lookup keys. The wider bound preserves any legacy
     # token formats used by older releases.
-    if not token or len(token) > 256:
+    if not token or len(token) > 256 or is_session_token_digest(token):
         return None
 
     now = datetime.now(timezone.utc)
     hashed = session_token_key(token)
 
-    # Prefer the hashed representation. The plaintext fallback exists solely so
-    # active sessions from pre-hardening releases survive the update.
+    # The reserved prefix was rejected above, so the exact-match fallback can
+    # only select a plaintext session from an older release.
     user_session = db.exec(
         select(UserSession).where(UserSession.session_token == hashed)
     ).first()
