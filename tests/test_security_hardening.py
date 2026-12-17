@@ -253,7 +253,10 @@ def test_initial_admin_setup_creates_a_session_and_consumes_console_code(
     assert admin.must_change_password is True
 
     assert unauth_client.get('/api/admin/users').status_code == 401
-    assert unauth_client.get('/change-password').status_code == 200
+    setup_page = unauth_client.get('/change-password')
+    assert setup_page.status_code == 200
+    assert 'session-activity.js' not in setup_page.text
+    assert 'change-password.js' in setup_page.text
     existing = UserSession(
         user_id=admin.id, session_token=session_token_key(generate_session_token()),
         expires_at=get_session_expiry(),
