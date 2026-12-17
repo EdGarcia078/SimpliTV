@@ -14,6 +14,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from fastapi.responses import HTMLResponse
 
 from app.services.appearance import Appearance, logo_url, pwa_icon_url
+from app.services.languages import LanguageSnapshot, json_bytes, registry
 from app.services.runtime_version import runtime_version
 
 
@@ -21,6 +22,7 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 _STATIC_REFERENCE_RE = re.compile(
     r'(?P<prefix>\b(?:src|href)=["\'])(?P<url>/static/[^"\']+)(?P<suffix>["\'])'
 )
+_TRANSLATION = re.compile(r"\{\{t:([a-z][a-z0-9_.]*)\}\}")
 
 
 def with_asset_version(url: str) -> str:
@@ -59,6 +61,10 @@ def render_client_page(filename: str) -> str:
     else:
         html = deployment_bootstrap + html
 
+    html = html.replace("<head>", (
+        '<head>\n  {{language_bootstrap}}\n'
+        '  <script src="/static/js/language-live.js" defer></script>'
+    ), 1)
     return _STATIC_REFERENCE_RE.sub(
         lambda match: (
             f'{match.group("prefix")}'
@@ -98,10 +104,14 @@ def appearance_wire(appearance: Appearance, logo_hash: str | None) -> Appearance
 
 
 def client_page(
-    filename: str, appearance: Appearance, logo_hash: str | None, *, initial_setup: bool = False,
+    filename: str, appearance: Appearance, logo_hash: str | None, *,
+    initial_setup: bool = False, language: LanguageSnapshot | None = None,
 ) -> HTMLResponse:
     """Serve an HTML shell that browsers must revalidate on navigation."""
     html = render_client_page(filename)
+    if language is None:
+        language = LanguageSnapshot(registry.builtin["en"], 0, registry.builtin)
+    html = html.replace('<html lang="en">', f'<html lang="{language.pack.code}" dir="{language.pack.direction}">')
     assets = appearance_assets(appearance, logo_hash)
     css = ";".join(f"{key}:{value}" for key, value in assets["css"].items())
     replacements = {
@@ -114,9 +124,17 @@ def client_page(
     }
     html = re.sub(r"\{\{appearance_(\w+)\}\}", lambda m: replacements[m[1]], html)
     html = html.replace("{{initial_setup_hidden}}", "" if initial_setup else "hidden")
+    html = _TRANSLATION.sub(lambda match: escape(language.text(match[1])), html)
+    html = re.sub(r"(<title[^>]*>)([^<]*)(</title>)", lambda match: (
+        match[1] + match[2].replace("{name}", escape(appearance.name)) + match[3]
+    ), html)
+    bootstrap = json_bytes({**language.payload(), "messages": language.messages()}).decode("utf-8")
+    bootstrap = bootstrap.replace("<", "\\u003c")
+    html = html.replace("{{language_bootstrap}}", f'<script type="application/json" id="simplitv-language">{bootstrap}</script>', 1)
     return HTMLResponse(
         html,
         headers={
+            "Content-Language": language.pack.code,
             "Cache-Control": "no-cache, max-age=0, must-revalidate",
             "Pragma": "no-cache",
         },

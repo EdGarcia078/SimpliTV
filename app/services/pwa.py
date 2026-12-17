@@ -52,16 +52,16 @@ def pwa_precache_urls(static_dir: Path = STATIC_DIR) -> tuple[str, ...]:
     return tuple(sorted(urls))
 
 
-def web_app_manifest(appearance: Appearance, logo_hash: str | None) -> dict[str, object]:
+def web_app_manifest(appearance: Appearance, logo_hash: str | None, *, language=None) -> dict[str, object]:
     """Build the install manifest using the current static-asset fingerprint."""
     name = appearance.name if appearance.name != Appearance().name else settings.APP_NAME
     return {
         "id": "/",
         "name": name,
         "short_name": appearance.name,
-        "description": "Televisión privada para tu biblioteca multimedia local.",
-        "lang": "es",
-        "dir": "ltr",
+        "description": language.text("pwa.description") if language else "Private television for your local media library.",
+        "lang": language.pack.code if language else "en",
+        "dir": language.pack.direction if language else "ltr",
         "start_url": "/",
         "scope": "/",
         "display": "standalone",

@@ -11,7 +11,7 @@ from app.services.account_policy import AccountPolicy  # noqa: F401
 from app.services.appearance import InstallationAppearance
 from app.services.media_defaults import MediaConfigDefaults  # noqa: F401
 # Import preference models before metadata.create_all() so their tables are registered.
-from app.models.preferences import UserPreference, UserBlockedChannel  # noqa: F401
+from app.models.preferences import InstallationLanguage, UserPreference, UserBlockedChannel  # noqa: F401
 
 
 logger = logging.getLogger(__name__)

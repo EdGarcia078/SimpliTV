@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     # Root of the channel media library (configurable via env MEDIA_DIR)
     MEDIA_DIR: Path = BASE_DIR / "media"
 
+    # Local language packs are discovered while the server is running.
+    LANGUAGE_PACK_DIR: Path = BASE_DIR / "languages"
+
     # Database
     DATABASE_URL: str = f"sqlite:///{BASE_DIR / 'simplitv.db'}"
 

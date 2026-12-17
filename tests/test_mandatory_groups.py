@@ -21,7 +21,7 @@ def test_demoting_admin_without_group_is_rejected(admin_client, test_db):
 
     res = admin_client.patch(f"/api/admin/users/{target.id}", json={"role": "user"})
     assert res.status_code == 400
-    assert "grupo" in res.json()["detail"].lower()
+    assert "group" in res.json()["detail"].lower()
 
 
 def test_demoting_admin_with_group_is_allowed(admin_client, test_db):
@@ -65,7 +65,7 @@ def test_cannot_remove_viewer_from_last_group(admin_client, test_db):
 
     res = admin_client.patch(f"/api/admin/groups/{group.id}", json={"user_ids": []})
     assert res.status_code == 400
-    assert "grupo" in res.json()["detail"].lower()
+    assert "group" in res.json()["detail"].lower()
 
     membership = test_db.exec(
         select(UserAccessGroup).where(

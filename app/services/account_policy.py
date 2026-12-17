@@ -4,6 +4,7 @@ import unicodedata
 
 from sqlmodel import Session, SQLModel, Field
 
+from app.services.languages import Message
 from app.core.security import MIN_PASSWORD_LENGTH, validate_new_password
 
 DAY_MINUTES = 1440
@@ -42,4 +43,4 @@ def validate_account_password(db: Session, password: str, username: str) -> None
         "administrator", "admin", "qwertyuiop",
     }
     if candidate in _COMMON_PASSWORDS or {candidate, base} & predictable or len(set(candidate)) < 2:
-        raise ValueError("Elige una contraseña menos previsible.")
+        raise ValueError(Message("account_policy.choose_a_less_predictable_password"))

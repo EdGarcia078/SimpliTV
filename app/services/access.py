@@ -1,6 +1,7 @@
 from fastapi import HTTPException, status
 from sqlmodel import Session, select
 
+from app.services.languages import Message
 from app.models.access import AccessGroup, GroupChannelAccess, UserAccessGroup
 from app.models.channel import Channel
 from app.models.media import MediaItem
@@ -131,7 +132,7 @@ def require_channel_access(session: Session, user: User, channel_id: int) -> Non
         # group, blocked by the user, or hidden by sensitive-content settings.
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="No tienes acceso a este canal.",
+            detail=Message("access.you_do_not_have_access_to_this"),
         )
 
 
@@ -151,7 +152,7 @@ def replace_user_blocked_channels(
     if invalid:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Uno o más canales no están disponibles para tu usuario.",
+            detail=Message("access.one_or_more_channels_are_unavailable_to"),
         )
 
     old = session.exec(
@@ -189,8 +190,7 @@ def ensure_group_membership_removal_is_safe(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
-                    f"No se puede quitar a '{user.username}' de este grupo porque "
-                    "un espectador debe pertenecer al menos a un grupo de acceso."
+                    Message("access.cannot_remove_username_from_this_group_because", username=user.username)
                 ),
             )
 

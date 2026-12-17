@@ -1,42 +1,42 @@
 # SimpliTV
 
-SimpliTV es un sistema privado de televisión web lineal basado en una biblioteca multimedia local. Los espectadores disfrutan de una experiencia continua tipo televisión tradicional, con canales programados y sin depender de un catálogo bajo demanda (VOD).
+SimpliTV turns a local media library into private linear web television. Viewers tune into scheduled channels and join whatever is already airing.
 
-Este proyecto está optimizado para ejecutarse eficientemente en hardware de recursos modestos (como laptops antiguas o servidores locales ligeros) mediante **Direct Play con HTTP Range Requests**, evitando la transcodificación innecesaria en tiempo real.
+SimpliTV is designed for modest hardware, such as an older laptop or a small home server. It uses **Direct Play with HTTP Range requests** to avoid unnecessary live transcoding.
 
----
-
-## Requisitos Previos
+## Prerequisites
 
 - Python 3.10+
-- `ffmpeg` y `ffprobe` (instalados en el sistema para la extracción de metadatos)
+- `ffmpeg` and `ffprobe` for media inspection and processing
 
----
+## Installation and setup
 
-## Instalación y Configuración
+1. **Create and activate a virtual environment.**
 
-1. **Crear y activar el entorno virtual**:
    ```bash
    python3 -m venv .venv
    source .venv/bin/activate
    ```
 
-2. **Instalar dependencias**:
+2. **Install dependencies.**
+
    ```bash
    pip install --upgrade -r requirements.txt
    ```
 
-   Opcionalmente puedes copiar la configuración de ejemplo antes de arrancar:
+   You can copy the example configuration before starting the server.
+
    ```bash
    cp .env.example .env
    ```
-   Los valores predeterminados ya permiten uso doméstico por `http://IP_LOCAL:8000`.
 
-3. **Colocar la biblioteca de canales**:
-   La jerarquía canónica es `media/<CANAL>/Series/...` y `media/<CANAL>/Movies/...`:
+   The default settings support home access at `http://LOCAL_IP:8000`.
+
+3. **Put your media into channel folders.** The canonical hierarchy is `media/<CHANNEL>/Series/...` and `media/<CHANNEL>/Movies/...`.
+
    ```text
    media/
-   └── Canal 1/
+   └── Channel 1/
        ├── channel.yaml
        ├── Series/
        │   ├── JoJo/
@@ -44,10 +44,10 @@ Este proyecto está optimizado para ejecutarse eficientemente en hardware de rec
        │   │   └── Season 1/
        │   │       ├── S01E01 - Dio the Invader.mp4
        │   │       └── S01E02 - A Letter from the Past.mp4
-       │   └── Serie sin temporadas/
+       │   └── Show without seasons/
        │       ├── series.yaml
-       │       ├── E01 - Inicio.mp4
-       │       └── E02 - Final.mp4
+       │       ├── E01 - Beginning.mp4
+       │       └── E02 - Finale.mp4
        └── Movies/
            ├── Akira.mp4
            └── Harry Potter/
@@ -55,33 +55,64 @@ Este proyecto está optimizado para ejecutarse eficientemente en hardware de rec
                └── Harry Potter and the Philosopher's Stone.mp4
    ```
 
-   El escáner crea automáticamente `channel.yaml`, `Series/`, `Movies/`, `series.yaml` y `franchise.yaml` cuando falten. Solo se indexa esta estructura canónica; el contenido colocado directamente como `media/<CANAL>/<SERIE>/...` se conserva en disco, pero se ignora. Los episodios directamente dentro de la carpeta de una serie se muestran como `Episodio N`, sin inventar una temporada. Al actualizar desde una instalación antigua, la carpeta raíz `anime/` se migra automáticamente a `media/` cuando es posible, pero su contenido debe reorganizarse con la estructura canónica.
+   The scanner creates missing `channel.yaml`, `Series/`, `Movies/`, `series.yaml` and `franchise.yaml` entries. Rearrange media stored directly under `media/<CHANNEL>/<SHOW>/...` into the canonical hierarchy so it can be indexed. Episodes placed directly inside a series folder display as `Episode N` with no assigned season. When upgrading an older installation, SimpliTV moves the legacy `anime/` root to `media/` when possible. Its contents still need the canonical hierarchy.
 
-   SimpliTV vigila la biblioteca durante la ejecución. Una carpeta nueva bajo `media/` recibe inmediatamente su estructura y YAML, aunque el canal no aparece en SQLite ni en las listas hasta contener su primer vídeo válido. Al quedarse vacío, el canal se elimina del índice, de la emisión y de los permisos; si vuelve a recibir contenido se crea con un ID nuevo y sin heredar accesos. Los renombres dentro del mismo canal conservan identidad e historial cuando son inequívocos, mientras que los movimientos entre canales se tratan como eliminación y creación.
+   SimpliTV watches the library while running. A new folder under `media/` receives its structure and YAML immediately. It enters the index and channel lists once it contains a valid video. If a channel becomes empty, SimpliTV removes its index, broadcast and permissions. If content returns, the channel gets a new ID and new permissions. Unambiguous renames within a channel preserve identity and history. Moves between channels count as removal and addition.
 
-## Configuración portable de canales
+## System languages
 
-La configuración vive junto al contenido para que copiar/exportar una carpeta de canal conserve su comportamiento. SQLite sigue siendo un índice/estado operativo del servidor, pero las reglas de programación de los canales portables se leen del filesystem. El panel de administración es la interfaz normal para editar estas reglas; no es necesario escribir YAML manualmente.
+English is the installation default, including after an upgrade without a saved language. Open **Admin → Preferences → Languages** to switch between **English** and **Español**. Saving applies the language to everyone using the installation. Open pages update their interface while they remain open, including while a video is playing. The browser or operating system can refresh an installed app's manifest metadata on its own schedule.
 
-### Valores predeterminados para nuevos YAML
+### Install or share a language pack
 
-En el panel de administración, abre **Configuraciones** y despliega **Canales**, **Series** o **Franquicias**. Puedes elegir, por ejemplo, el orden de reproducción de las series y franquicias. Guarda cada sección por separado. **Usar valores de fábrica** carga los valores originales en el formulario para que puedas revisarlos y guardarlos.
+1. Choose a language tag such as `fr` or `pt-BR`. Give the JSON file that exact name, for example `fr.json`.
+2. Use the following example or copy [the English catalog](app/locales/en.json). Set `code` to the language tag, `name` to its name as speakers write it, and `direction` to `ltr` or `rtl`.
+3. Save the file as UTF-8 in `languages/` at the repository root, or in the directory set by `LANGUAGE_PACK_DIR`. Create the directory if necessary. To replace a pack, write it under a temporary extension in the same directory and rename it to the final JSON filename once the write is complete.
+4. Open **Admin → Preferences → Languages** and wait for the list to refresh. Select the new pack and save. SimpliTV discovers additions, edits and removals while running. A visible Preferences page normally sees changes within a few seconds. Share the JSON file so other operators can install it the same way.
 
-SimpliTV guarda las preferencias por instalación en SQLite y las aplica cuando genera un YAML faltante. Los archivos que ya existen conservan sus valores, incluidos los YAML que importas junto con sus carpetas. El sistema toma el nombre de la carpeta y asigna la versión del formato. Las referencias de programación y los pesos de películas individuales se interpretan como rutas relativas a cada canal.
+```json
+{
+  "version": 1,
+  "code": "fr",
+  "name": "Français",
+  "direction": "ltr",
+  "messages": {
+    "language.heading": "Langues",
+    "language.label": "Langue du système",
+    "language.save": "Enregistrer la langue",
+    "ui.sign_in": "Se connecter",
+    "ui.sign_in_name": "Connexion — {name}"
+  }
+}
+```
 
-Las franjas horarias y los pesos de películas sueltas se ajustan en la configuración de cada canal porque dependen de su programación y catálogo. Al generar un `channel.yaml`, SimpliTV omite las preferencias globales antiguas para esos campos y empieza con ambos vacíos.
+Use existing message keys and keep named placeholders such as `{name}` in the translation. A plural message is an object with an `other` form and any additional forms the language needs. Preserve the placeholders used by the corresponding English form. Missing keys fall back to English. Packs are plain-text JSON up to 512 KiB. Duplicate JSON keys, unknown message keys, invalid placeholders and attempts to replace the built-in languages are rejected. The server logs the reason for an invalid local pack. A failed replacement keeps the previous valid copy while it remains available in memory. If the active pack is removed, the interface falls back to English until that pack returns or an administrator selects a different language.
 
-#### Cómo añadir una opción a un YAML
+When adding a string to the application, add the same stable message key to [both built-in catalogs](app/locales). Use a complete message with named values, and use plural forms for count-dependent text. Bind UI text so open pages can render it again when the language changes. Use the current locale for number and date formatting.
 
-1. Declara el campo en el modelo correspondiente de [app/services/media_config.py](app/services/media_config.py) o en uno de sus modelos anidados. Define su tipo, sus validaciones y un valor compatible con archivos anteriores mediante `Field(default=...)` o `Field(default_factory=...)`. Usa `title` y `description` en español para mostrar un nombre y, si hace falta, una indicación en el panel.
-2. Para añadir un valor a un selector, amplía el `Literal` o el `Enum` que define las opciones del campo. El editor lee esas opciones del JSON Schema de Pydantic. El texto del valor funciona como etiqueta desde el primer momento. Añade una traducción a `mediaDefaultLabels` en [app/static/js/admin.js](app/static/js/admin.js) si el valor es una clave técnica.
-3. Si el campo se genera automáticamente en la raíz del YAML, marca el campo con `json_schema_extra={"x-generated": True}` y asígnale su valor en el modelo o en la función `default_*_config` correspondiente. El panel y la API lo excluyen de las preferencias.
-4. Si el campo depende de la programación, el catálogo o las rutas de una carpeta concreta, márcalo con `json_schema_extra={"x-local-only": True}` en el modelo correspondiente, incluso si el campo es anidado. **Configuraciones** aplica esa marca al construir el formulario y validar preferencias. El campo sigue disponible en el YAML de cada carpeta.
-5. Conecta la nueva opción al comportamiento que controla y verifica que aparezca en el editor que corresponde a su alcance, que un YAML recién generado la incluya y que los valores ya guardados se conserven. Las opciones reutilizables aparecen automáticamente en **Configuraciones** y heredan el valor de fábrica en instalaciones que ya tengan preferencias. Las estructuras complejas sin un control específico se pueden editar en JSON.
+## Portable channel configuration
+
+Copy a channel folder to keep its programming. SimpliTV reads portable configurations from the filesystem and uses SQLite for the index and operational state. Edit programming rules from the admin panel or edit the YAML files directly.
+
+### Defaults for new YAML files
+
+In **Admin → Channel Settings → YAML defaults**, expand **Channels**, **Series** or **Franchises**. You can choose settings such as the playback order for series and movie franchises. Save each section separately. **Use factory defaults** loads the original values into the form for review and saving.
+
+SimpliTV stores defaults per installation in SQLite and applies them when it generates a missing YAML file. Existing and imported files keep their settings. The scanner uses the folder name and sets the format version. Programming references and individual movie weights use paths relative to each channel.
+
+Edit time slots and standalone movie weights on the individual channel because both depend on its schedule and library. A newly generated `channel.yaml` starts with both sections empty.
+
+#### Add a YAML option
+
+1. Declare the field in its model in [app/services/media_config.py](app/services/media_config.py), including the type, validation and a backwards-compatible default via `Field(default=...)` or `Field(default_factory=...)`. Set the English `title` and optional `description` and associate catalog keys through `x-i18n-title` and `x-i18n-description` in `json_schema_extra`.
+2. Extend the corresponding `Literal` or `Enum` to add a choice. The editor reads choices from the Pydantic JSON Schema and can show the value itself. Add a message key to `mediaDefaultLabels` in [app/static/js/admin.js](app/static/js/admin.js) if the value needs a translated label.
+3. Mark fields generated at the YAML root with `json_schema_extra={"x-generated": True}`. Set the value in the model or the corresponding `default_*_config` function. The panel and API exclude generated fields from reusable defaults.
+4. Mark folder-specific scheduling, catalog and path fields with `json_schema_extra={"x-local-only": True}`, including nested fields. The default editor and validator apply this exclusion. Each folder's YAML can still use the field.
+5. Connect the option to the behavior it controls. Verify that it appears in the appropriate editor and in new YAML, and that existing values are preserved. Reusable options appear automatically in the defaults editor and use the factory value in installations that already store defaults. Complex structures without a dedicated control can be edited as JSON.
 
 ### `series.yaml`
 
-Se crea automáticamente en cada serie con estos valores:
+SimpliTV creates this file for each series.
 
 ```yaml
 version: 1
@@ -94,17 +125,17 @@ playback:
 selection_weight: 1
 ```
 
-- `name`: nombre visible portable de la serie; no cambia al renombrar su carpeta.
-- `episodes_per_airing`: cantidad de episodios consecutivos cuando se selecciona la serie.
-- `start_episode.mode`: `any`, `odd` o `even`; limita el episodio inicial de un bloque aleatorio y el primer inicio de una serie secuencial sin historial.
-- `playback.mode: random`: cada nuevo bloque elige un episodio inicial según `start_episode`.
-- `playback.mode: sequential`: cuando la serie vuelve a ser seleccionada continúa desde el episodio posterior al último emitido. El progreso es estado operativo del servidor y no se escribe en `series.yaml`.
-- `selection_weight`: peso relativo de esta serie frente a otras series elegibles. Por ejemplo, pesos 3 y 1 producen aproximadamente una relación 75/25.
-- Dentro de un bloque, los episodios siguientes siempre continúan cronológicamente.
+- `name` is the portable display name. It survives folder renames.
+- `episodes_per_airing` sets how many consecutive episodes air when the series is selected.
+- `start_episode.mode` uses `any`, `odd` or `even` to restrict the first episode of a random block or the first airing of a sequential series without history.
+- `playback.mode: random` picks a new starting episode according to `start_episode` for each block.
+- `playback.mode: sequential` resumes after the last episode aired when the series is selected again. The server tracks progress separately from `series.yaml`.
+- `selection_weight` is relative to other eligible series. For example, weights of 3 and 1 produce roughly a 75/25 split.
+- Episodes within a block always run in chronological order.
 
 ### `franchise.yaml`
 
-Cada subcarpeta dentro de `Movies/` recibe automáticamente:
+Each subfolder of `Movies/` receives this file.
 
 ```yaml
 version: 1
@@ -114,18 +145,18 @@ playback:
 selection_weight: 1
 ```
 
-- `name`: nombre visible portable de la franquicia.
-- `playback.mode: random`: elige una película aleatoria dentro de la franquicia.
-- `playback.mode: sequential`: continúa después de la última película emitida usando el orden por nombre/ruta de archivo. Para sagas con un orden estricto se recomiendan prefijos como `01 -`, `02 -`, etc.
-- `selection_weight`: peso de la franquicia frente a otras franquicias y películas sueltas elegibles.
+- `name` is the portable franchise display name.
+- `playback.mode: random` chooses any movie in the franchise at random.
+- `playback.mode: sequential` picks the next movie after the last one aired in filename and path order. Use prefixes such as `01 -` and `02 -` to specify a fixed order.
+- `selection_weight` is relative to other eligible franchises and standalone movies.
 
 ### `channel.yaml`
 
-El archivo se crea automáticamente por canal. El horario usa ventanas; una ventana nunca corta el vídeo actual, sino que limita la siguiente selección cuando termina.
+SimpliTV creates this file for each channel. Time slots determine what may be selected after the current video finishes.
 
 ```yaml
 version: 1
-name: Canal 1
+name: Channel 1
 sensitive_content: false
 schedule:
   default:
@@ -157,25 +188,25 @@ loose_movie_weights:
   Movies/Akira.mp4: 3
 ```
 
-#### Horarios y días
+#### Time slots and days
 
-- La primera franja coincidente tiene prioridad.
-- Si ninguna franja coincide, se usa `schedule.default` y `schedule.default_weights`.
-- `days` admite `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday` y `sunday`.
-- En una franja que cruza medianoche, los días representan el día en que **empieza** la franja. Por ejemplo, `friday 22:00 -> 02:00` también cubre el sábado entre 00:00 y 02:00.
+- The first matching slot takes priority.
+- Outside matching slots, SimpliTV uses `schedule.default` and `schedule.default_weights`.
+- `days` accepts `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday` and `sunday`.
+- A slot that crosses midnight uses its **start day**. For example, `friday 22:00 -> 02:00` includes Saturday between midnight and 02:00.
 
-#### Programación de una franja
+#### Time slot programming
 
-Cada tipo de contenido usa **una sola regla mutuamente excluyente** dentro de `programming`, evitando combinaciones contradictorias. Los modos disponibles son:
+Use one mode per content type under `programming`.
 
-- `off`: no emitir ese tipo de contenido durante la franja.
-- `all`: permitir todo el contenido de ese tipo.
-- `only`: permitir únicamente los elementos seleccionados.
-- `except`: permitir todo excepto los elementos seleccionados.
+- `off` disables the content type for this slot.
+- `all` allows all content of that type.
+- `only` allows only the selected items.
+- `except` allows everything other than the selected items.
 
-Para Series, `items` contiene rutas relativas como `Series/JoJo`. Para Películas, `franchises` contiene rutas de franquicias como `Movies/Harry Potter` y `movies` contiene películas sueltas como `Movies/Akira.mp4`.
+For series, `items` lists relative paths such as `Series/JoJo`. For movies, `franchises` lists paths such as `Movies/Harry Potter`, and `movies` lists standalone files such as `Movies/Akira.mp4`.
 
-Ejemplos:
+The following schedule allows only JoJo.
 
 ```yaml
 programming:
@@ -189,7 +220,7 @@ programming:
     movies: []
 ```
 
-significa **solo JoJo y ninguna película**. En cambio:
+This schedule allows all movies and all series other than JoJo.
 
 ```yaml
 programming:
@@ -203,135 +234,97 @@ programming:
     movies: []
 ```
 
-significa **todas las series excepto JoJo y todas las películas**.
+Paths are relative to the channel folder and independent of display names. Legacy `channel.yaml` files that use `series_include`, `series_exclude`, `franchise_include` and `movie_include` are migrated when read.
 
-Las rutas son relativas a la carpeta del canal y no dependen del nombre visible. Los `channel.yaml` antiguos con `series_include`, `series_exclude`, `franchise_include` y `movie_include` se migran automáticamente al nuevo modelo cuando se leen.
+#### Weights
 
-#### Pesos
+Weights are relative. They can add up to any value.
 
-Los pesos son relativos y no tienen que sumar 100:
+- `schedule.default_weights` compares series with movies outside time slots.
+- `slots[].weights` compares series with movies within a slot.
+- `selection_weight` in `series.yaml` compares one series with other eligible series.
+- `selection_weight` in `franchise.yaml` compares one franchise with other movie options.
+- `loose_movie_weights` in `channel.yaml` sets weights for individual standalone movies.
 
-- `schedule.default_weights` controla Series vs Películas fuera de franjas.
-- `slots[].weights` controla Series vs Películas dentro de esa franja.
-- `series.yaml -> selection_weight` controla una serie frente a otras series.
-- `franchise.yaml -> selection_weight` controla una franquicia frente a otras opciones de películas.
-- `channel.yaml -> loose_movie_weights` controla películas sueltas individuales.
+`80/20`, `8/2` and `4/1` all express the same ratio. A weight affects selection when at least two candidates compete at that level.
 
-`80/20`, `8/2` y `4/1` expresan la misma proporción. Un peso solo interviene cuando existen al menos dos candidatos que compiten en ese nivel.
+### Removed or missing media
 
-### Tolerancia a contenido eliminado
+Empty series and franchises disappear from lists while their folder, YAML and programming references remain. SimpliTV removes the references when the physical folder disappears. If a selection temporarily matches nothing, the selector first broadens the filter within the permitted content types. If those types are unavailable, it uses other available content to keep the channel on air.
 
-Las series y franquicias sin vídeos se ocultan de todas las listas, pero conservan su carpeta, YAML y referencias de programación. Esas referencias solo se eliminan cuando también desaparece la carpeta física. Si una selección temporalmente no encuentra medios, el selector relaja primero únicamente esa selección manteniendo el tipo `series`/`movies`; si tampoco existe contenido del tipo permitido, utiliza otro contenido disponible para evitar dejar un canal activo sin señal.
+### Manage channels in the admin panel
 
-### Administración visual
+Open **Admin → Channel Settings → Manage** to configure the channel name and sensitive-content status, default content types and weights, time slots and weekdays, series or movie filters and weights, per-series episode counts and playback rules, franchise names and playback rules, and individual standalone movie weights.
 
-En **Administración → Gestión de Canales → Administrar** se puede configurar sin editar archivos:
+Each save validates and atomically writes the corresponding `channel.yaml`, `series.yaml` or `franchise.yaml`. Exporting the full channel, series or franchise folder preserves those settings.
 
-- nombre y contenido sensible del canal;
-- Series/Películas predeterminadas y sus pesos;
-- franjas horarias, días de semana y franjas que cruzan medianoche;
-- filtros de inclusión/exclusión de series por franja;
-- franquicias y películas sueltas específicas por franja;
-- pesos Series vs Películas por franja;
-- episodios por emisión, inicio `any`/`odd`/`even`, modo `random`/`sequential` y peso de cada serie;
-- nombre, modo `random`/`sequential` y peso de cada franquicia;
-- peso individual de cada película suelta.
+## Run the server
 
-Cada guardado valida y escribe atómicamente el archivo correspondiente (`channel.yaml`, `series.yaml` o `franchise.yaml`). SQLite no conserva una segunda copia de estas reglas. Por ello, exportar la carpeta completa de un canal, una serie o una franquicia conserva la configuración que se veía en el panel.
-
----
-
-## Ejecución del Servidor
-
-Para permitir el acceso desde cualquier dispositivo de tu red local (LAN) y desde el propio equipo:
+To allow access from the host and other devices on the local network, run the following commands.
 
 ```bash
 source .venv/bin/activate
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-- **Interfaz Web del Reproductor**: `http://localhost:8000` (o `http://<IP_LOCAL>:8000` desde el móvil, Smart TV o tablet)
-- La documentación interactiva de la API está deshabilitada por defecto. Para desarrollo, configura `ENABLE_API_DOCS=true` para habilitar `/docs`, `/redoc` y `/openapi.json`.
+- The web player is available at `http://localhost:8000` on the host and at `http://LOCAL_IP:8000` from a phone, tablet or smart TV on the LAN.
+- Interactive API documentation is disabled by default. Set `ENABLE_API_DOCS=true` during development to enable `/docs`, `/redoc` and `/openapi.json`.
 
-### Primer inicio y seguridad
+### First start and security
 
-En una instalación nueva, abre «Configurar administrador inicial» en la página de inicio de sesión. Copia el código de un solo uso de la consola del servidor y elige una contraseña para `admin`. El código caduca a los 15 minutos y permite hasta 8 intentos incorrectos. Reinicia el servidor para obtener un código nuevo si vence o agotas los intentos. Las instalaciones actualizadas que aún usan la contraseña de fábrica deben completar el mismo paso.
+On a new installation, select **Set up the initial administrator** on the sign-in page. Copy the one-time code from the server console and choose a password for `admin`. The code expires after 15 minutes and allows up to eight failed attempts. Restart the server to get a new code if it expires or the attempts run out. Upgraded installations that still use the factory password go through the same setup.
 
-El acceso doméstico mediante `http://<IP_LOCAL>:8000` sigue soportado por defecto. Si expones SimpliTV fuera de tu LAN, colócalo detrás de HTTPS y configura `SECURE_COOKIES=true`; `ENABLE_HSTS=true` debe utilizarse únicamente cuando todo el acceso sea HTTPS. Cloudflare, un dominio o un reverse proxy son opcionales, no requisitos del proyecto.
+Home access at `http://LOCAL_IP:8000` is supported by default. For access outside the LAN, deploy behind HTTPS and set `SECURE_COOKIES=true`. Set `ENABLE_HSTS=true` only when every connection uses HTTPS. A domain, Cloudflare and a reverse proxy are optional deployment choices.
 
-Consulta [SECURITY.md](SECURITY.md) para el modelo de amenazas, proxies confiables, sesiones, permisos y recomendaciones de despliegue.
+See [SECURITY.md](SECURITY.md) for threat assumptions, trusted proxies, sessions, permissions and deployment guidance.
 
-### Instalación como PWA
+### Install as a PWA
 
-SimpliTV incluye un Web App Manifest y un service worker, por lo que puede instalarse como aplicación desde navegadores compatibles. La PWA usa `display: standalone`, iconos dedicados de 192×192 y 512×512 y una variante `maskable` para sistemas que aplican máscaras al icono.
+SimpliTV ships a Web App Manifest and service worker. Supported browsers can install it with `display: standalone`, dedicated 192×192 and 512×512 icons, and a `maskable` icon for systems that mask home screen icons.
 
-La instalación es siempre voluntaria. SimpliTV evita prompts automáticos y ofrece la acción desde **Cuenta → Aplicación** en el reproductor, disponible tanto para administradores como para espectadores. Si el navegador soporta instalación programática, el diálogo nativo solo se abre después de pulsar **Instalar SimpliTV**; en otros navegadores la ayuda manual queda detrás del botón de información.
+Installation is optional for viewers and administrators. Open **Account → App** in the player. The native prompt opens after choosing **Install SimpliTV** in browsers that expose it. Other browsers have manual instructions behind the information button.
 
-La caché del service worker está limitada intencionalmente a archivos estáticos versionados (`/static/...?...`). Las páginas HTML autenticadas, `/api/`, los streams y las peticiones `Range` nunca se guardan en Cache Storage. Cuando cambia la versión de los assets, se crea una caché nueva y la anterior se elimina al activarse el nuevo service worker.
+The service worker caches versioned static assets under `/static/`. Authenticated pages, API responses, streams and `Range` responses are excluded from Cache Storage. A changed asset version creates a new cache, and activation removes the old one.
 
-El sitio web continúa funcionando por `http://<IP_LOCAL>:8000`. Si el dispositivo accede por HTTP, la sección de instalación lo detecta y muestra **HTTPS requerido** sin afectar al resto de la aplicación. Los navegadores solo permiten registrar service workers e instalar la PWA desde un contexto seguro; cada despliegue puede proporcionar HTTPS mediante Caddy, Nginx, Cloudflare, otro reverse proxy o la infraestructura que prefiera.
+The web player works over HTTP on a LAN. The installation controls display **HTTPS required** when accessed from an insecure context. Caddy, Nginx, Cloudflare or another reverse proxy can provide the HTTPS connection.
 
-### Actualización desde el panel administrativo
+### Update from the admin panel
 
-El encabezado del panel comprueba periódicamente si la rama local `main` está
-por detrás de `origin/main`. Cuando existe un avance directo disponible, se
-activa **Actualizar sistema**. Al confirmarlo, SimpliTV ejecuta
-`git pull --ff-only origin main`, responde al navegador y vuelve a ejecutar el
-mismo proceso de Python para cargar completamente el código nuevo.
+The admin header periodically checks the local `main` branch against `origin/main`. When a fast-forward is available, **Update system** runs `git pull --ff-only origin main` after confirmation. SimpliTV responds to the browser and restarts the Python process to load the updated code.
 
-Si `origin/main` retrocede a un ancestro de una versión que SimpliTV comprobó
-que estaba publicada, **Actualizar sistema** indica los commits del retroceso
-y pide confirmación. El servidor vuelve a comprobar ambos commits y ejecuta
-`git reset --hard` sobre el SHA confirmado de `origin/main`. La referencia
-local `refs/simplitv/pre-rollback` guarda el commit anterior al último reset.
-Si falta un antecedente verificado, los commits locales adelantados requieren
-revisión manual.
+If `origin/main` moves back to an ancestor of a revision that SimpliTV verified was published, **Update system** shows both commits and requests confirmation. The server rechecks those commits and runs `git reset --hard` against the confirmed SHA. The local reference `refs/simplitv/pre-rollback` keeps the commit from before the most recent reset. Without a verified prior revision, local commits ahead of the remote require manual review.
 
-La actualización automática se cancela sin modificar archivos cuando la rama
-ha divergido o hay cambios locales rastreados. El retroceso también se bloquea
-si hay una operación Git en curso, si el destino pisa archivos locales
-(incluidos los ignorados) o si cambian las dependencias, los modelos o las
-migraciones de base de datos. Los datos locales no se restauran a una versión
-anterior.
-El remoto `origin` debe estar configurado y disponer de acceso no interactivo
-si el repositorio es privado.
+Automatic updates stop before changing files if branches diverged or tracked files have local changes. Rollback also stops when Git is busy, when the destination would overwrite local files including ignored files, or when dependencies, models or database migrations change. Local data remains at its current version. Configure the `origin` remote with non-interactive access if the repository is private.
 
----
+## Web player controls
 
-## Controles del Reproductor Web
+- **Fullscreen** — press `F` or select the top-right control.
+- **Mute or unmute** — press `M` or select the audio control.
+- **Pause or resume live** — press `Space` or use the center button on touch devices. Pause freezes the picture and on-screen information. Resuming, changing channels or returning after leaving the page tunes to the live broadcast.
+- **Next episode** — press `N`, or let the current episode finish.
+- **Show or hide the on-screen display** — press `I` or move the pointer.
 
-- **Pantalla Completa**: Tecla `F` o clic en el botón superior derecho.
-- **Silenciar / Activar Sonido**: Tecla `M` o clic en la pantalla.
-- **Pausar / Reanudar en vivo**: Botón central en dispositivos móviles o tecla `Espacio`. La pausa conserva la imagen y los datos en pantalla. Al reanudar, cambiar de canal o volver al reproductor tras salir de la página, la reproducción se sintoniza con la emisión actual.
-- **Siguiente Episodio**: Tecla `N` (o automático al terminar el episodio).
-- **Mostrar/Ocultar OSD**: Tecla `I` o mover el ratón.
-
----
-
-## Pruebas Automatizadas
-
-Para ejecutar la suite de pruebas:
+## Automated tests
 
 ```bash
 source .venv/bin/activate
 pytest -v
 ```
 
-## Optimización de biblioteca
+## Library optimization
 
-El panel de administración incluye un optimizador de almacenamiento basado en el estado actual de los archivos:
+The admin panel includes a storage optimizer based on the current files.
 
-- **Analizar biblioteca** recorre el filesystem y consulta cada vídeo con `ffprobe`; no escribe flags de optimización en SQLite ni añade metadatos especiales a los archivos.
-- El perfil inicial usa **HEVC/H.265**, **CRF 24**, preset `medium` y una resolución máxima de **1920×1080**. Nunca aumenta la resolución.
-- Solo se procesa un archivo cuando el análisis estima una reducción útil de espacio. Los HEVC que ya cumplen un bitrate razonable se conservan.
-- Los archivos `.webm` y `.avi` se omiten para no cambiar su ruta/contenedor al usar HEVC.
-- Cada conversión se escribe primero como `*.optimizing.*`; ese temporal es ignorado por el scanner y el watcher.
-- Antes del encode se vuelve a comprobar que el archivo no sea el episodio actual ni el siguiente programado de ningún canal.
-- El resultado se valida con `ffprobe`. Se descarta si cambia demasiado la duración, supera 1080p, no es HEVC, no reduce al menos un 8% el tamaño o presenta cualquier error.
-- Solo después de validar se hace `os.replace()` sobre el original. Si el proceso falla o se interrumpe, el original permanece intacto.
-- Los trabajos y análisis viven únicamente en memoria. Tras reiniciar, basta con analizar de nuevo: el filesystem vuelve a determinar qué falta por optimizar.
+- **Analyze library** scans files and inspects them with `ffprobe`. The scan writes no SQLite flags or media metadata.
+- The default profile uses **HEVC/H.265**, **CRF 24**, the `medium` preset and a maximum resolution of **1920×1080**. It never upscales.
+- SimpliTV processes files when analysis predicts meaningful savings. Efficient HEVC files keep their existing encoding.
+- SimpliTV skips `.webm` and `.avi` to preserve their path and container.
+- Each conversion writes a temporary `*.optimizing.*` file ignored by the scanner and watcher. It checks that the file is neither airing nor scheduled next before encoding.
+- FFprobe validates duration, maximum resolution and the HEVC codec. Optimization also needs at least 8% actual savings by default.
+- After validation, `os.replace()` replaces the original. A failed or interrupted job leaves the original intact.
+- Jobs and analysis are held in memory. Analyze again after restarting to see which files still qualify.
 
-API administrativa:
+Administrative API endpoints:
 
 ```text
 POST /api/admin/library/optimization/analyze
@@ -340,17 +333,16 @@ POST /api/admin/library/optimization
 GET  /api/admin/library/optimization/{job_id}
 ```
 
-## Normalización de compatibilidad a MP4
+## MP4 compatibility conversion
 
-El panel de administración incluye una herramienta independiente de la optimización HEVC para normalizar la biblioteca a un formato reproducible y predecible:
+The admin panel can convert the library to a consistent playback format independently of HEVC optimization.
 
-- destino canónico: **MP4 + H.264 + audio AAC/MP3 + subtítulos `mov_text`**;
-- si el vídeo H.264 y el audio ya son compatibles, FFmpeg hace remux sin recodificar esos streams;
-- codecs incompatibles se transcodifican a H.264/AAC;
-- subtítulos de texto (SRT/ASS/SSA/WebVTT, etc.) se migran a `mov_text`;
-- subtítulos de imagen no migrables de forma segura bloquean ese archivo y conservan el original;
-- el resultado se escribe primero como `*.converting.mp4`, se valida con FFprobe y solo entonces reemplaza al original;
-- los archivos en reproducción o programados inmediatamente después se omiten por seguridad;
-- al finalizar se reescanea la biblioteca para actualizar las rutas `.mkv`/`.avi`/etc. a `.mp4`.
+- Target format is **MP4, H.264 video, AAC or MP3 audio, and `mov_text` subtitles**.
+- FFmpeg remuxes compatible H.264 video and audio without recoding those streams. It transcodes incompatible streams to H.264 or AAC.
+- Text subtitles such as SRT, ASS, SSA and WebVTT are converted to `mov_text`.
+- If a file has image subtitles that cannot be migrated safely, the original is retained.
+- The conversion writes a temporary `*.converting.mp4` file and validates it with FFprobe before replacing the original.
+- Files currently airing or scheduled next are skipped.
+- SimpliTV rescans the library afterward to update paths for files converted to `.mp4`.
 
-La normalización de compatibilidad y la optimización de tamaño son procesos distintos y no pueden ejecutarse simultáneamente.
+MP4 compatibility conversion and storage optimization run one at a time.

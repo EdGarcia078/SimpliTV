@@ -4,6 +4,7 @@ from typing import Optional
 from fastapi import Cookie, Depends, Header, HTTPException, status
 from sqlmodel import Session, select
 
+from app.services.languages import Message
 from app.core.security import (
     SESSION_COOKIE_NAME,
     as_utc,
@@ -137,7 +138,7 @@ def _require_authenticated_user(user: Optional[User]) -> User:
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Autenticación requerida.",
+            detail=Message("auth.authentication_required"),
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
@@ -147,7 +148,7 @@ def _require_password_setup(user: User) -> User:
     if user.must_change_password:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Debes cambiar la contraseña predeterminada antes de continuar.",
+            detail=Message("deps.change_the_default_password_before_continuing"),
             headers={"X-SimpliTV-Password-Change-Required": "1"},
         )
     return user
@@ -188,6 +189,6 @@ def get_current_admin(
     if user.role != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Acceso restringido: Se requieren privilegios de administrador.",
+            detail=Message("admin_audience.access_restricted_administrator_privileges_are_required"),
         )
     return user

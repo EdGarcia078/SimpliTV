@@ -1,6 +1,9 @@
 (function () {
   'use strict';
 
+  const language = window.SimpliTVLanguage;
+  const { t } = language;
+
   function renderIcons() {
     window.lucide?.createIcons();
     document.querySelectorAll('svg[data-lucide]').forEach((icon) => icon.removeAttribute('data-lucide'));
@@ -135,17 +138,17 @@
     if (!Number.isFinite(value) || value <= 0) return '0 MB';
 
     const mb = value / (1024 * 1024);
-    if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
-    return `${mb.toFixed(1)} MB`;
+    if (mb >= 1024) return `${language.number(mb / 1024, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} GB`;
+    return `${language.number(mb, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
   }
 
   function formatDate(isoStr) {
-    if (!isoStr) return 'Nunca';
+    if (!isoStr) return t("admin.never");
 
     const date = new Date(isoStr);
     if (Number.isNaN(date.getTime())) return String(isoStr);
 
-    return date.toLocaleString('es-HN', {
+    return date.toLocaleString(language.locale(), {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -154,15 +157,19 @@
     });
   }
 
+  function dateMarkup(value) {
+    return `<span data-admin-date="${escapeHtml(value || '')}">${escapeHtml(formatDate(value))}</span>`;
+  }
+
   function formatEpisodeDescriptor(item, compact = false) {
     const episode = Number(item?.episode_number) || 0;
     const hasSeason = item?.season_number !== null
       && item?.season_number !== undefined
       && Number(item.season_number) > 0;
-    if (!hasSeason) return compact ? `E${episode}` : `Episodio ${episode}`;
+    if (!hasSeason) return compact ? `E${episode}` : t("admin.episode_episode", { episode: episode });
     return compact
-      ? `T${Number(item.season_number)}E${episode}`
-      : `Temporada ${Number(item.season_number)}, Episodio ${episode}`;
+      ? t("admin.s_season_e_episode", { season: Number(item.season_number), episode: episode })
+      : t("admin.season_season_episode_episode", { season: Number(item.season_number), episode: episode });
   }
 
   function escapeHtml(value) {
@@ -224,7 +231,7 @@
         return true;
       }
       alert(
-        'Acceso restringido: Se requieren permisos de administrador.'
+        t("admin.access_restricted_administrator_permissions_are_required")
       );
 
       window.location.href = '/';
@@ -234,7 +241,7 @@
     return false;
   }
 
-  function setDashboardEmpty(message = 'Sin emisión activa') {
+  function setDashboardEmpty(message = t("admin.no_active_broadcast")) {
     detailClock = null;
     document.getElementById('dash-remaining').textContent = '—';
     const transition = document.getElementById('dash-transition');
@@ -257,7 +264,7 @@
             colspan="7"
             style="text-align:center; color:var(--text-muted);"
           >
-            Cargando canales...
+            ${language.fragment("ui.loading_channels")}
           </td>
         </tr>
       `;
@@ -265,7 +272,7 @@
   }
 
   // =========================================================
-  // AUTENTICACIÓN E INICIALIZACIÓN
+  // AUTHENTICATION AND INITIALIZATION
   // =========================================================
 
   async function initAuth() {
@@ -288,7 +295,7 @@
 
       if (currentUser.role !== 'admin') {
         alert(
-          'Acceso restringido: Se requieren permisos de administrador.'
+          t("admin.access_restricted_administrator_permissions_are_required")
         );
 
         window.location.href = '/';
@@ -325,7 +332,7 @@
       refreshDashboardProcessing();
     } catch (err) {
       console.error(
-        'Error inicializando panel administrativo:',
+        t("admin.could_not_initialize_the_admin_panel"),
         err
       );
 
@@ -334,7 +341,7 @@
   }
 
   // =========================================================
-  // ACTUALIZACIÓN DEL SISTEMA
+  // SYSTEM UPDATE
   // =========================================================
 
   const systemUpdateButton = document.getElementById('btn-system-update');
@@ -365,8 +372,8 @@
     notice.hidden = true;
 
     setSystemUpdateButton({
-      label: 'Comprobando...',
-      title: 'Consultando origin/main.',
+      label: t("ui.checking"),
+      title: t("admin.checking_origin_main"),
       checking: true,
     });
 
@@ -379,20 +386,20 @@
 
       const data = await readResponseData(res);
       if (!res.ok) {
-        throw new Error(getErrorMessage(data, 'No se pudo comprobar la actualización.'));
+        throw new Error(getErrorMessage(data, t("admin.could_not_check_for_an_update")));
       }
 
       notice.hidden = !data.update_available;
       notice.textContent = data.can_update
         ? (data.rollback
-          ? 'origin/main retrocedió. Puedes aplicar el retroceso desde la barra superior.'
-          : 'Actualización pendiente. Disponible en la barra superior.')
-        : 'Actualización pendiente. Revisa el estado en la barra superior.';
+          ? t("admin.origin_main_moved_backward_apply_the_rollback")
+          : t("admin.an_update_is_available_from_the_top"))
+        : t("admin.an_update_is_pending_check_the_top");
 
       if (data.can_update) {
         systemUpdateStatus = data;
         setSystemUpdateButton({
-          label: 'Actualizar sistema',
+          label: t("admin.update_system"),
           title: data.message,
           enabled: true,
         });
@@ -400,20 +407,20 @@
       }
 
       const labels = {
-        up_to_date: 'Sistema actualizado',
-        local_ahead: 'Copia local adelantada',
-        local_changes: data.update_available ? 'Cambios locales' : 'Sistema actualizado',
-        diverged: 'Revisión manual necesaria',
+        up_to_date: t("admin.system_up_to_date"),
+        local_ahead: t("admin.local_checkout_is_ahead"),
+        local_changes: data.update_available ? t("admin.local_changes") : t("admin.system_up_to_date"),
+        diverged: t("admin.manual_review_required"),
       };
       setSystemUpdateButton({
-        label: labels[data.state] || 'Actualización no disponible',
+        label: labels[data.state] || t("admin.update_unavailable"),
         title: data.message,
       });
     } catch (err) {
-      console.error('Error comprobando actualizaciones:', err);
+      console.error(t("admin.could_not_check_for_updates"), err);
       setSystemUpdateButton({
-        label: 'No se pudo comprobar',
-        title: err.message || 'No se pudo contactar con origin/main.',
+        label: t("admin.could_not_check"),
+        title: err.message || t("admin.could_not_reach_origin_main"),
       });
     }
   }
@@ -441,8 +448,8 @@
     }
 
     setSystemUpdateButton({
-      label: 'Recarga la página',
-      title: 'El reinicio está tardando más de lo esperado. Recarga la página manualmente.',
+      label: t("admin.reload_the_page"),
+      title: t("admin.restart_is_taking_longer_than_expected_reload"),
     });
   }
 
@@ -450,13 +457,13 @@
     if (!systemUpdateStatus) return;
     const { rollback, local_commit, remote_commit } = systemUpdateStatus;
     const question = rollback
-      ? `origin/main retrocedió de ${local_commit.slice(0, 12)} a ${remote_commit.slice(0, 12)}. ¿Volver a esa versión y reiniciar SimpliTV ahora?`
-      : '¿Actualizar desde origin/main y reiniciar SimpliTV ahora?';
-    if (!await confirmAdminAction(question, rollback ? 'Volver y reiniciar' : 'Actualizar y reiniciar', systemUpdateButton)) return;
+      ? t("admin.origin_main_moved_from_value1_back_to", { value1: local_commit.slice(0, 12), value2: remote_commit.slice(0, 12) })
+      : t("admin.update_from_origin_main_and_restart_simplitv");
+    if (!await confirmAdminAction(question, rollback ? t("admin.roll_back_and_restart") : t("admin.update_and_restart"), systemUpdateButton)) return;
 
     setSystemUpdateButton({
-      label: 'Actualizando...',
-      title: rollback ? 'Aplicando el retroceso confirmado.' : 'Aplicando git pull --ff-only origin main.',
+      label: t("admin.updating"),
+      title: rollback ? t("admin.applying_the_confirmed_rollback") : t("admin.running_git_pull_ff_only_origin_main"),
       restarting: true,
     });
 
@@ -471,12 +478,12 @@
 
       const data = await readResponseData(res);
       if (!res.ok) {
-        throw new Error(getErrorMessage(data, 'No se pudo actualizar el sistema.'));
+        throw new Error(getErrorMessage(data, t("admin.could_not_update_the_system")));
       }
 
       setSystemUpdateButton({
-        label: 'Reiniciando...',
-        title: data.message || 'Actualización aplicada. Reiniciando SimpliTV.',
+        label: t("admin.restarting"),
+        title: data.message || t("admin.update_applied_restarting_simplitv"),
         restarting: true,
       });
       const previousDeploymentId = document
@@ -484,13 +491,13 @@
         ?.content?.trim();
       await waitForSystemRestart(previousDeploymentId);
     } catch (err) {
-      alert(err.message || 'No se pudo actualizar el sistema.');
+      alert(err.message || t("admin.could_not_update_the_system"));
       await loadSystemUpdateStatus();
     }
   });
 
   // =========================================================
-  // NAVEGACIÓN POR PESTAÑAS
+  // TAB NAVIGATION
   // =========================================================
 
   document.querySelectorAll('.nav-tab').forEach((tabBtn) => {
@@ -559,11 +566,11 @@
   });
 
   const mediaDefaultLabels = {
-    random: 'Aleatorio', sequential: 'Secuencial', any: 'Cualquiera', even: 'Par', odd: 'Impar',
-    series: 'Series', movies: 'Películas', all: 'Todo', off: 'Desactivado',
-    only: 'Solo las rutas indicadas', except: 'Excepto las rutas indicadas',
-    monday: 'Lunes', tuesday: 'Martes', wednesday: 'Miércoles', thursday: 'Jueves',
-    friday: 'Viernes', saturday: 'Sábado', sunday: 'Domingo',
+    random: "ui.random", sequential: "ui.sequential", any: "admin.any", even: "admin.even", odd: "admin.odd",
+    series: "ui.series", movies: "ui.movies", all: "admin.all", off: "admin.disabled",
+    only: "admin.only_the_specified_paths", except: "admin.except_the_specified_paths",
+    monday: "admin.monday", tuesday: "admin.tuesday", wednesday: "admin.wednesday", thursday: "admin.thursday",
+    friday: "admin.friday", saturday: "admin.saturday", sunday: "admin.sunday",
   };
 
   function defaultsElement(tag, text, className) {
@@ -573,17 +580,32 @@
     return element;
   }
 
-  function defaultsButton(text, className = 'btn-sm btn-outline') {
-    const button = defaultsElement('button', text, className);
+  function defaultsButton(key, className = 'btn-sm btn-outline') {
+    const button = defaultsElement('button', '', className);
+    language.text(button, key);
     button.type = 'button';
     return button;
   }
 
-  function renderDefaultField(parent, schema, value, definitions, title, required = false) {
+  function defaultLabel(tag, value, key, className) {
+    const element = defaultsElement(tag, value, className);
+    if (key) language.text(element, key);
+    return element;
+  }
+
+  function defaultOption(value, label, key) {
+    const option = new Option(label, value);
+    if (key) language.text(option, key);
+    return option;
+  }
+
+  function renderDefaultField(parent, schema, value, definitions, title, required = false, titleKey) {
     const reference = schema.$ref && definitions[schema.$ref.split('/').pop()];
     const field = { ...reference, ...schema };
     const choices = field.enum || ('const' in field ? [field.const] : null);
     const label = title ?? field.title;
+    const labelKey = titleKey || field['x-i18n-title'];
+    const descriptionKey = field['x-i18n-description'];
     const initial = value === undefined ? field.default : value;
     const container = defaultsElement('div', '', 'form-group media-default-field');
     parent.append(container);
@@ -591,7 +613,7 @@
     if (field.properties) {
       const group = label ? defaultsElement('fieldset', '', 'media-default-group') : container;
       if (label) {
-        group.append(defaultsElement('legend', label));
+        group.append(defaultLabel('legend', label, labelKey));
         container.append(group);
       }
       const fields = Object.entries(field.properties).map(([key, child]) => {
@@ -604,9 +626,9 @@
 
     if (field.type === 'array' && field.items) {
       const group = defaultsElement('fieldset', '', 'media-default-group');
-      group.append(defaultsElement('legend', label));
+      group.append(defaultLabel('legend', label, labelKey));
       container.append(group);
-      if (field.description) group.append(defaultsElement('p', field.description, 'text-muted'));
+      if (field.description) group.append(defaultLabel('p', field.description, descriptionKey, 'text-muted'));
       const itemSchema = field.items;
       if (field.uniqueItems && itemSchema.enum) {
         const options = defaultsElement('div', '', 'media-default-choices');
@@ -616,7 +638,7 @@
           checkbox.type = 'checkbox';
           checkbox.checked = initial?.includes(option) || false;
           const caption = defaultsElement('label');
-          caption.append(checkbox, mediaDefaultLabels[option] || String(option));
+          caption.append(checkbox, defaultLabel('span', String(option), mediaDefaultLabels[option]));
           options.append(caption);
           return [option, checkbox];
         });
@@ -629,9 +651,9 @@
         const row = defaultsElement('div', '', 'media-default-entry');
         const fields = defaultsElement('div');
         const actions = defaultsElement('div', '', 'media-default-actions');
-        const up = defaultsButton('Subir');
-        const down = defaultsButton('Bajar');
-        const remove = defaultsButton('Quitar');
+        const up = defaultsButton("admin.move_up");
+        const down = defaultsButton("admin.move_down");
+        const remove = defaultsButton("admin.remove");
         up.addEventListener('click', () => {
           if (row.previousElementSibling) list.insertBefore(row, row.previousElementSibling);
         });
@@ -645,9 +667,9 @@
         actions.append(up, down, remove);
         row.append(fields, actions);
         list.append(row);
-        readers.set(row, renderDefaultField(fields, itemSchema, entry, definitions, 'Elemento', true));
+        readers.set(row, renderDefaultField(fields, itemSchema, entry, definitions, t("admin.item"), true, 'admin.item'));
       }
-      const add = defaultsButton('Añadir');
+      const add = defaultsButton("admin.add");
       add.addEventListener('click', () => addItem(undefined));
       group.append(list, add);
       (initial || []).forEach(addItem);
@@ -657,22 +679,23 @@
       };
     }
 
-    const caption = defaultsElement('label', label);
+    const caption = defaultsElement('label');
+    caption.append(defaultLabel('span', label, labelKey));
     let input;
     let read;
     if (choices) {
       input = defaultsElement('select');
-      if (initial === undefined) input.add(new Option('Selecciona un valor', ''));
+      if (initial === undefined) input.add(defaultOption('', "", "admin.select_a_value"));
       choices.forEach((choice, index) => {
-        input.add(new Option(mediaDefaultLabels[choice] || String(choice), String(index)));
+        input.add(defaultOption(String(index), String(choice), mediaDefaultLabels[choice]));
       });
       input.value = initial === undefined ? '' : String(choices.indexOf(initial));
       read = () => input.value === '' ? undefined : choices[Number(input.value)];
     } else if (field.type === 'boolean') {
       input = defaultsElement('select');
-      if (initial === undefined) input.add(new Option('Predeterminado', ''));
-      input.add(new Option('Sí', 'true'));
-      input.add(new Option('No', 'false'));
+      if (initial === undefined) input.add(defaultOption('', "", "admin.default"));
+      input.add(defaultOption('true', "", "ui.yes"));
+      input.add(defaultOption('false', "", "ui.no"));
       input.value = initial === undefined ? '' : String(initial);
       read = () => input.value === '' ? undefined : input.value === 'true';
     } else if (['integer', 'number', 'string'].includes(field.type)) {
@@ -694,22 +717,21 @@
       input.rows = 4;
       input.spellcheck = false;
       input.value = initial === undefined ? '' : JSON.stringify(initial, null, 2);
-      const hint = field.description ? `${field.description} Formato JSON.` : 'Formato JSON.';
-      field.description = hint;
+      container.append(defaultLabel('p', '', 'admin.json_format', 'text-muted'));
       read = () => {
         if (!input.value.trim() && !required && initial === undefined) return undefined;
         try {
           return JSON.parse(input.value);
         } catch {
           input.focus();
-          throw new Error(`${label}: introduce un valor JSON válido.`);
+          throw new Error(t("admin.value1_enter_a_valid_json_value", { value1: labelKey ? t(labelKey) : label }));
         }
       };
     }
     input.required = required || initial !== undefined && input.type === 'number';
     caption.append(input);
     container.append(caption);
-    if (field.description) container.append(defaultsElement('p', field.description, 'text-muted'));
+    if (field.description) container.append(defaultLabel('p', field.description, descriptionKey, 'text-muted'));
     return read;
   }
 
@@ -722,7 +744,7 @@
     const data = await readResponseData(response);
     if (!response.ok) {
       handleAuthFailure(response);
-      throw new Error(getErrorMessage(data, 'No se pudo acceder a los valores predeterminados.'));
+      throw new Error(getErrorMessage(data, t("admin.could_not_load_the_defaults")));
     }
     return data;
   }
@@ -731,17 +753,17 @@
     const panel = document.getElementById('media-defaults-forms');
     if (panel.childElementCount) return;
 
-    [['channel', 'Canales'], ['series', 'Series'], ['franchise', 'Franquicias']]
+    [['channel', 'admin.channels'], ['series', 'ui.series'], ['franchise', 'admin.franchises']]
       .forEach(([kind, label]) => {
         const section = defaultsElement('details', '', 'config-section media-default-panel');
         const form = defaultsElement('form');
         const editor = defaultsElement('fieldset', '', 'media-default-editor');
         const fields = defaultsElement('div');
         const actions = defaultsElement('div', '', 'media-default-actions');
-        const reset = defaultsButton('Usar valores de fábrica');
-        const save = defaultsElement('button', 'Guardar', 'btn-primary');
+        const reset = defaultsButton("admin.use_factory_defaults");
+        const save = defaultsButton('ui.save', 'btn-primary');
         const status = defaultsElement('p', '', 'media-default-status');
-        const retry = defaultsButton('Reintentar');
+        const retry = defaultsButton("ui.retry");
         let config;
         let read;
 
@@ -750,7 +772,7 @@
         actions.append(reset, save);
         editor.append(fields, actions);
         form.append(editor, status, retry);
-        section.append(defaultsElement('summary', label), form);
+        section.append(defaultLabel('summary', '', label), form);
         panel.append(section);
 
         function showValues(values) {
@@ -761,13 +783,13 @@
         async function load() {
           editor.hidden = true;
           retry.hidden = true;
-          status.textContent = 'Cargando…';
+          language.text(status, "admin.loading");
           try {
             config = await requestMediaDefaults(kind);
             showValues(config.values);
             editor.hidden = false;
             status.textContent = config.invalid_saved_values
-              ? 'Las preferencias guardadas dejaron de ser válidas. Se muestran los valores de fábrica.'
+              ? t("admin.the_saved_preferences_are_now_invalid_the")
               : '';
           } catch (error) {
             status.textContent = error.message;
@@ -778,7 +800,7 @@
         retry.addEventListener('click', load);
         reset.addEventListener('click', () => {
           showValues(config.factory);
-          status.textContent = 'Guarda para aplicar los valores de fábrica.';
+          language.text(status, "admin.save_to_apply_the_factory_defaults");
         });
         form.addEventListener('submit', async (event) => {
           event.preventDefault();
@@ -786,10 +808,10 @@
           try {
             const values = read();
             editor.disabled = true;
-            status.textContent = 'Guardando…';
+            language.text(status, "admin.saving");
             config = await requestMediaDefaults(kind, values);
             showValues(config.values);
-            status.textContent = 'Valores predeterminados guardados.';
+            language.text(status, "admin.defaults_saved");
           } catch (error) {
             status.textContent = error.message;
           } finally {
@@ -818,7 +840,7 @@
         const data = await readResponseData(res);
 
         console.error(
-          'No se pudieron cargar las estadísticas:',
+          t("admin.could_not_load_statistics"),
           getErrorMessage(data, `HTTP ${res.status}`)
         );
 
@@ -828,8 +850,8 @@
       const data = await res.json();
       const free = data.media?.free_bytes;
       document.getElementById('stat-free-space').textContent = Number.isFinite(free)
-        ? `${(free / 1024 ** 3).toLocaleString(undefined, { maximumFractionDigits: 1 })} GiB`
-        : 'No disponible';
+        ? `${(free / 1024 ** 3).toLocaleString(language.locale(), { maximumFractionDigits: 1 })} GiB`
+        : t("admin.unavailable");
 
       document.getElementById(
         'stat-total-episodes'
@@ -880,11 +902,11 @@
     details.hidden = !channel;
     const viewers = audienceChannels?.find((row) => row.channel_id === currentDashboardChannelId)?.viewers ?? [];
     document.getElementById('dashboard-viewer-count').textContent = audienceChannels
-      ? `Viendo este canal · ${viewers.length}`
-      : 'Viendo este canal';
+      ? t("admin.watching_this_channel_channel", { channel: viewers.length })
+      : t("admin.watching_this_channel");
     document.getElementById('dashboard-viewer-names').textContent = audienceChannels
-      ? viewers.join(', ') || 'Nadie está viendo este canal.'
-      : 'Audiencia en vivo no disponible.';
+      ? viewers.join(', ') || t("admin.nobody_is_watching_this_channel")
+      : t("admin.live_audience_unavailable");
   }
 
   function renderAudience(channels, message = '') {
@@ -893,7 +915,7 @@
     const rows = document.getElementById('dashboard-audience-rows');
     const table = document.getElementById('dashboard-audience-table');
     status.hidden = Boolean(channels?.length);
-    status.textContent = channels?.length ? '' : message || 'Nadie está viendo un canal.';
+    language.show(status, channels?.length ? '' : message || { key: 'admin.nobody_is_watching_a_channel' });
     table.hidden = !channels?.length;
     rows.replaceChildren(...(channels ?? []).map(({ name, viewers }) => {
       const row = document.createElement('tr');
@@ -909,7 +931,7 @@
   function closeAudienceConnection() {
     audienceEventSource?.close();
     audienceEventSource = null;
-    renderAudience(null, 'Conectando con la audiencia…');
+    renderAudience(null, t("ui.connecting_to_live_audience"));
   }
 
   function syncAudienceConnection() {
@@ -919,7 +941,7 @@
     }
     if (audienceEventSource) return;
     if (typeof EventSource === 'undefined') {
-      renderAudience(null, 'Este navegador no admite la audiencia en vivo.');
+      renderAudience(null, t("admin.this_browser_does_not_support_live_audience"));
       return;
     }
     const source = new EventSource('/api/admin/dashboard/audience-events');
@@ -935,8 +957,8 @@
     source.onerror = () => {
       if (audienceEventSource === source) {
         renderAudience(null, source.readyState === EventSource.CLOSED
-          ? 'No se pudo conectar con la audiencia en vivo.'
-          : 'Reconectando con la audiencia…');
+          ? t("admin.could_not_connect_to_the_live_audience")
+          : t("admin.reconnecting_to_the_live_audience_feed"));
       }
     };
   }
@@ -956,10 +978,10 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const { job } = await res.json();
       button.hidden = !job;
-      if (job) button.textContent = `${job.kind} en curso · ${job.progress}% · Ver biblioteca`;
+      if (job) language.text(button, "admin.job_in_progress_percent_view_library", { job: job.kind, percent: job.progress });
     } catch (err) {
       button.hidden = true;
-      console.error('Error consultando el procesamiento:', err);
+      console.error(t("admin.could_not_check_media_processing"), err);
     } finally {
       processingLoading = false;
       if (dashboardVisible()) processingTimer = setTimeout(refreshDashboardProcessing, 30000);
@@ -1007,8 +1029,8 @@
       clearTimeout(broadcastTimer);
       currentDashboardChannelId = null;
       renderChannelAudience();
-      setDashboardEmpty('No hay canales disponibles');
-      document.getElementById('dashboard-broadcast-status').textContent = 'No hay canales disponibles';
+      setDashboardEmpty(t("admin.no_channels_available"));
+      language.text(document.getElementById('dashboard-broadcast-status'), "admin.no_channels_available");
 
       document.getElementById(
         'btn-skip-episode'
@@ -1020,8 +1042,8 @@
     currentDashboardChannelId = channelId;
     renderChannelAudience();
     if (detailClock?.channelId !== channelId) {
-      setDashboardEmpty('Consultando emisión…');
-      document.getElementById('dashboard-broadcast-status').textContent = 'Consultando emisión…';
+      setDashboardEmpty(t("ui.checking_broadcast"));
+      language.text(document.getElementById('dashboard-broadcast-status'), "ui.checking_broadcast");
       document.getElementById('btn-skip-episode').disabled = true;
     }
 
@@ -1057,7 +1079,7 @@
 
         const message = getErrorMessage(
           data,
-          'Canal sin emisión activa'
+          t("admin.channel_has_no_active_broadcast")
         );
 
         setDashboardEmpty(message);
@@ -1072,13 +1094,13 @@
         const data = await readResponseData(res);
         if (request !== detailRequest || channelId !== currentDashboardChannelId) return;
 
-        setDashboardEmpty('No se pudo consultar la emisión');
-        status.textContent = 'Se reintentará automáticamente.';
+        setDashboardEmpty(t("admin.could_not_check_the_broadcast_2"));
+        language.text(status, "admin.will_retry_automatically");
 
         skipButton.disabled = true;
 
         console.error(
-          'Error consultando emisión:',
+          t("admin.could_not_check_the_broadcast"),
           getErrorMessage(
             data,
             `HTTP ${res.status}`
@@ -1094,7 +1116,7 @@
 
       if (!ep) {
         setDashboardEmpty(
-          'Canal sin emisión activa'
+          t("admin.channel_has_no_active_broadcast")
         );
         status.textContent = '';
 
@@ -1112,7 +1134,7 @@
       document.getElementById(
         'dash-episode'
       ).textContent = ep.media_type === 'movie'
-        ? `Película${ep.franchise && ep.media_title ? ` — ${ep.media_title}` : ''}`
+        ? t("admin.movie_value1", { value1: ep.franchise && ep.media_title ? ` — ${ep.media_title}` : '' })
         : `${formatEpisodeDescriptor(ep)}${
             ep.episode_title ? ` — ${ep.episode_title}` : ''
           }`;
@@ -1122,7 +1144,7 @@
       const nextChange = new Date(Date.parse(state.started_at) + state.duration * 1000);
       const transition = document.getElementById('dash-transition');
       transition.dateTime = nextChange.toISOString();
-      transition.textContent = nextChange.toLocaleString();
+      transition.textContent = nextChange.toLocaleString(language.locale());
       status.textContent = '';
       delay = Math.min(delay, Math.max(5000, state.remaining_time * 1000 + 250));
 
@@ -1132,29 +1154,28 @@
         document.getElementById(
           'dash-next'
         ).textContent = next.media_type === 'movie'
-          ? `${next.franchise ? `${next.franchise} — ` : ''}${next.media_title} (Película)`
+          ? t("admin.value1_value2_movie", { value1: next.franchise ? `${next.franchise} — ` : '', value2: next.media_title })
           : `${next.media_title} (${formatEpisodeDescriptor(next, true)})${
               next.episode_title ? ` — ${next.episode_title}` : ''
             }`;
       } else {
-        document.getElementById(
+        language.text(document.getElementById(
           'dash-next'
-        ).textContent =
-          'Final de cola / sin siguiente episodio';
+        ), "admin.end_of_queue_no_next_episode");
       }
 
       skipButton.disabled = skipInProgress;
     } catch (err) {
       if (request !== detailRequest || channelId !== currentDashboardChannelId) return;
       console.error(
-        'Error cargando estado del canal:',
+        t("admin.could_not_load_channel_state"),
         err
       );
 
       setDashboardEmpty(
-        'Error de conexión con la emisión'
+        t("admin.could_not_connect_to_the_broadcast")
       );
-      status.textContent = 'Se reintentará automáticamente.';
+      language.text(status, "admin.will_retry_automatically");
       skipButton.disabled = true;
     } finally {
       if (request === detailRequest && dashboardVisible()) {
@@ -1201,15 +1222,15 @@
           channelId <= 0
         ) {
           alert(
-            'Selecciona un canal válido.'
+            t("admin.select_a_valid_channel")
           );
 
           return;
         }
 
         if (!await confirmAdminAction(
-          'La emisión de este canal pasará inmediatamente al siguiente episodio.',
-          'Saltar episodio', skipMediaItemButton
+          t("admin.this_channel_will_immediately_switch_to_the"),
+          t("ui.skip_episode"), skipMediaItemButton
         )) return;
 
         const button =
@@ -1222,7 +1243,7 @@
 
         skipInProgress = true;
         button.disabled = true;
-        button.textContent = 'Saltando...';
+        language.text(button, "admin.skipping");
 
         try {
           const res = await fetch(
@@ -1244,7 +1265,7 @@
             alert(
               getErrorMessage(
                 data,
-                'No se pudo saltar el episodio.'
+                t("admin.could_not_skip_the_episode_2")
               )
             );
 
@@ -1257,12 +1278,12 @@
 
         } catch (err) {
           console.error(
-            'Error al saltar episodio:',
+            t("admin.could_not_skip_the_episode"),
             err
           );
 
           alert(
-            'Error de conexión al intentar saltar el episodio.'
+            t("admin.connection_error_while_skipping_the_episode")
           );
         } finally {
           button.textContent =
@@ -1276,7 +1297,7 @@
   }
 
   // =========================================================
-  // 2. GESTIÓN DE CANALES
+  // 2. CHANNEL MANAGEMENT
   // =========================================================
 
   async function loadChannels({
@@ -1320,7 +1341,7 @@
         const message =
           getErrorMessage(
             data,
-            'No se pudieron cargar los canales.'
+            t("admin.could_not_load_channels")
           );
 
         const tbody =
@@ -1384,7 +1405,7 @@
               colspan="7"
               style="text-align:center; color:var(--theme-error-edge);"
             >
-              Error de conexión al cargar los canales.
+              ${language.fragment("admin.connection_error_while_loading_channels")}
             </td>
           </tr>
         `;
@@ -1419,7 +1440,7 @@
         document.createElement('option');
 
       option.value = '';
-      option.textContent = 'Sin canales';
+      language.text(option, "admin.no_channels");
 
       selector.appendChild(option);
 
@@ -1437,7 +1458,7 @@
       }
 
       setDashboardEmpty(
-        'No hay canales disponibles'
+        t("admin.no_channels_available")
       );
 
       return;
@@ -1478,13 +1499,13 @@
   }
 
   function contentLabel(type) {
-    return type === 'movies' ? 'Películas' : 'Series';
+    return type === 'movies' ? t("ui.movies") : t("ui.series");
   }
 
   function startModeLabel(mode) {
-    if (mode === 'odd') return 'inicio impar';
-    if (mode === 'even') return 'inicio par';
-    return 'inicio cualquiera';
+    if (mode === 'odd') return t("admin.odd_starting_episode");
+    if (mode === 'even') return t("admin.even_starting_episode");
+    return t("admin.any_starting_episode");
   }
 
   function renderChannelsTable(channels) {
@@ -1500,7 +1521,7 @@
       tbody.innerHTML = `
         <tr>
           <td colspan="7" style="text-align:center; color:var(--text-muted);">
-            No hay canales registrados.
+            ${language.fragment("admin.no_channels_have_been_registered")}
           </td>
         </tr>`;
       if (focusedId) adminFocusFallback()?.focus();
@@ -1512,21 +1533,21 @@
         .map(contentLabel)
         .join(' + ') || '—';
       const slotText = channel.schedule_slots
-        ? `${channel.schedule_slots} franja(s)`
-        : 'Sin franjas';
+        ? t("admin.count_time_slots", { count: channel.schedule_slots })
+        : t("admin.no_time_slots");
       const tr = document.createElement('tr');
       tr.dataset.channelId = String(channel.id);
       tr.className = 'channel-row';
       tr.innerHTML = `
-        <td class="channel-drag-cell"><button type="button" class="channel-drag-handle" aria-label="Reordenar ${escapeHtml(channel.name)}" aria-describedby="channel-order-help" title="Reordenar"><span class="ui-icon" data-lucide="grip-vertical" aria-hidden="true"></span></button></td>
+        <td class="channel-drag-cell"><button type="button" class="channel-drag-handle" ${language.htmlAttribute("aria-label", "admin.reorder_channel", { channel: escapeHtml(channel.name) })} aria-describedby="channel-order-help" ${language.htmlAttribute("title", "admin.reorder")}><span class="ui-icon" data-lucide="grip-vertical" aria-hidden="true"></span></button></td>
         <td class="numeric-cell">${channel.id}</td>
-        <td><strong>${escapeHtml(channel.name)}</strong>${channel.sensitive_content ? ' <span class="badge-tag">Sensible</span>' : ''}</td>
+        <td><strong>${escapeHtml(channel.name)}</strong>${channel.sensitive_content ? ` <span class="badge-tag">${language.fragment("admin.sensitive")}</span>` : ''}</td>
         <td>${escapeHtml(channel.folder_name || channel.name)}</td>
         <td><span class="portable-status">Portable</span></td>
         <td>${escapeHtml(defaults)} <span class="text-muted">• ${escapeHtml(slotText)}</span></td>
         <td>
           <button type="button" class="btn-sm btn-outline btn-config-channel" data-channel-id="${channel.id}">
-            <span class="ui-icon" data-lucide="settings" aria-hidden="true"></span> Administrar
+            <span class="ui-icon" data-lucide="settings" aria-hidden="true"></span> ${language.fragment("admin.manage")}
           </button>
         </td>`;
       tbody.appendChild(tr);
@@ -1559,7 +1580,7 @@
       if (ids.length !== previous.length || ids.every((id, index) => id === previous[index])) return;
       channelOrderSaveInFlight = true;
       channelOrderRevision++;
-      status.textContent = 'Guardando orden de canales…';
+      language.text(status, "admin.saving_channel_order");
       try {
         const res = await fetch('/api/admin/channels/order', {
           method: 'PUT',
@@ -1570,15 +1591,15 @@
         if (handleAuthFailure(res)) return;
         if (!res.ok) {
           const data = await readResponseData(res);
-          throw new Error(getErrorMessage(data, 'No se pudo guardar el orden de los canales.'));
+          throw new Error(getErrorMessage(data, t("admin.could_not_save_the_channel_order")));
         }
         channelsCache = await res.json();
         populateDashboardChannelSelector(channelsCache, currentDashboardChannelId);
         renderLibrary();
-        status.textContent = 'Orden de canales guardado.';
+        language.text(status, "admin.channel_order_saved");
       } catch (err) {
         console.error('Error saving channel order:', err);
-        status.textContent = err.message || 'No se pudo guardar el orden de los canales.';
+        status.textContent = err.message || t("admin.could_not_save_the_channel_order");
       } finally {
         renderChannelsTable(channelsCache);
         channelOrderSaveInFlight = false;
@@ -1648,12 +1669,12 @@
   }
 
   const scheduleWeekdays = [
-    ['monday', 'Lun'], ['tuesday', 'Mar'], ['wednesday', 'Mié'], ['thursday', 'Jue'],
-    ['friday', 'Vie'], ['saturday', 'Sáb'], ['sunday', 'Dom'],
+    ['monday', "admin.mon"], ['tuesday', "admin.tue"], ['wednesday', "admin.wed"], ['thursday', "admin.thu"],
+    ['friday', "admin.fri"], ['saturday', "admin.sat"], ['sunday', "admin.sun"],
   ];
 
   function playbackModeLabel(mode) {
-    return mode === 'sequential' ? 'secuencial' : 'aleatorio';
+    return t(mode === 'sequential' ? 'ui.sequential' : 'ui.random');
   }
 
   function checkedProgrammingOptions(items, selectedValues, cssClass, valueKey, labelBuilder) {
@@ -1676,13 +1697,13 @@
       options.push(`
         <label class="schedule-filter-option schedule-filter-missing">
           <input type="checkbox" class="${cssClass}" value="${escapeHtml(value)}" checked />
-          <span>${escapeHtml(value)} <small>(no encontrado actualmente)</small></span>
+          <span>${escapeHtml(value)} <small>${language.fragment("admin.currently_unavailable")}</small></span>
         </label>`);
     });
 
     return options.length
       ? options.join('')
-      : '<span class="schedule-filter-empty">Sin contenido disponible.</span>';
+      : `<span class="schedule-filter-empty">${language.fragment("admin.no_content_available")}</span>`;
   }
 
   function normalizeSlotProgramming(data) {
@@ -1731,13 +1752,13 @@
 
   function scheduleModeOptions(selected) {
     const options = [
-      ['off', 'No emitir'],
-      ['all', 'Todo'],
-      ['only', 'Solo seleccionados'],
-      ['except', 'Todo excepto seleccionados'],
+      ['off', "admin.do_not_air"],
+      ['all', "admin.all"],
+      ['only', "admin.selected_only"],
+      ['except', "admin.all_except_selected"],
     ];
     return options.map(([value, label]) =>
-      `<option value="${value}" ${selected === value ? 'selected' : ''}>${label}</option>`
+      `<option value="${value}" ${selected === value ? 'selected' : ''}>${language.fragment(label)}</option>`
     ).join('');
   }
 
@@ -1781,49 +1802,49 @@
     row.innerHTML = `
       <div class="schedule-slot-main">
         <label class="schedule-time-field">
-          <span>Desde</span>
+          <span>${language.fragment("admin.from")}</span>
           <input class="schedule-start" type="time" required value="${escapeHtml(data.start || '18:00')}" />
         </label>
         <label class="schedule-time-field">
-          <span>Hasta</span>
+          <span>${language.fragment("admin.to")}</span>
           <input class="schedule-end" type="time" required value="${escapeHtml(data.end || '22:00')}" />
         </label>
         <div class="action-buttons">
-          <button type="button" class="btn-sm btn-outline schedule-move-up" title="Mover arriba">↑</button>
-          <button type="button" class="btn-sm btn-outline schedule-move-down" title="Mover abajo">↓</button>
-          <button type="button" class="btn-sm btn-danger schedule-remove">Eliminar</button>
+          <button type="button" class="btn-sm btn-outline schedule-move-up" ${language.htmlAttribute("title", "admin.move_up_2")}>↑</button>
+          <button type="button" class="btn-sm btn-outline schedule-move-down" ${language.htmlAttribute("title", "admin.move_down_2")}>↓</button>
+          <button type="button" class="btn-sm btn-danger schedule-remove">${language.fragment("admin.delete")}</button>
         </div>
       </div>
 
       <div class="schedule-slot-details">
         <div class="schedule-days-block">
-          <span class="schedule-detail-label">Días</span>
+          <span class="schedule-detail-label">${language.fragment("ui.days")}</span>
           <div class="schedule-days">
             ${scheduleWeekdays.map(([value, label]) => `
               <label class="schedule-day">
                 <input type="checkbox" class="schedule-day-input" value="${value}" ${selectedDays.has(value) ? 'checked' : ''} />
-                <span>${label}</span>
+                <span>${language.fragment(label)}</span>
               </label>`).join('')}
           </div>
-          <small class="text-muted">En una franja que cruza medianoche, los días indican cuándo comienza la franja.</small>
+          <small class="text-muted">${language.fragment("admin.for_time_slots_that_cross_midnight_choose")}</small>
         </div>
 
         <div class="schedule-programming-panel">
           <div class="schedule-programming-heading">
-            <span class="schedule-detail-label">Programación de esta franja</span>
-            <small class="text-muted">Cada tipo usa una sola regla. No existen combinaciones contradictorias de incluir y excluir.</small>
+            <span class="schedule-detail-label">${language.fragment("admin.time_slot_schedule")}</span>
+            <small class="text-muted">${language.fragment("admin.each_content_type_uses_one_inclusion_or")}</small>
           </div>
 
           <div class="schedule-programming-grid">
             <div class="schedule-program-card">
               <label class="schedule-program-mode">
-                <span>Series</span>
+                <span>${language.fragment("ui.series")}</span>
                 <select class="schedule-series-mode">
                   ${scheduleModeOptions(programming.series.mode)}
                 </select>
               </label>
               <div class="schedule-series-selection">
-                <small class="text-muted">Marca las series a las que se aplica la regla elegida.</small>
+                <small class="text-muted">${language.fragment("admin.select_the_series_covered_by_this_rule")}</small>
                 <div class="schedule-filter-list">
                   ${checkedProgrammingOptions(series, programming.series.items, 'schedule-series-item', 'relative_dir', (item) => item.name)}
                 </div>
@@ -1832,22 +1853,22 @@
 
             <div class="schedule-program-card">
               <label class="schedule-program-mode">
-                <span>Películas</span>
+                <span>${language.fragment("ui.movies")}</span>
                 <select class="schedule-movies-mode">
                   ${scheduleModeOptions(programming.movies.mode)}
                 </select>
               </label>
               <div class="schedule-movies-selection">
-                <small class="text-muted">La misma regla se aplica a las franquicias y películas sueltas seleccionadas.</small>
+                <small class="text-muted">${language.fragment("admin.the_same_rule_applies_to_selected_franchises")}</small>
                 <div class="schedule-filter-columns">
                   <div>
-                    <span class="schedule-detail-label">Franquicias</span>
+                    <span class="schedule-detail-label">${language.fragment("admin.franchises")}</span>
                     <div class="schedule-filter-list">
                       ${checkedProgrammingOptions(franchises, programming.movies.franchises, 'schedule-franchise-item', 'relative_dir', (item) => item.name)}
                     </div>
                   </div>
                   <div>
-                    <span class="schedule-detail-label">Películas sueltas</span>
+                    <span class="schedule-detail-label">${language.fragment("ui.standalone_movies")}</span>
                     <div class="schedule-filter-list">
                       ${checkedProgrammingOptions(looseMovies, programming.movies.movies, 'schedule-movie-item', 'relative_path', (item) => item.name)}
                     </div>
@@ -1859,14 +1880,14 @@
 
           <div class="schedule-weight-grid schedule-slot-weights">
             <label>
-              <span>Peso de Series</span>
+              <span>${language.fragment("admin.series_weight")}</span>
               <input class="schedule-weight-series" type="number" min="1" max="1000" step="1" value="${Number(data.weights?.series || 1)}" />
             </label>
             <label>
-              <span>Peso de Películas</span>
+              <span>${language.fragment("admin.movie_weight")}</span>
               <input class="schedule-weight-movies" type="number" min="1" max="1000" step="1" value="${Number(data.weights?.movies || 1)}" />
             </label>
-            <small class="text-muted schedule-weight-help">Los pesos solo se usan cuando Series y Películas están habilitadas simultáneamente.</small>
+            <small class="text-muted schedule-weight-help">${language.fragment("admin.weights_apply_when_both_series_and_movies")}</small>
           </div>
         </div>
       </div>`;
@@ -1885,7 +1906,7 @@
     if (rows.length === 0 && !existingEmpty) {
       const empty = document.createElement('div');
       empty.className = 'schedule-empty';
-      empty.textContent = 'Sin franjas: el canal usará la programación predeterminada durante todo el día.';
+      language.text(empty, "admin.with_no_time_slots_this_channel_uses");
       container.appendChild(empty);
     } else if (rows.length > 0 && existingEmpty) {
       existingEmpty.remove();
@@ -1911,13 +1932,13 @@
               <div class="portable-config-item">
                 <div class="portable-config-summary">
                   <strong>${escapeHtml(item.name)}</strong>
-                  <span class="portable-config-meta">${Number(item.episode_count || 0)} episodio(s)</span>
-                  <span class="portable-config-rule">${perAiring} por emisión • ${escapeHtml(startModeLabel(mode))} • ${escapeHtml(playbackModeLabel(playback))} • peso ${weight}</span>
+                  <span class="portable-config-meta">${language.fragment("admin.count_episodes", { count: Number(item.episode_count || 0) })}</span>
+                  <span class="portable-config-rule">${language.fragment("admin.value1_per_airing_value2_value3_weight_value4", { value1: perAiring, value2: escapeHtml(startModeLabel(mode)), value3: escapeHtml(playbackModeLabel(playback)), value4: weight })}</span>
                 </div>
-                <button type="button" class="btn-sm btn-outline btn-config-series" data-relative-dir="${escapeHtml(item.relative_dir)}">Configurar</button>
+                <button type="button" class="btn-sm btn-outline btn-config-series" data-relative-dir="${escapeHtml(item.relative_dir)}">${language.fragment("ui.configure")}</button>
               </div>`;
           }).join('')
-        : '<div class="schedule-empty">Este canal todavía no contiene series.</div>';
+        : `<div class="schedule-empty">${language.fragment("admin.this_channel_has_no_series_yet")}</div>`;
     }
 
     if (franchiseContainer) {
@@ -1930,13 +1951,13 @@
               <div class="portable-config-item">
                 <div class="portable-config-summary">
                   <strong>${escapeHtml(item.name)}</strong>
-                  <span class="portable-config-meta">Carpeta: ${escapeHtml(item.folder_name)} • ${Number(item.movie_count || 0)} película(s)</span>
-                  <span class="portable-config-rule">${escapeHtml(playbackModeLabel(playback))} • peso ${weight}</span>
+                  <span class="portable-config-meta">${language.fragment("admin.folder_value1_value2_movies", { value1: escapeHtml(item.folder_name), value2: Number(item.movie_count || 0) })}</span>
+                  <span class="portable-config-rule">${language.fragment("admin.value1_weight_value2", { value1: escapeHtml(playbackModeLabel(playback)), value2: weight })}</span>
                 </div>
-                <button type="button" class="btn-sm btn-outline btn-config-franchise" data-relative-dir="${escapeHtml(item.relative_dir)}">Configurar</button>
+                <button type="button" class="btn-sm btn-outline btn-config-franchise" data-relative-dir="${escapeHtml(item.relative_dir)}">${language.fragment("ui.configure")}</button>
               </div>`;
           }).join('')
-        : '<div class="schedule-empty">Este canal no contiene franquicias de películas.</div>';
+        : `<div class="schedule-empty">${language.fragment("admin.this_channel_has_no_movie_franchises")}</div>`;
     }
 
     const looseMovies = Array.isArray(configData.loose_movie_items) ? configData.loose_movie_items : [];
@@ -1949,15 +1970,15 @@
                 <small>${escapeHtml(item.relative_path)}</small>
               </span>
               <span class="loose-movie-weight-control">
-                Peso
+                ${language.fragment("admin.weight")}
                 <input type="number" class="config-loose-movie-weight" data-relative-path="${escapeHtml(item.relative_path)}" min="1" max="1000" step="1" value="${Number(item.weight || 1)}" />
               </span>
             </label>`).join('')
-        : '<div class="schedule-empty">No hay películas sueltas en este canal.</div>';
+        : `<div class="schedule-empty">${language.fragment("admin.this_channel_has_no_standalone_movies")}</div>`;
     }
     if (looseMoviesText) {
       looseMoviesText.textContent = looseMovies.length
-        ? 'El peso de cada película suelta se guarda en channel.yaml. Se aplica cuando compite con otras películas o franquicias.'
+        ? t("admin.each_standalone_movie_s_weight_is_stored")
         : '';
     }
 
@@ -2003,12 +2024,12 @@
     form.reset();
     document.getElementById('config-channel-id').value = '';
     const channel = channelsCache.find((item) => Number(item.id) === Number(channelId));
-    document.getElementById('config-channel-name').textContent = channel?.name || 'Cargando…';
-    document.getElementById('config-series-list').innerHTML = '<div class="schedule-empty">Cargando series…</div>';
-    document.getElementById('config-franchises-list').innerHTML = '<div class="schedule-empty">Cargando franquicias…</div>';
-    document.getElementById('config-loose-movies-list').innerHTML = '<div class="schedule-empty">Cargando películas…</div>';
+    document.getElementById('config-channel-name').textContent = channel?.name || t("admin.loading");
+    document.getElementById('config-series-list').innerHTML = `<div class="schedule-empty">${language.fragment("admin.loading_series")}</div>`;
+    document.getElementById('config-franchises-list').innerHTML = `<div class="schedule-empty">${language.fragment("admin.loading_franchises")}</div>`;
+    document.getElementById('config-loose-movies-list').innerHTML = `<div class="schedule-empty">${language.fragment("admin.loading_movies")}</div>`;
     document.getElementById('config-loose-movies').textContent = '';
-    document.getElementById('schedule-slots-container').innerHTML = '<div class="schedule-empty">Cargando horario…</div>';
+    document.getElementById('schedule-slots-container').innerHTML = `<div class="schedule-empty">${language.fragment("admin.loading_schedule")}</div>`;
     setPortableConfigError('config-channel-error');
     document.getElementById('config-channel-success')?.classList.add('hidden');
     showAdminDialog(modal, opener);
@@ -2021,13 +2042,13 @@
       if (handleAuthFailure(res)) return;
       const data = await readResponseData(res);
       if (requestId !== channelConfigurationRequest || !modal.open) return;
-      if (!res.ok) throw new Error(getErrorMessage(data, 'No se pudo cargar la configuración del canal.'));
+      if (!res.ok) throw new Error(getErrorMessage(data, t("admin.could_not_load_the_channel_settings")));
       renderChannelConfiguration(data);
       form.inert = false;
       save.disabled = false;
     } catch (err) {
       if (requestId !== channelConfigurationRequest || !modal.open) return;
-      setPortableConfigError('config-channel-error', err.message || 'No se pudo cargar la configuración del canal.');
+      setPortableConfigError('config-channel-error', err.message || t("admin.could_not_load_the_channel_settings"));
     }
   }
 
@@ -2082,13 +2103,13 @@
     if (document.getElementById('config-default-series').checked) defaultContent.push('series');
     if (document.getElementById('config-default-movies').checked) defaultContent.push('movies');
     if (!defaultContent.length) {
-      throw new Error('La programación predeterminada debe permitir series, películas o ambas.');
+      throw new Error(t("admin.the_default_schedule_must_allow_series_movies"));
     }
     const defaultSeriesWeight = Number(document.getElementById('config-default-weight-series').value);
     const defaultMoviesWeight = Number(document.getElementById('config-default-weight-movies').value);
     if (!Number.isInteger(defaultSeriesWeight) || defaultSeriesWeight < 1 || defaultSeriesWeight > 1000 ||
         !Number.isInteger(defaultMoviesWeight) || defaultMoviesWeight < 1 || defaultMoviesWeight > 1000) {
-      throw new Error('Los pesos predeterminados deben ser enteros entre 1 y 1000.');
+      throw new Error(t("admin.default_weights_must_be_whole_numbers_from"));
     }
 
     const slots = [];
@@ -2104,20 +2125,20 @@
       const seriesWeight = Number(row.querySelector('.schedule-weight-series')?.value || 1);
       const moviesWeight = Number(row.querySelector('.schedule-weight-movies')?.value || 1);
 
-      if (!start || !end) throw new Error(`Completa la hora de inicio y fin de la franja ${index + 1}.`);
-      if (!days.length) throw new Error(`La franja ${index + 1} debe aplicarse al menos a un día.`);
+      if (!start || !end) throw new Error(t("admin.enter_the_start_and_end_times_for", { slot: index + 1 }));
+      if (!days.length) throw new Error(t("admin.time_slot_slot_must_apply_to_at", { slot: index + 1 }));
       if (seriesMode === 'off' && moviesMode === 'off') {
-        throw new Error(`La franja ${index + 1} debe emitir Series, Películas o ambas.`);
+        throw new Error(t("admin.time_slot_slot_must_allow_series_movies", { slot: index + 1 }));
       }
       if (['only', 'except'].includes(seriesMode) && !seriesItems.length) {
-        throw new Error(`Selecciona al menos una serie para la regla de Series de la franja ${index + 1}.`);
+        throw new Error(t("admin.select_at_least_one_series_for_the", { slot: index + 1 }));
       }
       if (['only', 'except'].includes(moviesMode) && !franchiseItems.length && !movieItems.length) {
-        throw new Error(`Selecciona al menos una franquicia o película para la regla de Películas de la franja ${index + 1}.`);
+        throw new Error(t("admin.select_at_least_one_franchise_or_movie", { slot: index + 1 }));
       }
       if (!Number.isInteger(seriesWeight) || seriesWeight < 1 || seriesWeight > 1000 ||
           !Number.isInteger(moviesWeight) || moviesWeight < 1 || moviesWeight > 1000) {
-        throw new Error(`Los pesos de la franja ${index + 1} deben ser enteros entre 1 y 1000.`);
+        throw new Error(t("admin.weights_for_time_slot_slot_must_be", { slot: index + 1 }));
       }
 
       slots.push({
@@ -2153,7 +2174,7 @@
       const weight = Number(input.value);
       if (!relativePath) return;
       if (!Number.isInteger(weight) || weight < 1 || weight > 1000) {
-        throw new Error(`El peso de “${relativePath}” debe ser un entero entre 1 y 1000.`);
+        throw new Error(t("admin.the_weight_for_value1_must_be_a", { value1: relativePath }));
       }
       result[relativePath] = weight;
     });
@@ -2175,11 +2196,11 @@
       document.getElementById('config-channel-success')?.classList.add('hidden');
 
       if (!Number.isInteger(channelId) || channelId <= 0) {
-        setPortableConfigError('config-channel-error', 'ID de canal inválido.');
+        setPortableConfigError('config-channel-error', t("admin.invalid_channel_id"));
         return;
       }
       if (!name) {
-        setPortableConfigError('config-channel-error', 'El nombre del canal no puede estar vacío.');
+        setPortableConfigError('config-channel-error', t("admin.channel_name_is_required"));
         return;
       }
 
@@ -2209,7 +2230,7 @@
         });
         if (handleAuthFailure(res)) return;
         const data = await readResponseData(res);
-        if (!res.ok) throw new Error(getErrorMessage(data, 'No se pudo guardar la configuración del canal.'));
+        if (!res.ok) throw new Error(getErrorMessage(data, t("admin.could_not_save_the_channel_settings")));
 
         if (requestId === channelConfigurationRequest && dialog.open) {
           renderChannelConfiguration(data);
@@ -2219,7 +2240,7 @@
         await loadSelectedChannelState();
       } catch (err) {
         if (requestId === channelConfigurationRequest && dialog.open) {
-          setPortableConfigError('config-channel-error', err.message || 'No se pudo guardar la configuración del canal.');
+          setPortableConfigError('config-channel-error', err.message || t("admin.could_not_save_the_channel_settings"));
         }
       } finally {
         if (submitButton && requestId === channelConfigurationRequest) submitButton.disabled = false;
@@ -2237,7 +2258,7 @@
     document.getElementById('config-series-relative-dir').value = item.relative_dir;
     document.getElementById('config-series-name').textContent = item.name;
     document.getElementById('config-series-display-name').value = cfg.name || item.name;
-    document.getElementById('config-series-meta').textContent = `${Number(item.episode_count || 0)} episodio(s) detectado(s)`;
+    language.text(document.getElementById('config-series-meta'), "admin.count_episodes_detected", { count: Number(item.episode_count || 0) });
     document.getElementById('config-series-episodes-per-airing').value = Number(cfg.episodes_per_airing || 1);
     document.getElementById('config-series-start-mode').value = cfg.start_episode?.mode || 'any';
     document.getElementById('config-series-playback-mode').value = cfg.playback?.mode || 'random';
@@ -2261,20 +2282,20 @@
       setPortableConfigError('config-series-error');
 
       if (!displayName) {
-        setPortableConfigError('config-series-error', 'El nombre visible de la serie es obligatorio.');
+        setPortableConfigError('config-series-error', t("admin.series_display_name_is_required"));
         return;
       }
 
       if (!Number.isInteger(episodesPerAiring) || episodesPerAiring < 1 || episodesPerAiring > 100) {
-        setPortableConfigError('config-series-error', 'Episodios por emisión debe estar entre 1 y 100.');
+        setPortableConfigError('config-series-error', t("admin.episodes_per_airing_must_be_between_1"));
         return;
       }
       if (!['random', 'sequential'].includes(playbackMode)) {
-        setPortableConfigError('config-series-error', 'Modo de reproducción inválido.');
+        setPortableConfigError('config-series-error', t("admin.invalid_playback_mode"));
         return;
       }
       if (!Number.isInteger(selectionWeight) || selectionWeight < 1 || selectionWeight > 1000) {
-        setPortableConfigError('config-series-error', 'El peso debe estar entre 1 y 1000.');
+        setPortableConfigError('config-series-error', t("admin.weight_must_be_between_1_and_1000"));
         return;
       }
 
@@ -2298,14 +2319,14 @@
         });
         if (handleAuthFailure(res)) return;
         const data = await readResponseData(res);
-        if (!res.ok) throw new Error(getErrorMessage(data, 'No se pudo guardar la configuración de la serie.'));
+        if (!res.ok) throw new Error(getErrorMessage(data, t("admin.could_not_save_the_series_settings")));
 
         activeChannelConfiguration = data;
         renderPortableContentLists(data);
         closeAdminDialog(document.getElementById('modal-config-series'));
         await loadSelectedChannelState();
       } catch (err) {
-        setPortableConfigError('config-series-error', err.message || 'No se pudo guardar la configuración de la serie.');
+        setPortableConfigError('config-series-error', err.message || t("admin.could_not_save_the_series_settings"));
       } finally {
         if (submitButton) submitButton.disabled = false;
       }
@@ -2320,7 +2341,7 @@
     document.getElementById('config-franchise-channel-id').value = activeChannelConfiguration.channel_id;
     document.getElementById('config-franchise-relative-dir').value = item.relative_dir;
     document.getElementById('config-franchise-title-name').textContent = item.name;
-    document.getElementById('config-franchise-meta').textContent = `${Number(item.movie_count || 0)} película(s) • carpeta ${item.folder_name}`;
+    language.text(document.getElementById('config-franchise-meta'), "admin.value1_movies_folder_value2", { value1: Number(item.movie_count || 0), value2: item.folder_name });
     document.getElementById('config-franchise-name').value = item.config?.name || item.name;
     document.getElementById('config-franchise-playback-mode').value = item.config?.playback?.mode || 'random';
     document.getElementById('config-franchise-selection-weight').value = Number(item.config?.selection_weight || 1);
@@ -2341,15 +2362,15 @@
       setPortableConfigError('config-franchise-error');
 
       if (!name) {
-        setPortableConfigError('config-franchise-error', 'El nombre de la franquicia no puede estar vacío.');
+        setPortableConfigError('config-franchise-error', t("admin.franchise_name_is_required"));
         return;
       }
       if (!['random', 'sequential'].includes(playbackMode)) {
-        setPortableConfigError('config-franchise-error', 'Modo de reproducción inválido.');
+        setPortableConfigError('config-franchise-error', t("admin.invalid_playback_mode"));
         return;
       }
       if (!Number.isInteger(selectionWeight) || selectionWeight < 1 || selectionWeight > 1000) {
-        setPortableConfigError('config-franchise-error', 'El peso debe estar entre 1 y 1000.');
+        setPortableConfigError('config-franchise-error', t("admin.weight_must_be_between_1_and_1000"));
         return;
       }
 
@@ -2371,7 +2392,7 @@
         });
         if (handleAuthFailure(res)) return;
         const data = await readResponseData(res);
-        if (!res.ok) throw new Error(getErrorMessage(data, 'No se pudo guardar la franquicia.'));
+        if (!res.ok) throw new Error(getErrorMessage(data, t("admin.could_not_save_the_franchise")));
 
         activeChannelConfiguration = data;
         renderPortableContentLists(data);
@@ -2379,7 +2400,7 @@
         await loadLibrary();
         await loadSelectedChannelState();
       } catch (err) {
-        setPortableConfigError('config-franchise-error', err.message || 'No se pudo guardar la franquicia.');
+        setPortableConfigError('config-franchise-error', err.message || t("admin.could_not_save_the_franchise"));
       } finally {
         if (submitButton) submitButton.disabled = false;
       }
@@ -2387,16 +2408,16 @@
   }
 
   // =========================================================
-  // 3. GESTIÓN DE USUARIOS
+  // 3. USER MANAGEMENT
   // =========================================================
 
   async function accountRequest(url, options) {
     const response = await fetch('/api/admin' + url, options);
-    if (handleAuthFailure(response)) throw new Error('La sesión ha terminado.');
+    if (handleAuthFailure(response)) throw new Error(t("admin.your_session_has_ended"));
     if (response.status === 204) return;
     const data = await response.json();
     if (!response.ok) {
-      throw new Error(typeof data.detail === 'string' ? data.detail : 'Revisa los valores e inténtalo de nuevo.');
+      throw new Error(typeof data.detail === 'string' ? data.detail : t("admin.check_the_values_and_try_again"));
     }
     return data;
   }
@@ -2419,7 +2440,7 @@
   document.getElementById('btn-account-policy').addEventListener('click', async (event) => {
     showAdminDialog(policyModal, event.currentTarget);
     policySave.disabled = true;
-    policyStatus.textContent = 'Cargando…';
+    language.text(policyStatus, "admin.loading");
     try {
       const policy = await accountRequest('/account-policy');
       const minutes = policy.idle_minutes;
@@ -2428,8 +2449,7 @@
       idleAmount.value = minutes === null ? 1 : minutes / Number(unit);
       updateIdleInput();
       passwordMinimum.value = policy.min_password_length;
-      document.getElementById('account-absolute-limit').textContent =
-        `Duración máxima: ${policy.absolute_days} días.`;
+      language.text(document.getElementById('account-absolute-limit'), "admin.maximum_duration_value1_days", { value1: policy.absolute_days });
       policyStatus.textContent = '';
       policySave.disabled = false;
     } catch (err) {
@@ -2450,7 +2470,7 @@
           min_password_length: Number(passwordMinimum.value),
         }),
       });
-      policyStatus.textContent = 'Cambios guardados.';
+      language.text(policyStatus, "admin.changes_saved");
     } catch (err) {
       policyStatus.textContent = err.message;
     } finally {
@@ -2465,33 +2485,33 @@
   let sessionsRequest = 0;
 
   function browserLabel(agent) {
-    if (!agent) return 'Navegador desconocido';
-    if (/smart-tv|smarttv|tizen|webos|hbbtv/i.test(agent)) return 'Televisor';
+    if (!agent) return t("admin.unknown_browser");
+    if (/smart-tv|smarttv|tizen|webos|hbbtv/i.test(agent)) return t("admin.tv");
     if (/Edg\//.test(agent)) return 'Edge';
     if (/Firefox\//.test(agent)) return 'Firefox';
     if (/Android/.test(agent)) return 'Android';
     if (/Chrome\//.test(agent)) return 'Chrome';
     if (/Safari\//.test(agent)) return 'Safari';
-    return 'Otro navegador';
+    return t("admin.other_browser");
   }
 
   async function showUserSessions(user, opener) {
     const requestId = ++sessionsRequest;
     const url = `/users/${user.id}/sessions`;
-    document.getElementById('user-sessions-title').textContent = `Sesiones de ${user.username}`;
+    language.text(document.getElementById('user-sessions-title'), "admin.sessions_for_username", { username: user.username });
     sessionsList.replaceChildren();
-    sessionsStatus.textContent = 'Cargando…';
+    language.text(sessionsStatus, "admin.loading");
     showAdminDialog(sessionsModal, opener);
     revokeAll.disabled = true;
     try {
       const sessions = await accountRequest(url);
       if (requestId !== sessionsRequest || !sessionsModal.open) return;
-      sessionsStatus.textContent = sessions.length ? '' : 'Sin sesiones activas.';
+      language.show(sessionsStatus, sessions.length ? '' : { key: "admin.no_active_sessions" });
 
       async function revoke(target) {
         const closesCurrent = target ? target.current : sessions.some((session) => session.current);
-        const prompt = target ? '¿Cerrar esta sesión?' : '¿Cerrar todas las sesiones de esta cuenta?';
-        if (!await confirmAdminAction(closesCurrent ? prompt + ' También saldrás del panel.' : prompt, 'Cerrar sesión')) return;
+        const prompt = target ? t("admin.end_this_session") : t("admin.end_all_sessions_for_this_account");
+        if (!await confirmAdminAction(closesCurrent ? prompt + t("admin.you_will_also_be_signed_out_of") : prompt, t("ui.sign_out_2"))) return;
         const buttons = [revokeAll, ...sessionsList.querySelectorAll('button')];
         buttons.forEach((button) => { button.disabled = true; });
         try {
@@ -2511,16 +2531,16 @@
         const item = document.createElement('li');
         const info = document.createElement('div');
         const label = document.createElement('strong');
-        label.textContent = browserLabel(session.user_agent) + (session.current ? ' · Esta sesión' : '');
+        label.textContent = browserLabel(session.user_agent) + (session.current ? t("admin.this_session") : '');
         const start = document.createElement('small');
-        start.textContent = 'Inicio: ' + formatDate(session.created_at);
+        start.textContent = t("admin.started") + formatDate(session.created_at);
         const activity = document.createElement('small');
-        activity.textContent = 'Última actividad: ' + (session.last_activity_at ? formatDate(session.last_activity_at) : 'Sin registro');
+        activity.textContent = t("admin.last_activity") + (session.last_activity_at ? formatDate(session.last_activity_at) : t("admin.unknown_2"));
         info.append(label, start, activity);
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'btn-sm btn-outline';
-        button.textContent = 'Cerrar sesión';
+        language.text(button, "ui.sign_out_2");
         button.addEventListener('click', () => revoke(session));
         item.append(info, button);
         sessionsList.append(item);
@@ -2573,7 +2593,7 @@
               colspan="7"
               style="text-align:center; color:var(--text-muted);"
             >
-              No hay usuarios registrados.
+              ${language.fragment("admin.no_registered_users")}
             </td>
           </tr>
         `;
@@ -2603,7 +2623,7 @@
             </strong>
             ${
               isSelf
-                ? ' <span class="badge-self">(Tú)</span>'
+                ? ` <span class="badge-self">${language.fragment("admin.you")}</span>`
                 : ''
             }
           </td>
@@ -2626,7 +2646,7 @@
                     : ''
                 }
               >
-                user
+                ${language.fragment("admin.viewer_role")}
               </option>
 
               <option
@@ -2637,7 +2657,7 @@
                     : ''
                 }
               >
-                admin
+                ${language.fragment("admin.administrator_role")}
               </option>
             </select>
           </td>
@@ -2652,26 +2672,22 @@
             >
               ${
                 u.is_active
-                  ? 'Activo'
-                  : 'Inactivo'
+                  ? language.fragment("admin.active")
+                  : language.fragment("admin.inactive")
               }
             </span>
           </td>
 
           <td class="text-muted">
-            ${formatDate(
-              u.created_at
-            )}
+            ${dateMarkup(u.created_at)}
           </td>
 
           <td>
-            ${formatDate(
-              u.last_login_at
-            )}
+            ${dateMarkup(u.last_login_at)}
           </td>
 
           <td class="action-buttons">
-            <button class="btn-sm btn-outline btn-user-sessions" type="button" data-user-id="${u.id}">Sesiones</button>
+            <button class="btn-sm btn-outline btn-user-sessions" type="button" data-user-id="${u.id}">${language.fragment("ui.sessions")}</button>
 
             <button
               class="btn-sm btn-outline btn-toggle-active"
@@ -2685,8 +2701,8 @@
             >
               ${
                 u.is_active
-                  ? 'Desactivar'
-                  : 'Activar'
+                  ? language.fragment("admin.disable")
+                  : language.fragment("admin.enable")
               }
             </button>
 
@@ -2697,7 +2713,7 @@
                 u.username
               )}"
             >
-              <span class="ui-icon" data-lucide="key-round" aria-hidden="true"></span> Reset Pass
+              <span class="ui-icon" data-lucide="key-round" aria-hidden="true"></span> ${language.fragment("admin.reset_password")}
             </button>
 
             ${
@@ -2710,7 +2726,7 @@
                       u.username
                     )}"
                   >
-                    <span class="ui-icon" data-lucide="trash-2" aria-hidden="true"></span> Eliminar
+                    <span class="ui-icon" data-lucide="trash-2" aria-hidden="true"></span> ${language.fragment("admin.delete")}
                   </button>
                 `
                 : ''
@@ -2783,7 +2799,7 @@
                 alert(
                   getErrorMessage(
                     data,
-                    'Error al actualizar el rol.'
+                    t("admin.could_not_update_the_role_2")
                   )
                 );
 
@@ -2791,12 +2807,12 @@
               }
             } catch (err) {
               console.error(
-                'Error actualizando rol:',
+                t("admin.could_not_update_the_role"),
                 err
               );
 
               alert(
-                'Error de conexión al actualizar el rol.'
+                t("admin.connection_error_while_updating_the_role")
               );
 
               await loadUsers();
@@ -2852,7 +2868,7 @@
                 const restoreFocus = document.activeElement === btn;
                 await loadUsers();
                 if (restoreFocus && document.activeElement === document.body) adminFocusFallback()?.focus();
-                document.getElementById('users-feedback').textContent = 'Usuario eliminado.';
+                language.text(document.getElementById('users-feedback'), "admin.user_deleted");
                 await loadDashboardStats();
               } else {
                 const data =
@@ -2863,18 +2879,18 @@
                 alert(
                   getErrorMessage(
                     data,
-                    'Error al cambiar el estado del usuario.'
+                    t("admin.could_not_change_the_user_s_status_2")
                   )
                 );
               }
             } catch (err) {
               console.error(
-                'Error cambiando estado del usuario:',
+                t("admin.could_not_change_the_user_s_status"),
                 err
               );
 
               alert(
-                'Error de conexión.'
+                t("admin.connection_error")
               );
             }
           }
@@ -2894,10 +2910,9 @@
             ).value =
               btn.dataset.userId;
 
-            document.getElementById(
+            language.text(document.getElementById(
               'reset-target-user-label'
-            ).textContent =
-              `Usuario: ${btn.dataset.username}`;
+            ), "admin.user_username", { username: btn.dataset.username });
 
             document.getElementById(
               'reset-new-password'
@@ -2931,7 +2946,7 @@
               btn.dataset.username;
 
             if (!await confirmAdminAction(
-              `Se eliminará permanentemente la cuenta «${username}».`, 'Eliminar usuario', btn
+              t("admin.the_account_username_will_be_permanently_deleted", { username: username }), t("admin.delete_user"), btn
             )) return;
 
             try {
@@ -2966,18 +2981,18 @@
                 alert(
                   getErrorMessage(
                     data,
-                    'Error al eliminar el usuario.'
+                    t("admin.could_not_delete_the_user_2")
                   )
                 );
               }
             } catch (err) {
               console.error(
-                'Error eliminando usuario:',
+                t("admin.could_not_delete_the_user"),
                 err
               );
 
               alert(
-                'Error de conexión.'
+                t("admin.connection_error")
               );
             }
           }
@@ -3003,8 +3018,8 @@
 
     if (isViewer && help) {
       help.textContent = groupsCache.length
-        ? 'Los espectadores deben pertenecer a un grupo.'
-        : 'No hay grupos disponibles. Crea un grupo de acceso antes de crear un espectador.';
+        ? t("ui.viewers_must_belong_to_a_group")
+        : t("admin.create_an_access_group_before_creating_a_2");
     }
   }
 
@@ -3013,10 +3028,10 @@
     if (!groupSelect) return;
 
     if (!groupsCache.length) {
-      groupSelect.innerHTML = '<option value="">No hay grupos disponibles</option>';
+      groupSelect.innerHTML = `<option value="">${language.fragment("admin.no_groups_available")}</option>`;
     } else {
       groupSelect.innerHTML = [
-        '<option value="">Selecciona un grupo...</option>',
+        `<option value="">${language.fragment("admin.select_a_group")}</option>`,
         ...groupsCache.map((group) =>
           `<option value="${group.id}">${escapeHtml(group.name)}</option>`
         ),
@@ -3089,8 +3104,8 @@
         if (role !== 'admin' && !groupId) {
           if (errBox) {
             errBox.textContent = groupsCache.length
-              ? 'Selecciona un grupo de acceso para el espectador.'
-              : 'Debes crear un grupo de acceso antes de crear un espectador.';
+              ? t("admin.select_an_access_group_for_the_viewer")
+              : t("admin.create_an_access_group_before_creating_a");
             errBox.classList.remove('hidden');
           }
           return;
@@ -3133,7 +3148,7 @@
               errBox.textContent =
                 getErrorMessage(
                   data,
-                  'Error al crear usuario.'
+                  t("admin.could_not_create_the_user_2")
                 );
 
               errBox.classList.remove(
@@ -3151,13 +3166,12 @@
           await loadDashboardStats();
         } catch (err) {
           console.error(
-            'Error creando usuario:',
+            t("admin.could_not_create_the_user"),
             err
           );
 
           if (errBox) {
-            errBox.textContent =
-              'Error de conexión.';
+            language.text(errBox, "admin.connection_error");
 
             errBox.classList.remove(
               'hidden'
@@ -3235,7 +3249,7 @@
               errBox.textContent =
                 getErrorMessage(
                   data,
-                  'Error al restablecer contraseña.'
+                  t("admin.could_not_reset_the_password")
                 );
 
               errBox.classList.remove(
@@ -3247,16 +3261,15 @@
           }
 
           closeAdminDialog(document.getElementById('modal-reset-password'));
-          document.getElementById('users-feedback').textContent = 'Contraseña actualizada.';
+          language.text(document.getElementById('users-feedback'), "admin.password_updated");
         } catch (err) {
           console.error(
-            'Error restableciendo contraseña:',
+            t("admin.could_not_reset_the_password_2"),
             err
           );
 
           if (errBox) {
-            errBox.textContent =
-              'Error de conexión.';
+            language.text(errBox, "admin.connection_error");
 
             errBox.classList.remove(
               'hidden'
@@ -3268,7 +3281,7 @@
   }
 
   // =========================================================
-  // 3.5 OPTIMIZACIÓN DE BIBLIOTECA
+  // 3.5 LIBRARY OPTIMIZATION
   // =========================================================
 
   const processingPrioritySelect = document.getElementById('processing-priority');
@@ -3278,13 +3291,14 @@
   let processingPriorityStatusTimer = null;
 
   const processingPriorityDescriptions = {
-    low: 'Protege la emisión · 1 CPU lógica',
-    normal: 'Equilibrio · hasta 2 CPU lógicas',
-    high: 'Máxima velocidad · CPU disponible',
+    low: "ui.protects_playback_1_logical_cpu",
+    normal: "admin.balanced_up_to_2_logical_cpus",
+    high: "admin.maximum_speed_available_cpu_capacity",
   };
 
   function processingPriorityLabel(priority) {
-    return { low: 'baja', normal: 'normal', high: 'alta' }[priority] || priority || '—';
+    const key = { low: 'ui.low', normal: 'ui.normal', high: 'ui.high' }[priority];
+    return key ? t(key) : priority || '—';
   }
 
   function setProcessingPriorityStatus(message, tone = '') {
@@ -3306,7 +3320,9 @@
     savedProcessingPriority = priority;
     if (processingPrioritySelect) processingPrioritySelect.value = priority;
     if (processingPriorityDescription) {
-      processingPriorityDescription.textContent = processingPriorityDescriptions[priority] || profile.description || '';
+      const key = processingPriorityDescriptions[priority];
+      if (key) language.text(processingPriorityDescription, key);
+      else processingPriorityDescription.textContent = profile.description || '';
     }
   }
 
@@ -3315,11 +3331,11 @@
       const res = await fetch('/api/admin/library/processing/priority', { credentials: 'same-origin' });
       if (handleAuthFailure(res)) return;
       const profile = await readResponseData(res);
-      if (!res.ok) throw new Error(getErrorMessage(profile, 'No se pudo cargar la prioridad de procesamiento.'));
+      if (!res.ok) throw new Error(getErrorMessage(profile, t("admin.could_not_load_the_processing_priority")));
       renderProcessingPriority(profile);
     } catch (err) {
       console.error('Error loading media processing priority:', err);
-      setProcessingPriorityStatus('No se pudo cargar', 'error');
+      setProcessingPriorityStatus(t("admin.could_not_load"), 'error');
     }
   }
 
@@ -3327,7 +3343,7 @@
     if (!processingPrioritySelect) return;
     const requestedPriority = processingPrioritySelect.value;
     processingPrioritySelect.disabled = true;
-    setProcessingPriorityStatus('Guardando…');
+    setProcessingPriorityStatus(t("admin.saving"));
     try {
       const res = await fetch('/api/admin/library/processing/priority', {
         method: 'PUT',
@@ -3337,16 +3353,16 @@
       });
       if (handleAuthFailure(res)) return;
       const profile = await readResponseData(res);
-      if (!res.ok) throw new Error(getErrorMessage(profile, 'No se pudo guardar la prioridad.'));
+      if (!res.ok) throw new Error(getErrorMessage(profile, t("admin.could_not_save_the_priority")));
       renderProcessingPriority(profile);
-      setProcessingPriorityStatus(profile.active_job ? 'Siguiente archivo' : 'Guardado', 'success');
+      setProcessingPriorityStatus(profile.active_job ? t("admin.next_file") : t("admin.saved"), 'success');
     } catch (err) {
       console.error('Error saving media processing priority:', err);
       processingPrioritySelect.value = savedProcessingPriority;
       if (processingPriorityDescription) {
-        processingPriorityDescription.textContent = processingPriorityDescriptions[savedProcessingPriority] || '';
+        language.text(processingPriorityDescription, processingPriorityDescriptions[savedProcessingPriority]);
       }
-      setProcessingPriorityStatus('Error al guardar', 'error');
+      setProcessingPriorityStatus(t("admin.could_not_save"), 'error');
     } finally {
       processingPrioritySelect.disabled = false;
     }
@@ -3355,7 +3371,7 @@
   if (processingPrioritySelect) {
     processingPrioritySelect.addEventListener('change', () => {
       if (processingPriorityDescription) {
-        processingPriorityDescription.textContent = processingPriorityDescriptions[processingPrioritySelect.value] || '';
+        language.text(processingPriorityDescription, processingPriorityDescriptions[processingPrioritySelect.value]);
       }
       saveProcessingPriority();
     });
@@ -3372,30 +3388,30 @@
   function processingActionLabel(action) {
     return {
       remux: 'Remux',
-      transcode: 'Transcodificación',
-      convert: 'Conversión',
-      optimize: 'Optimización HEVC',
-    }[action] || action || 'Procesamiento';
+      transcode: t("admin.transcoding"),
+      convert: t("admin.conversion"),
+      optimize: t("admin.hevc_optimization"),
+    }[action] || action || t("admin.processing");
   }
 
   function processingFileVisual(status) {
     return {
-      pending: { icon: '○', label: 'Pendiente' },
-      processing: { icon: '●', label: 'En proceso' },
-      completed: { icon: '✓', label: 'Procesado' },
-      skipped: { icon: '↷', label: 'Omitido' },
+      pending: { icon: '○', label: t("admin.pending") },
+      processing: { icon: '●', label: t("admin.in_progress") },
+      completed: { icon: '✓', label: t("admin.processed") },
+      skipped: { icon: '↷', label: t("admin.skipped") },
       error: { icon: '!', label: 'Error' },
-      cancelled: { icon: '×', label: 'Cancelado' },
-    }[status] || { icon: '•', label: status || 'Desconocido' };
+      cancelled: { icon: '×', label: t("admin.canceled") },
+    }[status] || { icon: '•', label: status || t("admin.unknown") };
   }
 
   function renderProcessingDetails(job, kind) {
     if (!processingDetailsModal || !processingDetailsList) return;
     const files = Array.isArray(job.files) ? job.files : [];
-    const kindLabel = kind === 'normalization' ? 'Conversión MP4' : 'Optimización HEVC';
-    if (processingDetailsTitle) processingDetailsTitle.textContent = `Archivos · ${kindLabel}`;
+    const kindLabel = kind === 'normalization' ? t("admin.mp4_conversion") : t("admin.hevc_optimization");
+    if (processingDetailsTitle) language.text(processingDetailsTitle, "admin.files_value1", { value1: kindLabel });
     if (processingDetailsSubtitle) {
-      processingDetailsSubtitle.textContent = `${job.processed ?? 0} de ${job.total ?? files.length} procesados · ${formatTime(job.elapsed_seconds ?? 0)} transcurridos`;
+      language.text(processingDetailsSubtitle, "admin.processed_of_total_processed_duration_elapsed", { processed: job.processed ?? 0, total: job.total ?? files.length, duration: formatTime(job.elapsed_seconds ?? 0) });
     }
 
     const counts = files.reduce((acc, file) => {
@@ -3405,27 +3421,27 @@
     }, {});
     if (processingDetailsSummary) {
       const chips = [
-        ['Procesados', counts.completed || 0],
-        ['En proceso', counts.processing || 0],
-        ['Pendientes', counts.pending || 0],
-        ['Omitidos', counts.skipped || 0],
-        ['Errores', counts.error || 0],
+        [t("admin.processed_2"), counts.completed || 0],
+        [t("admin.in_progress"), counts.processing || 0],
+        [t("admin.pending_2"), counts.pending || 0],
+        [t("admin.skipped_2"), counts.skipped || 0],
+        [t("ui.errors"), counts.error || 0],
       ];
-      if (counts.cancelled) chips.push(['Cancelados', counts.cancelled]);
+      if (counts.cancelled) chips.push([t("admin.canceled_2"), counts.cancelled]);
       processingDetailsSummary.innerHTML = chips
-        .map(([label, value]) => `<span class="processing-details-chip"><strong>${value}</strong> ${label}</span>`)
+        .map(([label, value]) => `<span class="processing-details-chip"><strong>${value}</strong> ${escapeHtml(label)}</span>`)
         .join('');
     }
 
     if (!files.length) {
-      processingDetailsList.innerHTML = '<div class="processing-details-empty">Este trabajo no tiene archivos pendientes de procesamiento.</div>';
+      processingDetailsList.innerHTML = `<div class="processing-details-empty">${language.fragment("admin.this_job_has_no_files_waiting_to")}</div>`;
       return;
     }
 
     processingDetailsList.innerHTML = files.map((file) => {
       const visual = processingFileVisual(file.status);
       const meta = [processingActionLabel(file.action), visual.label];
-      if (file.priority) meta.push(`Prioridad ${processingPriorityLabel(file.priority)}`);
+      if (file.priority) meta.push(t("admin.priority_value1", { value1: processingPriorityLabel(file.priority) }));
       if (file.started_at) meta.push(formatTime(file.elapsed_seconds ?? 0));
       if (file.result && file.result !== visual.label) meta.push(file.result);
       if (file.error) meta.push(file.error);
@@ -3455,7 +3471,7 @@
       if (handleAuthFailure(res)) return;
       const job = await readResponseData(res);
       if (processingDetailsContext !== context || !processingDetailsModal.open) return;
-      if (!res.ok) throw new Error(getErrorMessage(job, 'No se pudo cargar el detalle del proceso.'));
+      if (!res.ok) throw new Error(getErrorMessage(job, t("admin.could_not_load_job_details")));
       renderProcessingDetails(job, context.kind);
       if (job.status === 'queued' || job.status === 'running') {
         processingDetailsPollTimer = setTimeout(refreshProcessingDetails, 1000);
@@ -3463,7 +3479,7 @@
     } catch (err) {
       if (processingDetailsContext !== context || !processingDetailsModal.open) return;
       console.error('Error loading processing details:', err);
-      if (processingDetailsSubtitle) processingDetailsSubtitle.textContent = err.message || 'No se pudo cargar el detalle.';
+      if (processingDetailsSubtitle) processingDetailsSubtitle.textContent = err.message || t("admin.could_not_load_details");
     }
   }
 
@@ -3472,11 +3488,11 @@
     if (!processingDetailsModal || !Number.isFinite(numericId) || numericId <= 0) return;
     processingDetailsContext = { kind, jobId: numericId };
     if (processingDetailsTitle) {
-      processingDetailsTitle.textContent = kind === 'normalization' ? 'Archivos · Conversión MP4' : 'Archivos · Optimización HEVC';
+      processingDetailsTitle.textContent = kind === 'normalization' ? t("admin.files_mp4_conversion") : t("admin.files_hevc_optimization");
     }
-    if (processingDetailsSubtitle) processingDetailsSubtitle.textContent = 'Cargando detalle...';
+    if (processingDetailsSubtitle) language.text(processingDetailsSubtitle, "admin.loading_details");
     if (processingDetailsSummary) processingDetailsSummary.innerHTML = '';
-    if (processingDetailsList) processingDetailsList.innerHTML = '<div class="processing-details-empty">Cargando archivos...</div>';
+    if (processingDetailsList) processingDetailsList.innerHTML = `<div class="processing-details-empty">${language.fragment("admin.loading_files")}</div>`;
     showAdminDialog(processingDetailsModal, kind === 'normalization' ? document.getElementById('btn-normalization-details') : document.getElementById('btn-optimization-details'));
     refreshProcessingDetails();
   }
@@ -3508,16 +3524,16 @@
     const oldText = btnAnalyzeNormalization.textContent;
     btnAnalyzeNormalization.disabled = true;
     if (btnNormalizeLibrary) btnNormalizeLibrary.disabled = true;
-    btnAnalyzeNormalization.textContent = 'Analizando...';
+    language.text(btnAnalyzeNormalization, "admin.analyzing");
     try {
       const res = await fetch('/api/admin/library/normalization/analyze', { method: 'POST', credentials: 'same-origin' });
       if (handleAuthFailure(res)) return;
       const data = await readResponseData(res);
-      if (!res.ok) throw new Error(getErrorMessage(data, 'No se pudo analizar la compatibilidad MP4.'));
+      if (!res.ok) throw new Error(getErrorMessage(data, t("admin.could_not_analyze_mp4_compatibility")));
       renderNormalizationAnalysis(data);
     } catch (err) {
       console.error('Error analyzing MP4 normalization:', err);
-      alert(err.message || 'No se pudo analizar la compatibilidad MP4.');
+      alert(err.message || t("admin.could_not_analyze_mp4_compatibility"));
     } finally {
       btnAnalyzeNormalization.disabled = false;
       btnAnalyzeNormalization.textContent = oldText;
@@ -3542,14 +3558,14 @@
     document.getElementById('norm-job-count').textContent = `${job.processed ?? 0} / ${job.total ?? 0}`;
     document.getElementById('norm-job-elapsed').textContent = formatTime(job.elapsed_seconds ?? 0);
     document.getElementById('norm-job-file').textContent = job.current_file || '—';
-    document.getElementById('norm-job-result').textContent = `Remux: ${job.remuxed ?? 0} · Transcodificados: ${job.transcoded ?? 0} · Errores: ${job.errors ?? 0}`;
+    language.text(document.getElementById('norm-job-result'), "admin.remuxed_remuxed_transcoded_transcoded_errors_errors", { remuxed: job.remuxed ?? 0, transcoded: job.transcoded ?? 0, errors: job.errors ?? 0 });
     if (btnNormalizationDetails) {
       btnNormalizationDetails.disabled = !job.id;
       btnNormalizationDetails.dataset.jobId = job.id || '';
     }
     const labels = {
-      queued: 'En cola', running: `Convirtiendo ${pct.toFixed(0)}% · Prioridad ${processingPriorityLabel(job.current_priority || job.started_priority)}`, completed: 'Conversión completada',
-      failed: 'Conversión fallida', cancelled: 'Conversión cancelada'
+      queued: t("admin.queued"), running: t("admin.converting_percent_priority_priority", { percent: pct.toFixed(0), priority: processingPriorityLabel(job.current_priority || job.started_priority) }), completed: t("admin.conversion_complete"),
+      failed: t("admin.conversion_failed"), cancelled: t("admin.conversion_canceled")
     };
     document.getElementById('norm-job-status').textContent = labels[job.status] || job.status;
   }
@@ -3560,7 +3576,7 @@
       const res = await fetch(`/api/admin/library/normalization/${jobId}`, { credentials: 'same-origin' });
       if (handleAuthFailure(res)) return;
       const job = await readResponseData(res);
-      if (!res.ok) throw new Error(getErrorMessage(job, 'No se pudo consultar la conversión.'));
+      if (!res.ok) throw new Error(getErrorMessage(job, t("admin.could_not_check_the_conversion")));
       renderNormalizationJob(job);
       if (job.status === 'queued' || job.status === 'running') {
         normalizationPollTimer = setTimeout(() => pollNormalizationJob(jobId), 1000);
@@ -3580,7 +3596,7 @@
       const res = await fetch('/api/admin/library/normalization/active', { credentials: 'same-origin' });
       if (handleAuthFailure(res)) return false;
       const job = await readResponseData(res);
-      if (!res.ok) throw new Error(getErrorMessage(job, 'No se pudo consultar la conversión activa.'));
+      if (!res.ok) throw new Error(getErrorMessage(job, t("admin.could_not_check_the_active_conversion")));
       if (!job || !job.id) return false;
       renderNormalizationJob(job);
       pollNormalizationJob(job.id);
@@ -3594,8 +3610,8 @@
   async function startNormalizationLibrary() {
     if (!btnNormalizeLibrary) return;
     const proceed = await confirmAdminAction(
-      'Los archivos compatibles se remuxearán sin pérdida. Los codecs incompatibles se transcodificarán a H.264/AAC.\n\n' +
-      'El archivo original solo se elimina después de validar el MP4 resultante.', 'Convertir a MP4', btnNormalizeLibrary
+      t("admin.compatible_files_will_be_remuxed_without_quality") +
+      t("admin.the_original_file_is_deleted_only_after"), t("ui.convert_to_mp4"), btnNormalizeLibrary
     );
     if (!proceed) return;
     btnNormalizeLibrary.disabled = true;
@@ -3608,12 +3624,12 @@
         const restored = await restoreActiveNormalizationJob();
         if (restored) return;
       }
-      if (!res.ok) throw new Error(getErrorMessage(job, 'No se pudo iniciar la conversión a MP4.'));
+      if (!res.ok) throw new Error(getErrorMessage(job, t("admin.could_not_start_mp4_conversion")));
       renderNormalizationJob(job);
       pollNormalizationJob(job.id);
     } catch (err) {
       console.error('Error starting MP4 normalization:', err);
-      alert(err.message || 'No se pudo iniciar la conversión a MP4.');
+      alert(err.message || t("admin.could_not_start_mp4_conversion"));
       if (btnAnalyzeNormalization) btnAnalyzeNormalization.disabled = false;
       btnNormalizeLibrary.disabled = false;
     }
@@ -3622,23 +3638,23 @@
 
   async function stopNormalizationLibrary() {
     if (!activeNormalizationJobId || !btnStopNormalization) return;
-    if (!await confirmAdminAction('El archivo que se está procesando conservará su original.', 'Detener conversión', btnStopNormalization)) return;
+    if (!await confirmAdminAction(t("admin.the_original_of_the_file_currently_being"), t("admin.stop_conversion"), btnStopNormalization)) return;
     btnStopNormalization.disabled = true;
-    btnStopNormalization.querySelector('[data-stop-label]').textContent = 'Deteniendo...';
+    language.text(btnStopNormalization.querySelector('[data-stop-label]'), "admin.stopping");
     try {
       const res = await fetch(`/api/admin/library/normalization/${activeNormalizationJobId}/stop`, {
         method: 'POST', credentials: 'same-origin'
       });
       if (handleAuthFailure(res)) return;
       const job = await readResponseData(res);
-      if (!res.ok) throw new Error(getErrorMessage(job, 'No se pudo detener la conversión.'));
+      if (!res.ok) throw new Error(getErrorMessage(job, t("admin.could_not_stop_the_conversion")));
       renderNormalizationJob(job);
       await Promise.all([loadLibrary(), loadDashboardStats()]);
     } catch (err) {
       console.error('Error stopping MP4 normalization:', err);
-      alert(err.message || 'No se pudo detener la conversión.');
+      alert(err.message || t("admin.could_not_stop_the_conversion"));
     } finally {
-      btnStopNormalization.querySelector('[data-stop-label]').textContent = 'Detener';
+      language.text(btnStopNormalization.querySelector('[data-stop-label]'), "ui.stop");
     }
   }
 
@@ -3688,7 +3704,7 @@
       if (![...optProfileCrf.options].some((o) => o.value === value)) {
         const option = document.createElement('option');
         option.value = value;
-        option.textContent = `Personalizada — CRF ${value}`;
+        language.text(option, "admin.custom_crf_value1", { value1: value });
         optProfileCrf.appendChild(option);
       }
       optProfileCrf.value = value;
@@ -3704,12 +3720,12 @@
       const res = await fetch('/api/admin/library/optimization/profile', { credentials: 'same-origin' });
       if (handleAuthFailure(res)) return;
       const profile = await readResponseData(res);
-      if (!res.ok) throw new Error(getErrorMessage(profile, 'No se pudo cargar el perfil de optimización.'));
+      if (!res.ok) throw new Error(getErrorMessage(profile, t("admin.could_not_load_the_optimization_profile")));
       renderOptimizationProfile(profile);
     } catch (err) {
       console.error('Error loading optimization profile:', err);
       const statusEl = document.getElementById('opt-profile-status');
-      if (statusEl) statusEl.textContent = err.message || 'No se pudo cargar la configuración.';
+      if (statusEl) statusEl.textContent = err.message || t("admin.could_not_load_settings");
     }
   }
 
@@ -3724,7 +3740,7 @@
     const statusEl = document.getElementById('opt-profile-status');
 
     if (![bitrate1080, bitrate720, bitrateSd].every((v) => Number.isFinite(v) && v > 0)) {
-      if (statusEl) statusEl.textContent = 'Los bitrates deben ser números mayores que 0.';
+      if (statusEl) language.text(statusEl, "admin.bitrates_must_be_greater_than_zero");
       return;
     }
 
@@ -3734,17 +3750,17 @@
 
     if (newHeight < oldHeight) {
       confirmResolutionLoss = await confirmAdminAction(
-        `Vas a reducir la resolución máxima de ${optimizationProfile?.resolution || '1080p'} a ${resolution}.\n\n` +
-        'Los vídeos que superen ese límite podrán ser reemplazados por versiones de menor resolución. ' +
-        'Esta pérdida NO se puede revertir aumentando después la configuración.\n\n' +
-        '¿Guardar esta configuración?', 'Guardar perfil', btnSaveOptimizationProfile
+        t("admin.you_are_lowering_the_maximum_resolution_from", { value1: optimizationProfile?.resolution || '1080p', value2: resolution }) +
+        t("admin.videos_above_that_limit_may_be_replaced") +
+        t("admin.raising_the_limit_later_cannot_recover_the") +
+        t("admin.save_these_settings"), t("admin.save_profile"), btnSaveOptimizationProfile
       );
       if (!confirmResolutionLoss) return;
     }
 
     const oldText = btnSaveOptimizationProfile.textContent;
     setOptimizationProfileControlsDisabled(true);
-    btnSaveOptimizationProfile.textContent = 'Guardando...';
+    language.text(btnSaveOptimizationProfile, "admin.saving_2");
     if (statusEl) statusEl.textContent = '';
 
     try {
@@ -3763,16 +3779,16 @@
       });
       if (handleAuthFailure(res)) return;
       const profile = await readResponseData(res);
-      if (!res.ok) throw new Error(getErrorMessage(profile, 'No se pudo guardar el perfil.'));
+      if (!res.ok) throw new Error(getErrorMessage(profile, t("admin.could_not_save_the_profile")));
 
       renderOptimizationProfile(profile);
       const summary = document.getElementById('optimization-summary');
       if (summary) summary.classList.add('hidden');
       if (btnOptimizeLibrary) btnOptimizeLibrary.disabled = true;
-      if (statusEl) statusEl.textContent = 'Configuración guardada. Vuelve a analizar la biblioteca para aplicar estas reglas.';
+      if (statusEl) language.text(statusEl, "admin.settings_saved_analyze_the_library_again_to");
     } catch (err) {
       console.error('Error saving optimization profile:', err);
-      if (statusEl) statusEl.textContent = err.message || 'No se pudo guardar la configuración.';
+      if (statusEl) statusEl.textContent = err.message || t("admin.could_not_save_settings");
     } finally {
       const active = document.getElementById('optimization-progress')?.dataset.active === 'true';
       setOptimizationProfileControlsDisabled(active);
@@ -3802,18 +3818,18 @@
     const oldText = btnAnalyzeLibrary.textContent;
     btnAnalyzeLibrary.disabled = true;
     if (btnOptimizeLibrary) btnOptimizeLibrary.disabled = true;
-    btnAnalyzeLibrary.textContent = 'Analizando...';
+    language.text(btnAnalyzeLibrary, "admin.analyzing");
     try {
       const res = await fetch('/api/admin/library/optimization/analyze', {
         method: 'POST', credentials: 'same-origin'
       });
       if (handleAuthFailure(res)) return;
       const data = await readResponseData(res);
-      if (!res.ok) throw new Error(getErrorMessage(data, 'No se pudo analizar la biblioteca.'));
+      if (!res.ok) throw new Error(getErrorMessage(data, t("admin.could_not_analyze_the_library")));
       renderOptimizationAnalysis(data);
     } catch (err) {
       console.error('Error analyzing library optimization:', err);
-      alert(err.message || 'No se pudo analizar la biblioteca.');
+      alert(err.message || t("admin.could_not_analyze_the_library"));
     } finally {
       btnAnalyzeLibrary.disabled = false;
       btnAnalyzeLibrary.textContent = oldText;
@@ -3841,14 +3857,14 @@
     document.getElementById('opt-job-count').textContent = `${job.processed ?? 0} / ${job.total ?? 0}`;
     document.getElementById('opt-job-elapsed').textContent = formatTime(job.elapsed_seconds ?? 0);
     document.getElementById('opt-job-file').textContent = job.current_file || '—';
-    document.getElementById('opt-job-saved').textContent = `Ahorrado: ${formatBytes(job.bytes_saved ?? 0)}`;
+    language.text(document.getElementById('opt-job-saved'), "admin.saved_value1", { value1: formatBytes(job.bytes_saved ?? 0) });
     if (btnOptimizationDetails) {
       btnOptimizationDetails.disabled = !job.id;
       btnOptimizationDetails.dataset.jobId = job.id || '';
     }
     const labels = {
-      queued: 'En cola', running: `Optimizando ${pct.toFixed(0)}% · Prioridad ${processingPriorityLabel(job.current_priority || job.started_priority)}`, completed: 'Optimización completada',
-      failed: 'Optimización fallida', cancelled: 'Optimización cancelada'
+      queued: t("admin.queued"), running: t("admin.optimizing_percent_priority_priority", { percent: pct.toFixed(0), priority: processingPriorityLabel(job.current_priority || job.started_priority) }), completed: t("admin.optimization_complete"),
+      failed: t("admin.optimization_failed"), cancelled: t("admin.optimization_canceled")
     };
     document.getElementById('opt-job-status').textContent = labels[job.status] || job.status;
   }
@@ -3859,7 +3875,7 @@
       const res = await fetch(`/api/admin/library/optimization/${jobId}`, { credentials: 'same-origin' });
       if (handleAuthFailure(res)) return;
       const job = await readResponseData(res);
-      if (!res.ok) throw new Error(getErrorMessage(job, 'No se pudo consultar el trabajo.'));
+      if (!res.ok) throw new Error(getErrorMessage(job, t("admin.could_not_check_the_job")));
       renderOptimizationJob(job);
       if (job.status === 'queued' || job.status === 'running') {
         optimizationPollTimer = setTimeout(() => pollOptimizationJob(jobId), 1000);
@@ -3884,7 +3900,7 @@
 
       const job = await readResponseData(res);
       if (!res.ok) {
-        throw new Error(getErrorMessage(job, 'No se pudo consultar la optimización activa.'));
+        throw new Error(getErrorMessage(job, t("admin.could_not_check_the_active_optimization_job")));
       }
 
       if (!job || !job.id) return false;
@@ -3903,10 +3919,10 @@
 
     if (optimizationProfile?.resolution && optimizationProfile.resolution !== '1080p') {
       const proceed = await confirmAdminAction(
-        `El perfil actual limita la resolución a ${optimizationProfile.resolution}.\n\n` +
-        'Los vídeos de mayor resolución que sean candidatos serán reemplazados por versiones reducidas. ' +
-        'Subir la configuración a 1080p más adelante NO restaurará el detalle perdido.\n\n' +
-        '¿Iniciar la optimización?', 'Optimizar biblioteca', btnOptimizeLibrary
+        t("admin.the_current_profile_caps_resolution_at_value1", { value1: optimizationProfile.resolution }) +
+        t("admin.eligible_videos_above_that_resolution_will_be") +
+        t("admin.raising_the_limit_to_1080p_later_cannot") +
+        t("admin.start_optimization"), t("ui.optimize_library"), btnOptimizeLibrary
       );
       if (!proceed) return;
     }
@@ -3925,12 +3941,12 @@
         if (restored) return;
       }
 
-      if (!res.ok) throw new Error(getErrorMessage(job, 'No se pudo iniciar la optimización.'));
+      if (!res.ok) throw new Error(getErrorMessage(job, t("admin.could_not_start_optimization")));
       renderOptimizationJob(job);
       pollOptimizationJob(job.id);
     } catch (err) {
       console.error('Error starting optimization:', err);
-      alert(err.message || 'No se pudo iniciar la optimización.');
+      alert(err.message || t("admin.could_not_start_optimization"));
       if (btnAnalyzeLibrary) btnAnalyzeLibrary.disabled = false;
       btnOptimizeLibrary.disabled = false;
     }
@@ -3939,24 +3955,24 @@
 
   async function stopOptimizationLibrary() {
     if (!activeOptimizationJobId || !btnStopOptimization) return;
-    if (!await confirmAdminAction('El archivo que se está procesando conservará su versión original.', 'Detener optimización', btnStopOptimization)) return;
+    if (!await confirmAdminAction(t("admin.the_original_of_the_file_currently_being_2"), t("admin.stop_optimization"), btnStopOptimization)) return;
     btnStopOptimization.disabled = true;
-    btnStopOptimization.querySelector('[data-stop-label]').textContent = 'Deteniendo...';
+    language.text(btnStopOptimization.querySelector('[data-stop-label]'), "admin.stopping");
     try {
       const res = await fetch(`/api/admin/library/optimization/${activeOptimizationJobId}/stop`, {
         method: 'POST', credentials: 'same-origin'
       });
       if (handleAuthFailure(res)) return;
       const job = await readResponseData(res);
-      if (!res.ok) throw new Error(getErrorMessage(job, 'No se pudo detener la optimización.'));
+      if (!res.ok) throw new Error(getErrorMessage(job, t("admin.could_not_stop_optimization")));
       renderOptimizationJob(job);
       setOptimizationProfileControlsDisabled(false);
       await Promise.all([loadLibrary(), loadDashboardStats(), loadOptimizationProfile()]);
     } catch (err) {
       console.error('Error stopping optimization:', err);
-      alert(err.message || 'No se pudo detener la optimización.');
+      alert(err.message || t("admin.could_not_stop_optimization"));
     } finally {
-      btnStopOptimization.querySelector('[data-stop-label]').textContent = 'Detener';
+      language.text(btnStopOptimization.querySelector('[data-stop-label]'), "ui.stop");
     }
   }
 
@@ -3988,7 +4004,7 @@
   librarySearch.addEventListener('input', () => {
     clearTimeout(searchDebounceTimer);
     libraryRequest?.abort();
-    setLibraryState('loading', 'Buscando en la biblioteca…');
+    setLibraryState('loading', t("admin.searching_the_library"));
     searchDebounceTimer = setTimeout(() => loadLibrary(), 300);
   });
 
@@ -4000,16 +4016,16 @@
   function libraryChannelName(item) {
     if (item.channel_name) return item.channel_name;
     const channel = channelsCache.find((entry) => Number(entry.id) === Number(item.channel_id));
-    return channel?.name || `Canal ${item.channel_id ?? '—'}`;
+    return channel?.name || t("admin.channel_channel", { channel: item.channel_id ?? '—' });
   }
 
   function libraryFormat(item) {
-    const mimeType = item.mime_type || 'desconocido';
+    const mimeType = item.mime_type || t('normalization.unknown');
     return mimeType.includes('/') ? mimeType.split('/')[1] : mimeType;
   }
 
   function libraryMediaItemLabel(item) {
-    if (item.media_type === 'movie') return 'Película';
+    if (item.media_type === 'movie') return t("ui.movie");
     const hasSeason = item.season_number !== null
       && item.season_number !== undefined
       && Number(item.season_number) > 0;
@@ -4023,7 +4039,7 @@
       formatTime(item.duration),
       libraryFormat(item).toUpperCase(),
       formatBytes(item.file_size),
-      `${item.play_count ?? 0} reproducciones`,
+      t("admin.count_plays", { count: item.play_count ?? 0 }),
     ].join(' · ');
   }
 
@@ -4061,7 +4077,7 @@
         return;
       }
 
-      const seriesName = item.media_title || 'Serie sin nombre';
+      const seriesName = item.media_title || t("admin.untitled_series");
       if (!channel.series.has(seriesName)) {
         channel.series.set(seriesName, new Map());
       }
@@ -4086,8 +4102,8 @@
 
   function libraryLeaf(item) {
     const title = item.media_type === 'movie'
-      ? (item.media_title || item.episode_title || 'Película')
-      : (item.episode_title || `Episodio ${item.episode_number}`);
+      ? (item.media_title || item.episode_title || t("ui.movie"))
+      : (item.episode_title || t("admin.episode_episode", { episode: item.episode_number }));
 
     return `
       <div class="library-leaf">
@@ -4101,8 +4117,8 @@
           </div>
         </div>
         <div class="library-leaf-last">
-          <span class="text-muted">Última emisión</span>
-          <span>${escapeHtml(formatDate(item.last_played_at))}</span>
+          <span class="text-muted">${language.fragment("admin.last_aired")}</span>
+          ${dateMarkup(item.last_played_at)}
         </div>
       </div>
     `;
@@ -4115,7 +4131,7 @@
     const channels = groupLibrary(items);
     container.innerHTML = channels.map((channel, channelIndex) => {
       const seriesBlocks = Array.from(channel.series.entries())
-        .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+        .sort(([a], [b]) => a.localeCompare(b, language.locale(), { numeric: true, sensitivity: 'base' }))
         .map(([seriesName, seasons]) => {
           const episodeCount = Array.from(seasons.values()).reduce((sum, eps) => sum + eps.length, 0);
           const seasonCount = Array.from(seasons.keys()).filter((season) => season > 0).length;
@@ -4133,8 +4149,8 @@
               return `
                 <details class="library-node library-season-node">
                   <summary>
-                    <span class="library-node-title"><span class="library-node-icon"><span class="ui-icon" data-lucide="folder" aria-hidden="true"></span></span>Temporada ${season}</span>
-                    <span class="library-node-count">${episodes.length} episodio${episodes.length === 1 ? '' : 's'}</span>
+                    <span class="library-node-title"><span class="library-node-icon"><span class="ui-icon" data-lucide="folder" aria-hidden="true"></span></span>${language.fragment("admin.season_season", { season: season })}</span>
+                    <span class="library-node-count">${language.fragment("admin.count_episodes", { count: episodes.length })}</span>
                   </summary>
                   <div class="library-node-body">${leaves}</div>
                 </details>
@@ -4142,8 +4158,8 @@
             }).join('');
 
           const seriesMeta = seasonCount > 0
-            ? `${seasonCount} temp. · ${episodeCount} ep.`
-            : `${episodeCount} ep.`;
+            ? language.fragment("admin.value1_seasons_value2_episodes", { value1: seasonCount, value2: episodeCount })
+            : language.fragment("admin.count_episodes", { count: episodeCount });
 
           return `
             <details class="library-node library-series-node">
@@ -4157,17 +4173,17 @@
         }).join('');
 
       const franchiseBlocks = Array.from(channel.franchises.entries())
-        .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+        .sort(([a], [b]) => a.localeCompare(b, language.locale(), { numeric: true, sensitivity: 'base' }))
         .map(([franchise, movies]) => `
           <details class="library-node library-franchise-node">
             <summary>
               <span class="library-node-title"><span class="library-node-icon"><span class="ui-icon" data-lucide="film" aria-hidden="true"></span></span>${escapeHtml(franchise)}</span>
-              <span class="library-node-count">${movies.length} película${movies.length === 1 ? '' : 's'}</span>
+              <span class="library-node-count">${language.fragment("admin.count_movies", { count: movies.length })}</span>
             </summary>
             <div class="library-node-body">
               ${movies
                 .slice()
-                .sort((a, b) => String(a.media_title || '').localeCompare(String(b.media_title || ''), undefined, { numeric: true, sensitivity: 'base' }))
+                .sort((a, b) => String(a.media_title || '').localeCompare(String(b.media_title || ''), language.locale(), { numeric: true, sensitivity: 'base' }))
                 .map(libraryLeaf)
                 .join('')}
             </div>
@@ -4178,13 +4194,13 @@
         ? `
           <details class="library-node library-franchise-node">
             <summary>
-              <span class="library-node-title">Películas sueltas</span>
+              <span class="library-node-title">${language.fragment("ui.standalone_movies")}</span>
               <span class="library-node-count">${channel.standaloneMovies.length}</span>
             </summary>
             <div class="library-node-body">
               ${channel.standaloneMovies
                 .slice()
-                .sort((a, b) => String(a.media_title || '').localeCompare(String(b.media_title || ''), undefined, { numeric: true, sensitivity: 'base' }))
+                .sort((a, b) => String(a.media_title || '').localeCompare(String(b.media_title || ''), language.locale(), { numeric: true, sensitivity: 'base' }))
                 .map(libraryLeaf)
                 .join('')}
             </div>
@@ -4202,24 +4218,24 @@
               <span class="library-channel-icon"><span class="ui-icon" data-lucide="radio" aria-hidden="true"></span></span>
               <div>
                 <strong>${escapeHtml(channel.name)}</strong>
-                <span>${seriesCount} series · ${movieCount} películas · ${channel.count} archivos</span>
+                <span>${language.fragment("admin.series_series_movies_movies_files_files", { series: seriesCount, movies: movieCount, files: channel.count })}</span>
               </div>
             </div>
             <div class="library-channel-meta">
-              <span>${formatTime(channel.duration)} totales</span>
+              <span>${language.fragment("admin.value1_total", { value1: formatTime(channel.duration) })}</span>
               <span>${formatBytes(channel.size)}</span>
             </div>
           </summary>
           <div class="library-channel-body">
             ${seriesBlocks ? `
               <section class="library-type-section">
-                <div class="library-type-heading"><span>Series</span><span>${seriesCount}</span></div>
+                <div class="library-type-heading"><span>${language.fragment("ui.series")}</span><span>${seriesCount}</span></div>
                 ${seriesBlocks}
               </section>
             ` : ''}
             ${(franchiseBlocks || standaloneMovies) ? `
               <section class="library-type-section">
-                <div class="library-type-heading"><span>Películas</span><span>${movieCount}</span></div>
+                <div class="library-type-heading"><span>${language.fragment("ui.movies")}</span><span>${movieCount}</span></div>
                 ${franchiseBlocks}${standaloneMovies}
               </section>
             ` : ''}
@@ -4239,11 +4255,11 @@
           <div class="library-file-row">
             <div class="library-file-kind"><span class="ui-icon" data-lucide="${item.media_type === 'movie' ? 'clapperboard' : 'play'}" aria-hidden="true"></span></div>
             <div class="library-file-copy">
-              <strong>${escapeHtml(item.media_title || item.episode_title || 'Sin título')}</strong>
+              <strong>${escapeHtml(item.media_title || item.episode_title || t("admin.untitled"))}</strong>
               <span>
                 ${escapeHtml(libraryChannelName(item))}
                 ${item.media_type === 'movie'
-                  ? (item.franchise ? ` · ${escapeHtml(item.franchise)}` : ' · Película')
+                  ? (item.franchise ? ` · ${escapeHtml(item.franchise)}` : language.html("admin.movie"))
                   : ` · ${escapeHtml(libraryMediaItemLabel(item))}${item.episode_title ? ` · ${escapeHtml(item.episode_title)}` : ''}`}
               </span>
             </div>
@@ -4278,19 +4294,19 @@
     });
 
     summary.innerHTML = `
-      <div class="library-summary-card"><strong>${items.length}</strong><span>Archivos</span></div>
-      <div class="library-summary-card"><strong>${series.size}</strong><span>Series</span></div>
-      <div class="library-summary-card"><strong>${episodes}</strong><span>Episodios</span></div>
-      <div class="library-summary-card"><strong>${movies}</strong><span>Películas</span></div>
-      <div class="library-summary-card"><strong>${franchises.size}</strong><span>Franquicias</span></div>
-      <div class="library-summary-card library-summary-wide"><strong>${formatTime(duration)}</strong><span>Duración total</span></div>
-      <div class="library-summary-card library-summary-wide"><strong>${formatBytes(size)}</strong><span>Almacenamiento</span></div>
+      <div class="library-summary-card"><strong>${items.length}</strong><span>${language.fragment("ui.files")}</span></div>
+      <div class="library-summary-card"><strong>${series.size}</strong><span>${language.fragment("ui.series")}</span></div>
+      <div class="library-summary-card"><strong>${episodes}</strong><span>${language.fragment("ui.episodes")}</span></div>
+      <div class="library-summary-card"><strong>${movies}</strong><span>${language.fragment("ui.movies")}</span></div>
+      <div class="library-summary-card"><strong>${franchises.size}</strong><span>${language.fragment("admin.franchises")}</span></div>
+      <div class="library-summary-card library-summary-wide"><strong>${formatTime(duration)}</strong><span>${language.fragment("admin.total_duration")}</span></div>
+      <div class="library-summary-card library-summary-wide"><strong>${formatBytes(size)}</strong><span>${language.fragment("admin.storage")}</span></div>
     `;
   }
 
   function setLibraryState(state, message) {
     libraryFeedback.dataset.state = state;
-    libraryStatus.textContent = message;
+    language.show(libraryStatus, message);
     libraryRetry.hidden = state !== 'error';
     librarySummary.hidden = state === 'loading' || state === 'error';
     libraryContent.setAttribute('aria-busy', state === 'loading');
@@ -4314,7 +4330,7 @@
     libraryRequest = controller;
     const query = librarySearch.value.trim();
     const url = query ? `/api/admin/library?q=${encodeURIComponent(query)}` : '/api/admin/library';
-    setLibraryState('loading', query ? 'Buscando en la biblioteca…' : 'Cargando biblioteca…');
+    setLibraryState('loading', query ? t("admin.searching_the_library") : t("ui.loading_library"));
 
     try {
       const res = await fetch(url, { credentials: 'same-origin', signal: controller.signal });
@@ -4322,24 +4338,24 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const items = await res.json();
       if (controller.signal.aborted) return;
-      if (!Array.isArray(items)) throw new Error('Respuesta de biblioteca inválida.');
+      if (!Array.isArray(items)) throw new Error(t("admin.invalid_library_response"));
 
       libraryItemsCache = items;
       renderLibrarySummary(items);
       if (!items.length) {
         const message = query
-          ? 'No hay coincidencias para esta búsqueda.'
-          : 'La biblioteca está vacía. Añade archivos multimedia para verlos aquí.';
+          ? t("admin.no_matching_results")
+          : t("admin.the_library_is_empty_add_media_files");
         setLibraryState('empty', message);
         return;
       }
 
-      setLibraryState('ready', items.length === 1 ? '1 archivo encontrado.' : `${items.length} archivos encontrados.`);
+      setLibraryState('ready', { key: "admin.count_files_found", params: { count: items.length } });
       renderLibrary();
     } catch (err) {
       if (controller.signal.aborted) return;
       console.error('Error loading library:', err);
-      setLibraryState('error', 'No se pudo cargar la biblioteca.');
+      setLibraryState('error', t("admin.could_not_load_the_library"));
     }
   }
 
@@ -4371,7 +4387,7 @@
       tbody.innerHTML = '';
 
       if (!groupsCache.length) {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No hay grupos. Debes crear al menos uno antes de crear espectadores.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">${language.fragment("admin.create_an_access_group_before_creating_viewers")}</td></tr>`;
         return groupsCache;
       }
 
@@ -4385,12 +4401,12 @@
         tr.innerHTML = `
           <td class="numeric-cell">${group.id}</td>
           <td><strong>${escapeHtml(group.name)}</strong></td>
-          <td>${userNames.length ? userNames.map(escapeHtml).join(', ') : '<span class="text-muted">Sin usuarios</span>'}</td>
-          <td>${channelNames.length ? channelNames.map(escapeHtml).join(', ') : '<span class="text-muted">Ninguno</span>'}</td>
+          <td>${userNames.length ? userNames.map(escapeHtml).join(', ') : `<span class="text-muted">${language.fragment("admin.no_users")}</span>`}</td>
+          <td>${channelNames.length ? channelNames.map(escapeHtml).join(', ') : `<span class="text-muted">${language.fragment("admin.none")}</span>`}</td>
           <td>
             <div class="action-buttons">
-              <button type="button" class="btn-sm btn-outline btn-edit-group" data-group-id="${group.id}">Editar</button>
-              <button type="button" class="btn-sm btn-danger btn-delete-group" data-group-id="${group.id}" data-group-name="${escapeHtml(group.name)}">Eliminar</button>
+              <button type="button" class="btn-sm btn-outline btn-edit-group" data-group-id="${group.id}">${language.fragment("admin.edit")}</button>
+              <button type="button" class="btn-sm btn-danger btn-delete-group" data-group-id="${group.id}" data-group-name="${escapeHtml(group.name)}">${language.fragment("admin.delete")}</button>
             </div>
           </td>`;
         tbody.appendChild(tr);
@@ -4406,20 +4422,20 @@
       tbody.querySelectorAll('.btn-delete-group').forEach((btn) => {
         btn.addEventListener('click', async () => {
           if (!await confirmAdminAction(
-            `Se eliminará el grupo «${btn.dataset.groupName}». SimpliTV rechazará la operación si deja a un espectador sin grupo.`,
-            'Eliminar grupo', btn
+            t("admin.the_group_value1_will_be_deleted_simplitv", { value1: btn.dataset.groupName }),
+            t("admin.delete_group"), btn
           )) return;
           try {
             const res = await fetch(`/api/admin/groups/${btn.dataset.groupId}`, { method: 'DELETE', credentials: 'same-origin' });
             if (handleAuthFailure(res)) return;
             const data = await readResponseData(res);
-            if (!res.ok) throw new Error(getErrorMessage(data, 'No se pudo eliminar el grupo.'));
+            if (!res.ok) throw new Error(getErrorMessage(data, t("admin.could_not_delete_the_group")));
             const restoreFocus = document.activeElement === btn;
             await loadGroups();
             if (restoreFocus && document.activeElement === document.body) adminFocusFallback()?.focus();
-            document.getElementById('groups-feedback').textContent = 'Grupo eliminado.';
+            language.text(document.getElementById('groups-feedback'), "admin.group_deleted");
           } catch (err) {
-            alert(err.message || 'No se pudo eliminar el grupo.');
+            alert(err.message || t("admin.could_not_delete_the_group"));
           }
         });
       });
@@ -4427,7 +4443,7 @@
       return groupsCache;
     } catch (err) {
       console.error('Error loading access groups:', err);
-      tbody.innerHTML = '<tr><td colspan="5" class="admin-table-error">Error cargando grupos.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="5" class="admin-table-error">${language.fragment("admin.could_not_load_groups")}</td></tr>`;
       return [];
     }
   }
@@ -4438,7 +4454,7 @@
     const selected = new Set((selectedIds || []).map(Number));
 
     if (!items.length) {
-      container.innerHTML = '<span class="text-muted">No hay elementos disponibles.</span>';
+      container.innerHTML = `<span class="text-muted">${language.fragment("admin.no_items_available")}</span>`;
       return;
     }
 
@@ -4463,7 +4479,7 @@
 
     idInput.value = group ? group.id : '';
     nameInput.value = group ? group.name : '';
-    if (title) title.textContent = group ? `Editar Grupo: ${group.name}` : 'Crear Grupo de Acceso';
+    if (title) language.text(title, group ? "admin.edit_group_group" : "ui.create_access_group", { group: group?.name });
     if (errorBox) errorBox.classList.add('hidden');
 
     renderAccessChecks('access-group-users', usersCache, group?.user_ids || [], 'user');
@@ -4506,14 +4522,14 @@
         });
         if (handleAuthFailure(res)) return;
         const data = await readResponseData(res);
-        if (!res.ok) throw new Error(getErrorMessage(data, 'No se pudo guardar el grupo.'));
+        if (!res.ok) throw new Error(getErrorMessage(data, t("admin.could_not_save_the_group")));
 
         await loadGroups();
         if (dialogOpeners.get(dialog) === view) closeAdminDialog(dialog);
-        document.getElementById('groups-feedback').textContent = id ? 'Grupo actualizado.' : 'Grupo creado.';
+        language.text(document.getElementById('groups-feedback'), id ? "admin.group_updated" : "admin.group_created");
       } catch (err) {
         if (dialog.open && dialogOpeners.get(dialog) === view && errorBox) {
-          errorBox.textContent = err.message || 'No se pudo guardar el grupo.';
+          errorBox.textContent = err.message || t("admin.could_not_save_the_group");
           errorBox.classList.remove('hidden');
         }
       } finally {
@@ -4564,12 +4580,12 @@
     catalogEventSource.addEventListener('catalog-update', refreshAdminCatalog);
     catalogEventSource.onerror = () => {
       // EventSource reconnects automatically and receives the latest revision.
-      console.warn('Flujo del catálogo desconectado; esperando reconexión.');
+      console.warn(t("admin.catalog_feed_disconnected_waiting_to_reconnect"));
     };
   }
 
   // =========================================================
-  // CERRAR SESIÓN
+  // SIGN OUT
   // =========================================================
 
   const logoutButton =
@@ -4603,6 +4619,20 @@
   // =========================================================
   // BOOT
   // =========================================================
+
+  window.addEventListener('simplitv:language-changed', () => {
+    renderChannelAudience();
+    if (dashboardVisible()) {
+      loadDashboardStats();
+      loadSelectedChannelState();
+      refreshDashboardProcessing();
+    }
+    if (!channelOrderSaveInFlight && channelsCache.length) renderChannelsTable(channelsCache);
+    for (const date of document.querySelectorAll('[data-admin-date]')) {
+      date.textContent = formatDate(date.dataset.adminDate);
+    }
+    if (processingDetailsContext) refreshProcessingDetails();
+  });
 
   initAuth();
 

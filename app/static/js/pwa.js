@@ -1,6 +1,9 @@
 (() => {
   'use strict';
 
+  const language = window.SimpliTVLanguage;
+  const { t } = language;
+
   let deferredInstallPrompt = null;
   let installedThisSession = false;
 
@@ -134,7 +137,7 @@
       const needsReview = publishedIdentity !== null && publishedIdentity !== reviewedIdentity;
       reviewed.classList.toggle('hidden', !needsReview);
       status.textContent = needsReview
-        ? (reviewedIdentity ? 'Hay un nombre o icono publicado para revisar.' : 'Revisa el nombre y el icono de tu app instalada.')
+        ? (reviewedIdentity ? t("pwa.a_new_app_name_or_icon_is") : t("pwa.review_the_installed_app_s_name_and"))
         : '';
     }
 
@@ -174,9 +177,9 @@
     }
 
     const platform = detectPlatform();
-    help.textContent = platform === 'ios'
-      ? 'Si el icono o el nombre anterior sigue en la pantalla de inicio, elimina ese acceso y vuelve a añadir la app desde Safari.'
-      : 'Cierra y vuelve a abrir la app. Si el menú de la app ofrece revisar una actualización, ábrela y confirma el cambio. Si el nombre o el icono siguen igual y el navegador no ofrece actualizar, puedes volver a instalar la app desde el mismo sitio.';
+    language.text(help, platform === 'ios'
+      ? 'pwa.if_the_old_icon_or_name_is' : 'pwa.close_and_reopen_the_app_if_its');
+    window.addEventListener('simplitv:language-changed', render);
 
     reviewed.addEventListener('click', () => {
       reviewedIdentity = publishedIdentity;

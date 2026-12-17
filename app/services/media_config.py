@@ -50,36 +50,36 @@ def _unique_strings(values: list[str]) -> list[str]:
 
 
 class StartMediaItemConfig(BaseModel):
-    mode: StartMode = Field(default="any", title="Inicio del bloque")
+    mode: StartMode = Field(default="any", title="Block start", json_schema_extra={"x-i18n-title": "schema.block_start"})
 
 
 class PlaybackConfig(BaseModel):
-    mode: PlaybackMode = Field(default="random", title="Orden de reproducción")
+    mode: PlaybackMode = Field(default="random", title="Playback order", json_schema_extra={"x-i18n-title": "schema.playback_order"})
 
 
 class SeriesConfig(BaseModel):
     version: int = Field(default=CONFIG_VERSION, json_schema_extra={"x-generated": True})
     name: str = Field(default="", json_schema_extra={"x-generated": True})
-    episodes_per_airing: int = Field(default=1, ge=1, le=100, title="Episodios por emisión")
-    start_episode: StartMediaItemConfig = Field(default_factory=StartMediaItemConfig, title="Episodio inicial")
-    playback: PlaybackConfig = Field(default_factory=PlaybackConfig, title="Reproducción")
+    episodes_per_airing: int = Field(default=1, ge=1, le=100, title="Episodes per airing", json_schema_extra={"x-i18n-title": "ui.episodes_per_airing"})
+    start_episode: StartMediaItemConfig = Field(default_factory=StartMediaItemConfig, title="Starting episode", json_schema_extra={"x-i18n-title": "schema.starting_episode"})
+    playback: PlaybackConfig = Field(default_factory=PlaybackConfig, title="Playback", json_schema_extra={"x-i18n-title": "schema.playback"})
     # Relative weight used only when this series competes with other series.
-    selection_weight: int = Field(default=1, ge=1, le=1000, title="Peso de selección")
+    selection_weight: int = Field(default=1, ge=1, le=1000, title="Selection weight", json_schema_extra={"x-i18n-title": "ui.selection_weight"})
 
 
 class FranchiseConfig(BaseModel):
     version: int = Field(default=CONFIG_VERSION, json_schema_extra={"x-generated": True})
     name: str = Field(json_schema_extra={"x-generated": True})
-    playback: PlaybackConfig = Field(default_factory=PlaybackConfig, title="Reproducción")
+    playback: PlaybackConfig = Field(default_factory=PlaybackConfig, title="Playback", json_schema_extra={"x-i18n-title": "schema.playback"})
     # Relative weight used when this franchise competes with other movie programs.
-    selection_weight: int = Field(default=1, ge=1, le=1000, title="Peso de selección")
+    selection_weight: int = Field(default=1, ge=1, le=1000, title="Selection weight", json_schema_extra={"x-i18n-title": "ui.selection_weight"})
 
 
 class ContentWeights(BaseModel):
     """Relative type weights; values do not need to sum to 100."""
 
-    series: int = Field(default=1, ge=1, le=1000, title="Series")
-    movies: int = Field(default=1, ge=1, le=1000, title="Películas")
+    series: int = Field(default=1, ge=1, le=1000, title="Series", json_schema_extra={"x-i18n-title": "ui.series"})
+    movies: int = Field(default=1, ge=1, le=1000, title="Movies", json_schema_extra={"x-i18n-title": "ui.movies"})
 
 
 SelectionMode = Literal["off", "all", "only", "except"]
@@ -88,8 +88,8 @@ SelectionMode = Literal["off", "all", "only", "except"]
 class SeriesProgramming(BaseModel):
     """One mutually-exclusive rule controlling series eligibility in a slot."""
 
-    mode: SelectionMode = Field(default="all", title="Modo de selección")
-    items: list[str] = Field(default_factory=list, title="Rutas de series")
+    mode: SelectionMode = Field(default="all", title="Selection mode", json_schema_extra={"x-i18n-title": "schema.selection_mode"})
+    items: list[str] = Field(default_factory=list, title="Series paths", json_schema_extra={"x-i18n-title": "schema.series_paths"})
 
     @field_validator("items")
     @classmethod
@@ -108,9 +108,9 @@ class SeriesProgramming(BaseModel):
 class MoviesProgramming(BaseModel):
     """One mutually-exclusive rule controlling movie eligibility in a slot."""
 
-    mode: SelectionMode = Field(default="all", title="Modo de selección")
-    franchises: list[str] = Field(default_factory=list, title="Rutas de franquicias")
-    movies: list[str] = Field(default_factory=list, title="Rutas de películas sueltas")
+    mode: SelectionMode = Field(default="all", title="Selection mode", json_schema_extra={"x-i18n-title": "schema.selection_mode"})
+    franchises: list[str] = Field(default_factory=list, title="Franchise paths", json_schema_extra={"x-i18n-title": "schema.franchise_paths"})
+    movies: list[str] = Field(default_factory=list, title="Standalone movie paths", json_schema_extra={"x-i18n-title": "schema.standalone_movie_paths"})
 
     @field_validator("franchises", "movies")
     @classmethod
@@ -128,8 +128,8 @@ class MoviesProgramming(BaseModel):
 
 
 class SlotProgramming(BaseModel):
-    series: SeriesProgramming = Field(default_factory=SeriesProgramming, title="Series")
-    movies: MoviesProgramming = Field(default_factory=MoviesProgramming, title="Películas")
+    series: SeriesProgramming = Field(default_factory=SeriesProgramming, title="Series", json_schema_extra={"x-i18n-title": "ui.series"})
+    movies: MoviesProgramming = Field(default_factory=MoviesProgramming, title="Movies", json_schema_extra={"x-i18n-title": "ui.movies"})
 
     @model_validator(mode="after")
     def validate_something_enabled(self):
@@ -139,16 +139,16 @@ class SlotProgramming(BaseModel):
 
 
 class ScheduleSlot(BaseModel):
-    start: str = Field(title="Inicio", json_schema_extra={"format": "time"})
-    end: str = Field(title="Fin", json_schema_extra={"format": "time"})
+    start: str = Field(title="Start", json_schema_extra={"format": "time", "x-i18n-title": "schema.start"})
+    end: str = Field(title="End", json_schema_extra={"format": "time", "x-i18n-title": "schema.end"})
     # Days describe when the slot STARTS. A Friday 22:00 -> 02:00 slot therefore
     # also matches Saturday 01:00, because that broadcast window began Friday.
     days: list[Weekday] = Field(
-        default_factory=lambda: list(ALL_WEEKDAYS), title="Días de inicio",
-        json_schema_extra={"uniqueItems": True, "default": list(ALL_WEEKDAYS)},
+        default_factory=lambda: list(ALL_WEEKDAYS), title="Start days",
+        json_schema_extra={"uniqueItems": True, "default": list(ALL_WEEKDAYS), "x-i18n-title": "schema.start_days"},
     )
-    programming: SlotProgramming = Field(default_factory=SlotProgramming, title="Programación de la franja")
-    weights: ContentWeights = Field(default_factory=ContentWeights, title="Pesos por tipo")
+    programming: SlotProgramming = Field(default_factory=SlotProgramming, title="Time slot schedule", json_schema_extra={"x-i18n-title": "schema.time_slot_schedule"})
+    weights: ContentWeights = Field(default_factory=ContentWeights, title="Weights by content type", json_schema_extra={"x-i18n-title": "schema.weights_by_content_type"})
 
     @model_validator(mode="before")
     @classmethod
@@ -216,10 +216,10 @@ class ScheduleSlot(BaseModel):
 
 class ChannelScheduleConfig(BaseModel):
     default: list[ContentType] = Field(
-        default_factory=lambda: ["series", "movies"], title="Tipos de contenido",
-        json_schema_extra={"uniqueItems": True},
+        default_factory=lambda: ["series", "movies"], title="Content types",
+        json_schema_extra={"uniqueItems": True, "x-i18n-title": "schema.content_types"},
     )
-    default_weights: ContentWeights = Field(default_factory=ContentWeights, title="Pesos por tipo")
+    default_weights: ContentWeights = Field(default_factory=ContentWeights, title="Weights by content type", json_schema_extra={"x-i18n-title": "schema.weights_by_content_type"})
     slots: list[ScheduleSlot] = Field(
         default_factory=list, title="Franjas horarias",
         json_schema_extra={"x-local-only": True},
@@ -236,16 +236,16 @@ class ChannelScheduleConfig(BaseModel):
 class ChannelConfig(BaseModel):
     version: int = Field(default=CONFIG_VERSION, json_schema_extra={"x-generated": True})
     name: str = Field(json_schema_extra={"x-generated": True})
-    sensitive_content: bool = Field(default=False, title="Contenido sensible")
-    schedule: ChannelScheduleConfig = Field(default_factory=ChannelScheduleConfig, title="Programación")
+    sensitive_content: bool = Field(default=False, title="Sensitive content", json_schema_extra={"x-i18n-title": "ui.sensitive_content"})
+    schedule: ChannelScheduleConfig = Field(default_factory=ChannelScheduleConfig, title="Schedule", json_schema_extra={"x-i18n-title": "schema.schedule"})
     # Loose movies intentionally do not receive movie.yaml yet. Their relative
     # selection weights live in the channel config so the complete channel remains
     # portable while avoiding one config file per standalone movie.
     loose_movie_weights: dict[str, int] = Field(
         default_factory=dict,
-        title="Pesos de películas sueltas",
-        description="Usa rutas relativas al canal, como Movies/Akira.mp4, y pesos entre 1 y 1000.",
-        json_schema_extra={"x-local-only": True},
+        title="Standalone movie weights",
+        description="Use paths relative to the channel, such as Movies/Akira.mp4, and weights from 1 to 1000.",
+        json_schema_extra={"x-local-only": True, "x-i18n-title": "schema.standalone_movie_weights", "x-i18n-description": "schema.use_paths_relative_to_the_channel_such"},
     )
 
     @field_validator("loose_movie_weights")
@@ -566,7 +566,7 @@ def load_series_config_for_episode(episode, *, fallback_channel=None, media_dir:
             playback=PlaybackConfig(mode="random"),
             selection_weight=1,
         )
-    series_name = str(getattr(episode, "media_title", "") or "Sin nombre")
+    series_name = str(getattr(episode, "media_title", "") or "Untitled")
     return default_series_config(series_name)
 
 

@@ -1,6 +1,8 @@
 (() => {
   'use strict';
 
+  const language = window.SimpliTVLanguage;
+
   function safeInternalDestination(candidate, fallback) {
     if (!candidate || !candidate.startsWith('/') || candidate.startsWith('//')) {
       return fallback;
@@ -27,8 +29,8 @@
     const username = document.getElementById('username').value.trim();
     const password = document.getElementById('password').value;
 
-    error.textContent = '';
-    pending(button, progress, 'Verificando credenciales…');
+    language.show(error);
+    pending(button, progress, { key: 'auth.verifying_credentials' });
 
     try {
       const res = await fetch('/api/auth/login', {
@@ -40,9 +42,8 @@
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        error.textContent = typeof data.detail === 'string' ? data.detail
-          : res.status === 401 ? 'Usuario o contraseña incorrectos.'
-          : 'No se pudo iniciar sesión. Intenta nuevamente.';
+        language.show(error, language.reply(data,
+          res.status === 401 ? 'auth.incorrect_username_or_password' : 'auth.could_not_sign_in_try_again'));
         return;
       }
 
@@ -55,7 +56,7 @@
       const candidate = new URLSearchParams(window.location.search).get('next');
       window.location.href = safeInternalDestination(candidate, fallback);
     } catch {
-      error.textContent = 'Error de conexión con el servidor.';
+      language.text(error, "setup.could_not_connect_to_the_server");
     } finally {
       pending(button, progress);
     }

@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 
+from app.services.languages import Message
 from app.core.config import settings
 
 SESSION_COOKIE_NAME = "simplitv_session"
@@ -36,15 +37,15 @@ def validate_new_password(password: str, *, min_length: int = MIN_PASSWORD_LENGT
     """
     if len(password) < min_length:
         raise ValueError(
-            f"La contraseña debe tener al menos {min_length} caracteres."
+            Message("security.password_must_be_at_least_min_length", min_length=min_length)
         )
     if len(password) > MAX_PASSWORD_LENGTH:
         raise ValueError(
-            f"La contraseña no puede superar {MAX_PASSWORD_LENGTH} caracteres."
+            Message("security.password_must_be_at_most_max_password", max_password_length=MAX_PASSWORD_LENGTH)
         )
     if len(password.encode("utf-8")) > BCRYPT_MAX_PASSWORD_BYTES:
         raise ValueError(
-            "La contraseña no puede superar 72 bytes en UTF-8."
+            Message("security.password_must_be_at_most_72_bytes")
         )
 
 

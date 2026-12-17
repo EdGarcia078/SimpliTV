@@ -13,6 +13,7 @@ from sqlalchemy import delete, or_, update
 from sqlmodel import Session, select
 from starlette.concurrency import run_in_threadpool
 
+from app.services.languages import Message, current_language, exception_detail
 from app.api.deps import (
     _find_valid_user_session,
     get_current_user,
@@ -125,7 +126,7 @@ def _require_current_password(user: User, password: str) -> None:
     if not verify_password(password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="La contraseña actual no es correcta.",
+            detail=Message("auth.invalid_current_password"),
         )
 
 
@@ -135,7 +136,7 @@ def _validate_password_or_400(db: Session, password: str, username: str) -> None
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
+            detail=exception_detail(exc),
         ) from exc
 
 
@@ -183,7 +184,7 @@ def login(
     if not allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Demasiados intentos de inicio de sesión. Intenta nuevamente más tarde.",
+            detail=Message("auth.too_many_sign_in_attempts_try_again"),
             headers={"Retry-After": str(retry_after)},
         )
 
@@ -193,7 +194,7 @@ def login(
         login_rate_limiter.record_failure(client_ip, username)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Usuario o contraseña incorrectos.",
+            detail=Message("auth.invalid_credentials"),
         )
 
     password_ok = verify_password(credentials.password, user.password_hash)
@@ -201,7 +202,7 @@ def login(
         login_rate_limiter.record_failure(client_ip, username)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Usuario o contraseña incorrectos.",
+            detail=Message("auth.invalid_credentials"),
         )
 
     login_rate_limiter.record_success(client_ip, username)
@@ -250,7 +251,7 @@ def logout(
             session.commit()
 
     _delete_session_cookie(response)
-    return {"message": "Sesión cerrada correctamente."}
+    return {"message": Message("auth.signed_out").render(current_language(session))}
 
 
 @router.get("/me", response_model=UserRead, summary="Get Current User")
@@ -293,7 +294,7 @@ def record_activity(
     active = _find_valid_user_session(session, token) if token else None
     user = session.get(User, active.user_id) if active else None
     if user is None or not user.is_active:
-        raise HTTPException(status_code=401, detail="Autenticación requerida.")
+        raise HTTPException(status_code=401, detail=Message("auth.authentication_required"))
 
     playback_stopped = _record_playback_activity(session, active, user, playback_channel, playback_client)
     if playback_stopped:
@@ -368,12 +369,12 @@ def change_default_password(
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="La configuración inicial ya no está pendiente.",
+            detail=Message("auth.initial_setup_has_already_been_completed"),
         )
 
     invalid_code = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Código inválido o vencido. Si se agotaron los intentos, reinicia el servidor.",
+        detail=Message("auth.invalid_setup_code"),
     )
     code = session.get(AdminSetupCode, user.id)
     now = datetime.now(timezone.utc)
@@ -415,7 +416,7 @@ def change_default_password(
     ).returning(User.id)).scalar_one_or_none()
     if configured is None:
         session.rollback()
-        raise HTTPException(status_code=409, detail="La configuración inicial ya no está pendiente.")
+        raise HTTPException(status_code=409, detail=Message("auth.initial_setup_has_already_been_completed"))
 
     session.execute(delete(UserSession).where(UserSession.user_id == user.id))
     return _start_session(session, user, request, response)
@@ -500,7 +501,7 @@ def update_me(
         if len(username) < 3:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="El nombre de usuario debe tener al menos 3 caracteres.",
+                detail=Message("auth.username_too_short"),
             )
         duplicate = session.exec(
             select(User).where(User.username == username, User.id != current_user.id)
@@ -508,7 +509,7 @@ def update_me(
         if duplicate:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Ese nombre de usuario ya está en uso.",
+                detail=Message("auth.that_username_is_already_in_use"),
             )
         if username != current_user.username:
             current_user.username = username
@@ -519,7 +520,7 @@ def update_me(
         if verify_password(payload.new_password, current_user.password_hash):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="La nueva contraseña debe ser diferente de la contraseña actual.",
+                detail=Message("auth.new_password_matches_current"),
             )
         current_user.password_hash = hash_password(payload.new_password)
         changed = True

@@ -15,7 +15,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.core.config import settings
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-REQUEST_BODY_TOO_LARGE = "La solicitud es demasiado grande."
+REQUEST_BODY_TOO_LARGE = "The request is too large."
 
 
 class RequestBodyLimitMiddleware:

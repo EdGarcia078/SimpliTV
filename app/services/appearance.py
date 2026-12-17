@@ -1,5 +1,6 @@
 """Installation-wide web appearance and the validated logo it references."""
 
+from app.services.languages import Message
 from base64 import b64decode
 from binascii import Error as Base64Error
 from functools import lru_cache
@@ -126,7 +127,7 @@ class Appearance(BaseModel):
     def clean_name(cls, name):
         if isinstance(name, str):
             if not name.strip().isprintable():
-                raise ValueError("Escribe un nombre visible de hasta 48 caracteres.")
+                raise ValueError(Message("appearance.enter_a_display_name_of_up_to"))
             return name.strip()
         return name
 
@@ -248,13 +249,13 @@ def normalize_logo(encoded: str) -> bytes:
     try:
         raw = b64decode(encoded, validate=True)
         if len(raw) > MAX_LOGO_BYTES:
-            raise ValueError("El logo debe pesar como máximo 512 KB.")
+            raise ValueError(Message("admin.the_logo_must_be_512_kb_or"))
     except Base64Error as exc:
-        raise ValueError("El archivo del logo no es válido.") from exc
+        raise ValueError(Message("appearance.the_logo_file_is_invalid")) from exc
     try:
         with Image.open(BytesIO(raw), formats=("PNG", "WEBP", "JPEG")) as source:
             if max(source.size) > 1024 or getattr(source, "is_animated", False):
-                raise ValueError("Usa una imagen estática de hasta 1024 × 1024 píxeles.")
+                raise ValueError(Message("appearance.use_a_still_image_up_to_1024"))
             if source.format == "JPEG":
                 ImageOps.exif_transpose(source, in_place=True)
             with source.convert("RGBA") as decoded:
@@ -265,7 +266,7 @@ def normalize_logo(encoded: str) -> bytes:
                     pixels.save(output, format="WEBP", quality=88)
                     return output.getvalue()
     except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
-        raise ValueError("Sube un archivo PNG, WebP o JPG válido.") from exc
+        raise ValueError(Message("appearance.upload_a_valid_png_webp_or_jpg")) from exc
 
 
 def save_appearance(session: Session, update: AppearanceUpdate) -> None:
@@ -276,7 +277,7 @@ def save_appearance(session: Session, update: AppearanceUpdate) -> None:
             del values[key]
     if update.logo_action == "replace":
         if not update.logo:
-            raise ValueError("Selecciona una imagen para el logo.")
+            raise ValueError(Message("appearance.select_an_image_for_the_logo"))
         logo = normalize_logo(update.logo)
         values.update(logo=logo, logo_hash=sha256(logo).hexdigest())
     elif update.logo_action == "remove":

@@ -44,7 +44,7 @@ def test_login_incorrect_password(unauth_client, normal_user):
     assert res.status_code == 401
     data = res.json()
     assert "password_hash" not in str(data)
-    assert data["detail"] == "Usuario o contraseña incorrectos."
+    assert data["detail"] == "Incorrect username or password."
 
 
 def test_login_nonexistent_user(unauth_client):
@@ -54,7 +54,7 @@ def test_login_nonexistent_user(unauth_client):
     )
     assert res.status_code == 401
     data = res.json()
-    assert data["detail"] == "Usuario o contraseña incorrectos."
+    assert data["detail"] == "Incorrect username or password."
 
 
 def test_logout(auth_client):
@@ -138,7 +138,7 @@ def test_deactivated_user_cannot_authenticate(unauth_client, test_db: Session, n
         json={"username": "viewer_test", "password": "viewer123"},
     )
     assert res.status_code == 401
-    assert res.json()["detail"] == "Usuario o contraseña incorrectos."
+    assert res.json()["detail"] == "Incorrect username or password."
 
 
 # ==========================================
@@ -236,7 +236,7 @@ def test_admin_cannot_create_viewer_without_group(admin_client):
         json={"username": "orphan_viewer", "password": "Willow trail at sunset", "role": "user"},
     )
     assert res.status_code == 400
-    assert "grupo" in res.json()["detail"].lower()
+    assert "group" in res.json()["detail"].lower()
 
 
 def test_admin_can_create_admin_without_group(admin_client):

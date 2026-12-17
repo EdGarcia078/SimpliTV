@@ -9,6 +9,7 @@ import threading
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from app.services.languages import Message
 from app.core.config import settings
 
 
@@ -50,11 +51,11 @@ class SystemUpdateManager:
             )
         except FileNotFoundError as exc:
             raise SystemUpdateError(
-                "Git no está instalado en el servidor.", http_status=503
+                Message("system_update.git_is_not_installed_on_the_server"), http_status=503
             ) from exc
         except subprocess.TimeoutExpired as exc:
             raise SystemUpdateError(
-                "La operación con Git excedió el tiempo de espera.", http_status=504
+                Message("system_update.the_git_operation_timed_out"), http_status=504
             ) from exc
 
         if result.returncode != 0:
@@ -62,7 +63,7 @@ class SystemUpdateManager:
             if detail:
                 detail = detail.splitlines()[-1]
             else:
-                detail = "Git terminó con un error desconocido."
+                detail = Message("system_update.git_exited_with_an_unknown_error")
             raise SystemUpdateError(detail, http_status=503)
 
         return result.stdout if "-z" in args else result.stdout.strip()
@@ -71,14 +72,14 @@ class SystemUpdateManager:
         inside_repo = self._git("rev-parse", "--is-inside-work-tree")
         if inside_repo != "true":
             raise SystemUpdateError(
-                "La aplicación no se está ejecutando desde un repositorio Git.",
+                Message("system_update.the_application_is_not_running_from_a"),
                 http_status=503,
             )
 
         branch = self._git("branch", "--show-current")
         if branch != "main":
             raise SystemUpdateError(
-                f"La rama activa es '{branch or 'HEAD separado'}'; se requiere 'main'.",
+                Message("system_update.the_active_branch_is_value1_switch_to", value1=branch or 'HEAD separado'),
                 http_status=409,
             )
 
@@ -92,7 +93,7 @@ class SystemUpdateManager:
         ).split()
         if len(counts) != 2:
             raise SystemUpdateError(
-                "Git devolvió un estado de sincronización inesperado.", http_status=503
+                Message("system_update.git_returned_an_unexpected_sync_status"), http_status=503
             )
 
         ahead_by, behind_by = (int(value) for value in counts)
@@ -111,30 +112,28 @@ class SystemUpdateManager:
         if diverged:
             state = "diverged"
             message = (
-                "La rama local y origin/main han divergido. Resuelve el historial "
-                "manualmente antes de actualizar."
+                Message("system_update.the_local_branch_and_origin_main_have")
             )
         elif tracked_changes and update_available:
             state = "local_changes"
             message = (
-                "Hay una actualización, pero existen cambios locales rastreados. "
-                "Guárdalos o revísalos antes de actualizar."
+                Message("system_update.an_update_is_available_save_or_review")
             )
         elif rollback:
             state = "rollback_available"
-            message = f"origin/main retrocedió de {local_commit[:12]} a {remote_commit[:12]}."
+            message = Message("system_update.origin_main_moved_from_value1_back_to", value1=local_commit[:12], value2=remote_commit[:12])
         elif update_available:
             state = "update_available"
-            message = f"Hay {behind_by} commit(s) nuevo(s) en origin/main."
+            message = Message("system_update.new_commits_on_origin_main_behind_by", behind_by=behind_by)
         elif ahead_by > 0:
             state = "local_ahead"
-            message = f"La copia local está {ahead_by} commit(s) por delante de origin/main."
+            message = Message("system_update.commits_ahead_of_origin_main_ahead_by", ahead_by=ahead_by)
         elif tracked_changes:
             state = "local_changes"
-            message = "El código está al día, pero contiene cambios locales rastreados."
+            message = Message("system_update.the_checkout_is_up_to_date_and")
         else:
             state = "up_to_date"
-            message = "El sistema está actualizado."
+            message = Message("system_update.the_system_is_up_to_date")
 
         return {
             "supported": True,
@@ -165,7 +164,7 @@ class SystemUpdateManager:
         ):
             git_path = Path(self._git("rev-parse", "--git-path", operation))
             if (self.project_dir / git_path).exists():
-                raise SystemUpdateError("Hay una operación de Git en curso.")
+                raise SystemUpdateError(Message("system_update.a_git_operation_is_already_running"))
 
         compatibility_changes = self._git(
             "diff", "--name-only", previous, target, "--",
@@ -174,12 +173,12 @@ class SystemUpdateManager:
         )
         if compatibility_changes:
             raise SystemUpdateError(
-                "El retroceso cambia dependencias o archivos de base de datos. Requiere revisión manual."
+                Message("system_update.the_rollback_changes_dependencies_or_database_files")
             )
 
         index_entries = self._git("ls-files", "-v", "-z").split("\0")
         if any(entry and (entry[0] == "S" or entry[0].islower()) for entry in index_entries):
-            raise SystemUpdateError("El índice de Git oculta cambios de algunos archivos rastreados.")
+            raise SystemUpdateError(Message("system_update.the_git_index_is_hiding_changes_to"))
 
         # Git's two-tree check may allow overwriting ignored paths. Check those
         # explicitly as well, including file-to-directory changes.
@@ -195,12 +194,12 @@ class SystemUpdateManager:
         for name in filter(None, ignored_paths):
             path = PurePosixPath(name.casefold())
             if path in target_files or path in target_dirs or target_files.intersection(path.parents):
-                raise SystemUpdateError("Git bloqueó el retroceso para proteger archivos locales ignorados.")
+                raise SystemUpdateError(Message("system_update.git_blocked_the_rollback_to_protect_ignored"))
 
         try:
             self._git("read-tree", "-n", "-m", "-u", previous, target)
         except SystemUpdateError as exc:
-            raise SystemUpdateError(f"Git bloqueó el retroceso para proteger archivos locales. {exc}") from exc
+            raise SystemUpdateError(Message("system_update.git_blocked_the_rollback_to_protect_local", exc=exc)) from exc
 
         self._git("update-ref", ROLLBACK_BACKUP, previous)
         self._git("reset", "--hard", target, timeout=120)
@@ -211,7 +210,7 @@ class SystemUpdateManager:
         """Apply the available fast-forward or the explicitly confirmed rollback."""
         with self._lock:
             if self._restart_scheduled:
-                raise SystemUpdateError("El reinicio del sistema ya está programado.")
+                raise SystemUpdateError(Message("system_update.the_restart_is_already_scheduled"))
 
             current = self._status_without_lock(fetch=True)
             if current["rollback"] or rollback_from is not None or rollback_to is not None:
@@ -219,17 +218,17 @@ class SystemUpdateManager:
                     current["local_commit"], current["remote_commit"]
                 ):
                     raise SystemUpdateError(
-                        "El retroceso requiere confirmar las revisiones actuales. Vuelve a comprobar el estado."
+                        Message("system_update.check_update_status_again_and_confirm_the")
                     )
             if not current["update_available"]:
-                raise SystemUpdateError("El sistema ya está actualizado.")
+                raise SystemUpdateError(Message("system_update.the_system_is_already_up_to_date"))
             if current["diverged"]:
                 raise SystemUpdateError(
-                    "La rama local ha divergido de origin/main; no se hará un merge automático."
+                    Message("system_update.the_local_branch_has_diverged_from_origin")
                 )
             if current["dirty"]:
                 raise SystemUpdateError(
-                    "Hay cambios locales rastreados. Se canceló la actualización para protegerlos."
+                    Message("system_update.the_update_was_canceled_to_protect_local")
                 )
 
             previous_commit = current["local_commit"]
@@ -244,16 +243,16 @@ class SystemUpdateManager:
                 or (current["rollback"] and updated["local_commit"] != current["remote_commit"])
             ):
                 raise SystemUpdateError(
-                    "Git no dejó la copia local sincronizada con origin/main.",
+                    Message("system_update.the_local_checkout_did_not_sync_with"),
                     http_status=500,
                 )
 
             self._git("update-ref", VERIFIED_MAIN, updated["local_commit"])
             return {
                 "message": (
-                    "Retroceso aplicado. SimpliTV se reiniciará ahora."
+                    Message("system_update.rollback_applied_simplitv_will_restart_now")
                     if current["rollback"]
-                    else "Actualización aplicada. SimpliTV se reiniciará ahora."
+                    else Message("system_update.update_applied_simplitv_will_restart_now")
                 ),
                 "previous_commit": previous_commit,
                 "current_commit": updated["local_commit"],

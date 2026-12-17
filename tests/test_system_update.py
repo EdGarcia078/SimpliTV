@@ -82,7 +82,7 @@ def test_refuses_update_when_tracked_files_are_modified(git_update_repositories)
     assert status["update_available"] is True
     assert status["can_update"] is False
 
-    with pytest.raises(SystemUpdateError, match="cambios locales"):
+    with pytest.raises(SystemUpdateError, match="local tracked changes"):
         manager.apply_update()
 
     assert (installed / "version.txt").read_text(encoding="utf-8") == "local change\n"
@@ -110,7 +110,7 @@ def test_applies_confirmed_rollback_after_multiple_checks(git_update_repositorie
         assert status["can_update"] is True
         assert status["remote_commit"] == target
 
-    with pytest.raises(SystemUpdateError, match="confirmar"):
+    with pytest.raises(SystemUpdateError, match="confirm"):
         manager.apply_update()
     assert _git(installed, "rev-parse", "HEAD") == previous
 
@@ -141,7 +141,7 @@ def test_rollback_rejects_stale_confirmation(git_update_repositories):
     assert manager.get_status()["remote_commit"] == target
     _git(publisher, "push", "origin", "main")
 
-    with pytest.raises(SystemUpdateError, match="confirmar"):
+    with pytest.raises(SystemUpdateError, match="confirm"):
         manager.apply_update(rollback_from=previous, rollback_to=target)
 
     assert _git(installed, "rev-parse", "HEAD") == previous
@@ -158,7 +158,7 @@ def test_rollback_requires_manual_review_for_dependency_changes(git_update_repos
     previous = manager.apply_update()["current_commit"]
     _git(publisher, "push", "--force", "origin", f"{target}:refs/heads/main")
 
-    with pytest.raises(SystemUpdateError, match="revisión manual"):
+    with pytest.raises(SystemUpdateError, match="manual review"):
         manager.apply_update(rollback_from=previous, rollback_to=target)
 
     assert _git(installed, "rev-parse", "HEAD") == previous
@@ -178,7 +178,7 @@ def test_rollback_protects_colliding_local_files(git_update_repositories, ignore
         (installed / ".git/info/exclude").write_text("version.txt\n", encoding="utf-8")
     (installed / "version.txt").write_text("local data\n", encoding="utf-8")
 
-    with pytest.raises(SystemUpdateError, match="proteger archivos locales"):
+    with pytest.raises(SystemUpdateError, match="protect (ignored )?local files"):
         manager.apply_update(rollback_from=previous, rollback_to=target)
 
     assert _git(installed, "rev-parse", "HEAD") == previous
@@ -226,12 +226,12 @@ def test_update_endpoints_require_admin(unauth_client, auth_client):
 def test_admin_can_check_and_start_update(admin_client, monkeypatch):
     status_payload = {
         "state": "update_available",
-        "message": "Hay una actualización.",
+        "message": "An update is available.",
         "update_available": True,
         "can_update": True,
     }
     update_payload = {
-        "message": "Actualización aplicada.",
+        "message": "Update applied.",
         "previous_commit": "a" * 40,
         "current_commit": "b" * 40,
         "restart_pending": True,

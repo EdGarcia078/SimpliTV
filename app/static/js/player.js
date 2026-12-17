@@ -1,6 +1,9 @@
 (function () {
   'use strict';
 
+  const language = window.SimpliTVLanguage;
+  const { t } = language;
+
   // DOM Elements
   const video = document.getElementById('tv-player');
   const osdOverlay = document.getElementById('osd-overlay');
@@ -68,6 +71,7 @@
   let currentUser = null;
   let currentChannelId = null;
   let currentMediaItemId = null;
+  let programDisplay = null;
   let currentBroadcastStartedAt = null;
   let confirmedSourceChannelId = null;
   let serverTotalDuration = 0;
@@ -104,6 +108,21 @@
   const DRIFT_SEEK_BUFFER_SECONDS = 1.5;
   const DRIFT_SEEK_COOLDOWN_MS = 6000;
   const DRIFT_HARD_LIMIT_SECONDS = 12;
+
+  function renderProgram() {
+    if (!programDisplay) return;
+    const current = formatMediaForOsd(programDisplay.episode);
+    mediaTitle.textContent = current.main;
+    seasonMediaItem.textContent = current.detail;
+    episodeTitle.textContent = current.subtitle;
+    const next = programDisplay.next_episode;
+    nextBox.classList.toggle('hidden', !next);
+    if (next) {
+      const display = formatMediaForOsd(next);
+      nextMediaTitle.textContent = display.main;
+      nextMediaItemDetail.textContent = display.subtitle ? `${display.detail} ${display.subtitle}` : display.detail;
+    }
+  }
 
   function markSwitch(stage) {
     if (!switchTiming) return;
@@ -168,6 +187,7 @@
     if (metadataHandler) video.removeEventListener('loadedmetadata', metadataHandler);
     metadataHandler = null;
     currentMediaItemId = null;
+    programDisplay = null;
     currentBroadcastStartedAt = null;
     confirmedSourceChannelId = null;
     delete video.dataset.playbackChannel;
@@ -305,21 +325,21 @@
 
   function setEmptyStateMode(mode) {
     if (mode === 'no-channels') {
-      if (emptyStateTitle) emptyStateTitle.textContent = 'Sin canales disponibles';
-      if (emptyStateMessage) emptyStateMessage.textContent = 'No hay canales visibles para tu usuario en este momento.';
-      if (emptyStateSubtitle) emptyStateSubtitle.textContent = 'Puedes revisar tus preferencias de canales desde el botón de cuenta.';
+      if (emptyStateTitle) language.text(emptyStateTitle, "player.no_channels_available");
+      if (emptyStateMessage) language.text(emptyStateMessage, "player.there_are_no_visible_channels_for_your");
+      if (emptyStateSubtitle) language.text(emptyStateSubtitle, "player.open_account_to_review_your_channel_preferences");
       return;
     }
     if (emptyStateTitle) emptyStateTitle.textContent = emptyStateTitle.dataset.appName;
-    if (emptyStateMessage) emptyStateMessage.textContent = 'No se encontraron episodios disponibles para este canal.';
-    if (emptyStateSubtitle) emptyStateSubtitle.textContent = 'El canal se actualizará automáticamente cuando haya contenido disponible.';
+    if (emptyStateMessage) language.text(emptyStateMessage, "player.no_episodes_are_available_for_this_channel");
+    if (emptyStateSubtitle) language.text(emptyStateSubtitle, "player.the_channel_will_update_when_content_becomes");
   }
 
   function formatMediaForOsd(item) {
     if (item?.media_type === 'movie') {
       return {
-        main: item.franchise || item.media_title || 'Película',
-        detail: 'Película',
+        main: item.franchise || item.media_title || t("ui.movie"),
+        detail: t("ui.movie"),
         subtitle: item.franchise && item.media_title
           ? `— ${item.media_title}`
           : ''
@@ -329,8 +349,8 @@
     return {
       main: item?.media_title || '—',
       detail: item?.season_number == null || Number(item.season_number) <= 0
-        ? `Episodio ${item?.episode_number ?? 0}`
-        : `T${item.season_number} • E${item?.episode_number ?? 0}`,
+        ? t("admin.episode_episode", { episode: item?.episode_number ?? 0 })
+        : t("player.s_season_e_episode", { season: item.season_number, episode: item?.episode_number ?? 0 }),
       subtitle: item?.episode_title ? `— ${item.episode_title}` : ''
     };
   }
@@ -365,7 +385,8 @@
 
     const selectedValue = String(channelSelector.value);
     const selectedOption = channelSelector.options[channelSelector.selectedIndex];
-    channelSelectLabel.textContent = selectedOption ? selectedOption.textContent : 'Seleccionar canal';
+    if (selectedOption) language.show(channelSelectLabel, selectedOption.textContent);
+    else language.text(channelSelectLabel, "ui.select_channel");
 
     channelSelectMenu.querySelectorAll('[role="option"]').forEach(option => {
       const selected = option.dataset.value === selectedValue;
@@ -448,9 +469,8 @@
     clearTimeout(actionFeedbackTimer);
     actionFeedback.classList.add('pause-feedback');
     actionFeedbackIcon.innerHTML = FEEDBACK_ICONS.paused;
-    actionFeedbackLabel.textContent = liveUpdatePending
-      ? 'Transmisión pausada · Hay novedades'
-      : 'Transmisión pausada';
+    language.text(actionFeedbackLabel, liveUpdatePending
+      ? 'player.broadcast_paused_updates_available' : 'player.broadcast_paused');
     actionFeedback.classList.add('visible');
   }
 
@@ -473,10 +493,10 @@
 
   function updatePlaybackButton() {
     if (!btnPlaybackToggle) return;
-    const label = userPaused ? 'Reanudar en vivo' : 'Pausar transmisión';
+    const label = userPaused ? 'player.resume_live' : 'ui.pause_broadcast';
     btnPlaybackToggle.classList.toggle('is-paused', userPaused);
-    btnPlaybackToggle.setAttribute('aria-label', label);
-    btnPlaybackToggle.setAttribute('title', label);
+    language.attribute(btnPlaybackToggle, 'aria-label', label);
+    language.attribute(btnPlaybackToggle, 'title', label);
     btnPlaybackToggle.setAttribute('aria-pressed', String(userPaused));
     btnPlaybackToggle.disabled = !currentChannelId || pageInactive;
   }
@@ -541,8 +561,8 @@
   function updateMuteButton() {
     if (!btnMute || !btnMuteIcon) return;
 
-    btnMute.setAttribute('aria-label', video.muted ? 'Activar audio' : 'Silenciar audio');
-    btnMute.title = video.muted ? 'Activar audio (M)' : 'Silenciar audio (M)';
+    language.attribute(btnMute, 'aria-label', video.muted ? 'player.unmute' : 'ui.mute_audio');
+    language.attribute(btnMute, 'title', video.muted ? 'player.unmute_m' : 'player.mute_m');
     btnMuteIcon.innerHTML = video.muted
       ? '<path d="M3 9v6h4l5 5V4L7 9H3zm13.59 3L19 14.41 20.41 13 18 10.59 20.41 8.17 19 6.76l-2.41 2.41-2.42-2.41-1.41 1.41L15.17 10.59 12.76 13l1.41 1.41z"/>'
       : '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>';
@@ -559,7 +579,7 @@
     updateMuteButton();
 
     if (showFeedback) {
-      showActionFeedback(muted ? 'muted' : 'volume', muted ? 'Silenciado' : 'Audio activado');
+      showActionFeedback(muted ? 'muted' : 'volume', muted ? t("player.muted") : t("player.audio_on"));
     }
   }
 
@@ -577,7 +597,7 @@
     }
 
     if (showFeedback) {
-      showActionFeedback('volume', `Volumen ${Math.round(normalized * 100)}%`);
+      showActionFeedback('volume', t("player.volume_percent", { percent: Math.round(normalized * 100) }));
     }
   }
 
@@ -594,7 +614,7 @@
 
     channelSelector.selectedIndex = targetIndex;
     const option = channelSelector.options[targetIndex];
-    showActionFeedback(direction < 0 ? 'previous' : 'next', option ? option.textContent : 'Canal');
+    showActionFeedback(direction < 0 ? 'previous' : 'next', option ? option.textContent : t("ui.channel"));
     channelSelector.dispatchEvent(new Event('change'));
   }
 
@@ -650,7 +670,7 @@
         closeChannelSelect({ restoreTimer: false });
         channelSelect.classList.add('hidden');
         channelNameDisplay.style.display = 'inline';
-        channelNameDisplay.textContent = 'SIN CANALES DISPONIBLES';
+        language.text(channelNameDisplay, "player.no_channels_available_2");
         setEmptyStateMode('no-channels');
         return [];
       }
@@ -764,6 +784,8 @@
           serverTotalDuration = cached.duration;
           initialServerOffset = cached.current_time;
           clientFetchTimestamp = Date.now();
+          programDisplay = cached;
+          renderProgram();
           startVideoSource(cached.episode);
         }
         connectChannelEvents();
@@ -923,23 +945,8 @@
       initialServerOffset = state.current_time;
       clientFetchTimestamp = Date.now();
 
-      // Update OSD info
-      const currentDisplay = formatMediaForOsd(ep);
-      mediaTitle.textContent = currentDisplay.main;
-      seasonMediaItem.textContent = currentDisplay.detail;
-      episodeTitle.textContent = currentDisplay.subtitle;
-
-      // Update Next MediaItem info
-      if (state.next_episode) {
-        const nextDisplay = formatMediaForOsd(state.next_episode);
-        nextMediaTitle.textContent = nextDisplay.main;
-        nextMediaItemDetail.textContent = `${nextDisplay.detail}${
-          nextDisplay.subtitle ? ` ${nextDisplay.subtitle}` : ''
-        }`;
-        nextBox.classList.remove('hidden');
-      } else {
-        nextBox.classList.add('hidden');
-      }
+      programDisplay = state;
+      renderProgram();
 
       // Schedule next episode transition when remaining time expires
       clearTimeout(nextMediaItemTimer);
@@ -1029,7 +1036,7 @@
       if (revision !== preferencesRevision) return;
       if (response.status === 401) {
         lockChannelPreferences();
-        setSettingsMessage(channelSettingsUnlockMessage, 'Vuelve a verificar tu contraseña.');
+        setSettingsMessage(channelSettingsUnlockMessage, { key: "player.verify_your_password_again" });
         settingsChannelPassword?.focus();
         return;
       }
@@ -1196,7 +1203,7 @@
 
   function setSettingsMessage(element, message = '', type = 'error') {
     if (!element) return;
-    element.textContent = message;
+    language.show(element, message);
     element.classList.toggle('success', Boolean(message) && type === 'success');
   }
 
@@ -1220,21 +1227,21 @@
 
   function pwaInstallHelpText(state) {
     if (state.standalone) {
-      return 'SimpliTV ya se está ejecutando como aplicación en este dispositivo.';
+      return t("player.simplitv_is_already_running_as_an_app");
     }
     if (!state.secureContext) {
-      return 'Esta conexión usa HTTP. Para instalar la PWA, abre SimpliTV mediante HTTPS. La versión web seguirá funcionando normalmente por HTTP.';
+      return t("player.this_connection_uses_http_open_simplitv_over");
     }
     if (!state.serviceWorkerSupported) {
-      return 'Este navegador no ofrece el soporte necesario para instalar SimpliTV como PWA. Puedes seguir usando la versión web normalmente.';
+      return t("player.this_browser_cannot_install_simplitv_as_an");
     }
     if (state.platform === 'ios') {
-      return 'En iPhone o iPad, abre el menú Compartir del navegador y selecciona “Añadir a pantalla de inicio”.';
+      return t("player.on_iphone_or_ipad_open_the_browser");
     }
     if (state.canPromptInstall) {
-      return 'Pulsa “Instalar SimpliTV”. El navegador mostrará su confirmación nativa solo después de esa acción.';
+      return t("player.select_install_simplitv_to_open_the_browser");
     }
-    return 'La instalación depende del navegador. Busca “Instalar SimpliTV”, “Instalar aplicación” o “Añadir a pantalla de inicio” en su menú.';
+    return t("player.look_for_install_simplitv_install_app_or");
   }
 
   function setPwaInstallHelpVisible(visible) {
@@ -1253,27 +1260,27 @@
     btnInstallPwa.disabled = false;
 
     if (state.standalone) {
-      pwaInstallState.textContent = 'Instalada';
+      language.text(pwaInstallState, "player.installed");
       pwaInstallState.classList.add('ready');
-      btnInstallPwa.textContent = 'Instalada';
+      language.text(btnInstallPwa, "player.installed");
       btnInstallPwa.disabled = true;
     } else if (!state.secureContext) {
-      pwaInstallState.textContent = 'HTTPS requerido';
+      language.text(pwaInstallState, "player.https_required");
       pwaInstallState.classList.add('warning');
-      btnInstallPwa.textContent = 'Instalar SimpliTV';
+      language.text(btnInstallPwa, "player.install_simplitv");
       btnInstallPwa.disabled = true;
     } else if (!state.serviceWorkerSupported) {
-      pwaInstallState.textContent = 'No compatible';
+      language.text(pwaInstallState, "player.unsupported");
       pwaInstallState.classList.add('warning');
-      btnInstallPwa.textContent = 'Instalar SimpliTV';
+      language.text(btnInstallPwa, "player.install_simplitv");
       btnInstallPwa.disabled = true;
     } else if (state.canPromptInstall) {
-      pwaInstallState.textContent = 'Disponible';
+      language.text(pwaInstallState, "player.available");
       pwaInstallState.classList.add('ready');
-      btnInstallPwa.textContent = 'Instalar SimpliTV';
+      language.text(btnInstallPwa, "player.install_simplitv");
     } else {
-      pwaInstallState.textContent = 'Desde navegador';
-      btnInstallPwa.textContent = 'Cómo instalar';
+      language.text(pwaInstallState, "player.from_browser");
+      language.text(btnInstallPwa, "player.how_to_install");
     }
 
     if (pwaInstallHelp && !pwaInstallHelp.classList.contains('hidden')) {
@@ -1345,7 +1352,7 @@
 
     const channels = Array.isArray(data.channels) ? data.channels : [];
     if (!channels.length) {
-      blockedChannelsList.innerHTML = '<div class="blocked-channels-empty">No hay canales disponibles en esta vista.</div>';
+      blockedChannelsList.innerHTML = `<div class="blocked-channels-empty">${language.fragment("player.no_channels_available_in_this_view")}</div>`;
     } else {
       blockedChannelsList.innerHTML = '';
       channels.forEach((channel) => {
@@ -1359,7 +1366,7 @@
         const control = document.createElement('span');
         control.className = 'blocked-channel-control';
         const text = document.createElement('span');
-        text.textContent = 'Bloquear';
+        language.text(text, "player.block");
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.className = 'blocked-channel-checkbox';
@@ -1389,7 +1396,7 @@
     const revision = ++preferencesRevision;
     preferencesUpdatePending = true;
     setSettingsMessage(channelSettingsMessage);
-    setSettingsMessage(channelSettingsProgress, 'Guardando preferencias…');
+    setSettingsMessage(channelSettingsProgress, { key: "player.saving_preferences" });
 
     const controls = blockedChannelsList
       ? blockedChannelsList.querySelectorAll('input, button')
@@ -1409,11 +1416,11 @@
         if (revision !== preferencesRevision) return;
         if (response.status === 401) {
           lockChannelPreferences();
-          setSettingsMessage(channelSettingsUnlockMessage, data.detail || 'Vuelve a verificar tu contraseña.');
+          setSettingsMessage(channelSettingsUnlockMessage, language.reply(data, "player.verify_your_password_again"));
           settingsChannelPassword?.focus();
           return;
         }
-        throw new Error(data.detail || 'No se pudieron guardar las preferencias.');
+        throw new Error(data.detail || t("player.could_not_save_preferences"));
       }
 
       savedPreferences = data;
@@ -1423,13 +1430,13 @@
         console.warn('Could not refresh player after saving preferences:', err);
       } else if (revision === preferencesRevision) {
         renderViewerPreferences(viewerPreferences);
-        setSettingsMessage(channelSettingsMessage, err.message || 'No se pudieron guardar las preferencias.');
+        setSettingsMessage(channelSettingsMessage, err.message || { key: "player.could_not_save_preferences" });
       }
     } finally {
       preferencesUpdatePending = false;
       if (revision === preferencesRevision && savedPreferences) {
         renderViewerPreferences(savedPreferences);
-        setSettingsMessage(channelSettingsMessage, 'Preferencias actualizadas.', 'success');
+        setSettingsMessage(channelSettingsMessage, { key: "player.preferences_updated" }, 'success');
       }
       if (blockedChannelsList) {
         blockedChannelsList.querySelectorAll('input, button').forEach((control) => {
@@ -1474,16 +1481,16 @@
       const confirmPassword = settingsConfirmPassword.value;
 
       if (username.length < 3) {
-        field(settingsUsername, 'El nombre de usuario debe tener al menos 3 caracteres.');
+        field(settingsUsername, { key: "player.username_must_be_at_least_3_characters" });
         settingsUsername.focus();
         return;
       }
       if (newPassword !== confirmPassword) {
-        field(settingsConfirmPassword, 'Las nuevas contraseñas no coinciden.');
+        field(settingsConfirmPassword, { key: "setup.the_new_passwords_do_not_match" });
         settingsConfirmPassword.focus();
         return;
       }
-      pending(submitButton, profileSettingsProgress, 'Guardando cambios…');
+      pending(submitButton, profileSettingsProgress, { key: "player.saving_changes" });
       try {
         const response = await fetch('/api/auth/me', {
           method: 'PATCH',
@@ -1497,10 +1504,10 @@
         const data = await readJsonResponse(response);
         if (!response.ok) {
           if (revision !== settingsRevision) return;
-          const message = typeof data.detail === 'string' ? data.detail : 'No se pudo actualizar la cuenta.';
+          const message = language.reply(data, 'player.could_not_update_the_account');
           const invalidField = response.status === 409 ? settingsUsername
             : response.status === 400 && newPassword ? settingsNewPassword
-            : response.status === 401 && data.detail === 'La contraseña actual no es correcta.' ? settingsCurrentPassword
+            : response.status === 401 && data.code === "auth.invalid_current_password" ? settingsCurrentPassword
             : null;
           if (invalidField) {
             field(invalidField, message);
@@ -1518,10 +1525,10 @@
         settingsCurrentPassword.value = '';
         settingsNewPassword.value = '';
         settingsConfirmPassword.value = '';
-        setSettingsMessage(profileSettingsMessage, 'Cuenta actualizada.', 'success');
+        setSettingsMessage(profileSettingsMessage, { key: "player.account_updated" }, 'success');
       } catch (err) {
         if (revision === settingsRevision) {
-          setSettingsMessage(profileSettingsMessage, 'Error de conexión al actualizar la cuenta.');
+          setSettingsMessage(profileSettingsMessage, { key: "player.connection_error_while_updating_the_account" });
         }
       } finally {
         if (revision === settingsRevision) pending(submitButton, profileSettingsProgress);
@@ -1539,7 +1546,7 @@
       setSettingsMessage(channelSettingsUnlockMessage);
       const password = settingsChannelPassword.value;
       const submitFocus = document.activeElement;
-      pending(submitButton, channelSettingsUnlockProgress, 'Verificando contraseña…');
+      pending(submitButton, channelSettingsUnlockProgress, { key: "player.verifying_password" });
 
       try {
         const response = await fetch('/api/auth/preferences', {
@@ -1550,8 +1557,8 @@
         const data = await readJsonResponse(response);
         if (revision !== preferencesRevision) return;
         if (!response.ok) {
-          const message = typeof data.detail === 'string' ? data.detail : 'No se pudieron abrir las preferencias.';
-          if (response.status === 401 && data.detail === 'La contraseña actual no es correcta.') {
+          const message = language.reply(data, 'player.could_not_open_preferences');
+          if (response.status === 401 && data.code === "auth.invalid_current_password") {
             field(settingsChannelPassword, message);
             if (document.activeElement === submitFocus) settingsChannelPassword.focus();
           } else {
@@ -1569,7 +1576,7 @@
         if (restoreFocus) document.getElementById('channel-settings-title').focus();
       } catch (err) {
         if (revision === preferencesRevision) {
-          setSettingsMessage(channelSettingsUnlockMessage, 'Error de conexión al verificar la contraseña.');
+          setSettingsMessage(channelSettingsUnlockMessage, { key: "player.connection_error_while_verifying_the_password" });
         }
       } finally {
         if (revision === preferencesRevision) pending(submitButton, channelSettingsUnlockProgress);
@@ -1614,6 +1621,10 @@
   }
 
   window.addEventListener('simplitv:pwa-statechange', refreshPwaInstallUI);
+  window.addEventListener('simplitv:language-changed', () => {
+    renderProgram();
+    refreshPwaInstallUI();
+  });
 
   if (btnCloseSettings) btnCloseSettings.addEventListener('click', closeViewerSettings);
   if (viewerSettings) {

@@ -20,15 +20,15 @@ def create_admin_cmd(args, session: Optional[Session] = None):
         username = input("Introduce el nombre de usuario del administrador: ").strip()
 
     if len(username) < 3:
-        print("Error: El nombre de usuario debe tener al menos 3 caracteres.", file=sys.stderr)
+        print("Error: Username must be at least 3 characters.", file=sys.stderr)
         sys.exit(1)
 
     password = args.password
     if not password:
-        password = getpass.getpass("Introduce la contraseña del administrador: ")
-        password_confirm = getpass.getpass("Confirma la contraseña: ")
+        password = getpass.getpass("Enter the administrator password: ")
+        password_confirm = getpass.getpass("Confirm password: ")
         if password != password_confirm:
-            print("Error: Las contraseñas no coinciden.", file=sys.stderr)
+            print("Error: Passwords do not match.", file=sys.stderr)
             sys.exit(1)
 
     def _execute(s: Session):
@@ -45,7 +45,7 @@ def create_admin_cmd(args, session: Optional[Session] = None):
             existing.must_change_password = False
             s.add(existing)
             s.commit()
-            print(f"El usuario existente '{username}' ha sido actualizado a Administrador.")
+            print(f"Existing user '{username}' was promoted to Administrator.")
         else:
             admin_user = User(
                 username=username,
@@ -56,7 +56,7 @@ def create_admin_cmd(args, session: Optional[Session] = None):
             )
             s.add(admin_user)
             s.commit()
-            print(f"Administrador '{username}' creado exitosamente.")
+            print(f"Administrator '{username}' created.")
 
     if session:
         _execute(session)
@@ -67,12 +67,12 @@ def create_admin_cmd(args, session: Optional[Session] = None):
 
 def main():
     parser = argparse.ArgumentParser(description="SimpliTV CLI Management")
-    subparsers = parser.add_subparsers(dest="command", help="Comandos disponibles")
+    subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
     # create-admin
-    admin_parser = subparsers.add_parser("create-admin", help="Crear un usuario administrador")
-    admin_parser.add_argument("--username", "-u", type=str, help="Nombre de usuario del administrador")
-    admin_parser.add_argument("--password", "-p", type=str, help="Contraseña del administrador")
+    admin_parser = subparsers.add_parser("create-admin", help="Create an administrator account")
+    admin_parser.add_argument("--username", "-u", type=str, help="Administrator username")
+    admin_parser.add_argument("--password", "-p", type=str, help="Administrator password")
 
     args = parser.parse_args()
 

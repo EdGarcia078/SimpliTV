@@ -45,7 +45,7 @@ def issue_admin_setup_code(session: Session) -> None:
     session.execute(delete(UserSession).where(UserSession.user_id == user.id))
     session.commit()
     print(
-        f"SimpliTV · Código de configuración inicial (válido por {SETUP_CODE_MINUTES} min): {code}",
+        f'SimpliTV · Initial setup code (valid for {SETUP_CODE_MINUTES} min): {code}',
         file=sys.stderr,
         flush=True,
     )

@@ -192,8 +192,7 @@ def _get_or_create_channel(session: Session, channel_folder: str, channel_name: 
         )
         if name_conflict is not None:
             raise ValueError(
-                f"El nombre de canal '{channel_name}' definido en channel.yaml "
-                f"ya está en uso por la carpeta '{name_conflict.folder_name}'."
+                f"The channel name '{channel_name}' in channel.yaml is already used by folder '{name_conflict.folder_name}'."
             )
         next_display_order = max(
             (candidate.display_order for candidate in session.exec(select(Channel)).all()),
@@ -226,8 +225,7 @@ def _get_or_create_channel(session: Session, channel_folder: str, channel_name: 
         )
         if name_conflict:
             raise ValueError(
-                f"El nombre de canal '{channel_name}' definido en channel.yaml "
-                f"ya está en uso por la carpeta '{name_conflict.folder_name}'."
+                f"The channel name '{channel_name}' in channel.yaml is already used by folder '{name_conflict.folder_name}'."
             )
         channel.name = channel_name
         changed = True
@@ -921,8 +919,7 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
         previous_folder = active_names.get(normalized_name)
         if previous_folder is not None and previous_folder != parsed.channel_folder:
             raise ValueError(
-                f"Las carpetas '{previous_folder}' y '{parsed.channel_folder}' "
-                f"definen el mismo nombre de canal '{parsed.channel_name}'."
+                f"Folders '{previous_folder}' and '{parsed.channel_folder}' both define channel name '{parsed.channel_name}'."
             )
         active_names[normalized_name] = parsed.channel_folder
 

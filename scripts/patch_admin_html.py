@@ -1,28 +1,29 @@
+# This patch targets the original Spanish HTML in legacy installations.
 with open("app/static/admin.html", "r") as f:
     content = f.read()
 
 content = content.replace(
 """      <button class="nav-tab active" data-tab="tab-dashboard">Dashboard & Emisión</button>""",
-"""      <button class="nav-tab active" data-tab="tab-dashboard">Dashboard & Emisión</button>
-      <button class="nav-tab" data-tab="tab-channels">Gestión de Canales</button>"""
+"""      <button class="nav-tab active" data-tab="tab-dashboard">Dashboard & Broadcast</button>
+      <button class="nav-tab" data-tab="tab-channels">Channel Management</button>"""
 )
 
 channels_tab = """
       <!-- 1.5 TAB: CHANNELS -->
       <section id="tab-channels" class="tab-content">
         <div class="section-toolbar">
-          <h2>Gestión de Canales</h2>
+          <h2>Channel Management</h2>
         </div>
         <div class="table-responsive">
           <table class="admin-table">
             <thead>
               <tr>
                 <th>ID</th>
-                <th>Nombre del Canal</th>
+                <th>Channel Name</th>
                 <th>Batch Size</th>
-                <th>Empezar en Par</th>
-                <th>Loop Continuo</th>
-                <th>Acciones</th>
+                <th>Start on Even Episodes</th>
+                <th>Continuous Loop</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody id="channels-tbody">
@@ -40,34 +41,34 @@ channels_tab + """\n      <!-- 2. TAB: USERS -->"""
 
 # Also add modal for channel config
 channel_modal = """
-  <!-- Modal: Configurar Canal -->
+  <!-- Modal: Configure Channel -->
   <div id="modal-config-channel" class="modal-backdrop hidden">
     <div class="modal-card">
-      <h3>Configurar Canal: <span id="config-channel-name"></span></h3>
+      <h3>Configure Channel: <span id="config-channel-name"></span></h3>
       <form id="form-config-channel">
         <input type="hidden" id="config-channel-id" />
         <div class="form-group">
-          <label for="config-batch-size">Batch Size (Episodios por Show)</label>
+          <label for="config-batch-size">Batch Size (Episodes per show)</label>
           <input type="number" id="config-batch-size" required min="1" max="100" />
         </div>
         <div class="form-group">
-          <label for="config-start-even">Empezar desde Episodio Par</label>
+          <label for="config-start-even">Start on an even episode</label>
           <select id="config-start-even">
-            <option value="true">Sí</option>
+            <option value="true">Yes</option>
             <option value="false">No</option>
           </select>
         </div>
         <div class="form-group">
-          <label for="config-loop">Loop Continuo</label>
+          <label for="config-loop">Continuous Loop</label>
           <select id="config-loop">
-            <option value="true">Sí</option>
+            <option value="true">Yes</option>
             <option value="false">No</option>
           </select>
         </div>
         <div id="config-channel-error" class="alert-error hidden"></div>
         <div class="modal-actions">
-          <button type="button" class="btn-outline modal-close">Cancelar</button>
-          <button type="submit" class="btn-primary">Guardar Configuración</button>
+          <button type="button" class="btn-outline modal-close">Cancel</button>
+          <button type="submit" class="btn-primary">Save Settings</button>
         </div>
       </form>
     </div>
@@ -86,9 +87,9 @@ content = content.replace(
               <button id="btn-skip-episode" class="btn-accent btn-sm">Saltar Episodio</button>
             </div>""",
 """            <div class="card-header">
-              <h3>Emisión Global del Canal</h3>
+              <h3>Channel Broadcast</h3>
               <select id="admin-dash-channel" class="channel-selector" style="margin-right: auto; margin-left: 1rem;"></select>
-              <button id="btn-skip-episode" class="btn-accent btn-sm">Saltar Episodio</button>
+              <button id="btn-skip-episode" class="btn-accent btn-sm">Skip Episode</button>
             </div>"""
 )
 

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title data-appearance-title="Panel de Administración — {name}">Panel de Administración — {{appearance_name}}</title>
+  <title data-appearance-title="{{t:ui.admin_panel_name}}" data-i18n-data-appearance-title="ui.admin_panel_name">{{t:ui.admin_panel_name}}</title>
   <link rel="stylesheet" href="/static/css/style.css" />
   {{appearance_theme}}
   <link rel="icon" type="{{appearance_logo_type}}" href="{{appearance_logo}}">
@@ -17,7 +17,7 @@
           <img class="app-brand-logo" data-appearance-logo src="{{appearance_logo}}" alt="">
           <span class="channel-name" data-app-name>{{appearance_name}}</span>
         </div>
-        <h1 class="admin-title">Panel de Administración</h1>
+        <h1 class="admin-title"><!--i18n:ui.admin_panel-->{{t:ui.admin_panel}}<!--/i18n--></h1>
       </div>
 
       <div class="admin-user-nav">
@@ -25,26 +25,26 @@
           id="btn-system-update"
           class="btn-outline system-update-button"
           type="button"
-          title="Comprobando el estado de origin/main..."
+          title="{{t:ui.checking_origin_main}}" data-i18n-title="ui.checking_origin_main"
           disabled
         >
           <span class="system-update-icon" aria-hidden="true">↻</span>
-          <span id="system-update-label">Comprobando...</span>
+          <span id="system-update-label"><!--i18n:ui.checking-->{{t:ui.checking}}<!--/i18n--></span>
         </button>
-        <a href="/" class="btn-secondary" title="Ver la emisión en directo"><span class="ui-icon" data-lucide="tv" aria-hidden="true"></span> Ver TV</a>
+        <a href="/" class="btn-secondary" title="{{t:ui.watch_live_broadcast}}" data-i18n-title="ui.watch_live_broadcast"><span class="ui-icon" data-lucide="tv" aria-hidden="true"></span> <!--i18n:ui.watch_tv-->{{t:ui.watch_tv}}<!--/i18n--></a>
         <span id="current-username" class="user-badge">Admin</span>
-        <button id="btn-admin-logout" class="btn-outline" type="button">Cerrar Sesión</button>
+        <button id="btn-admin-logout" class="btn-outline" type="button"><!--i18n:ui.sign_out-->{{t:ui.sign_out}}<!--/i18n--></button>
       </div>
     </header>
 
     <!-- Navigation Tabs -->
-    <nav class="admin-nav-tabs" aria-label="Secciones del panel administrativo">
-      <button class="nav-tab active" type="button" data-tab="tab-dashboard" aria-controls="tab-dashboard" aria-current="page">Dashboard & Emisión</button>
-      <button class="nav-tab" type="button" data-tab="tab-configuration" aria-controls="tab-configuration">Preferencias</button>
-      <button class="nav-tab" type="button" data-tab="tab-users" aria-controls="tab-users">Gestión de Usuarios</button>
-      <button class="nav-tab" type="button" data-tab="tab-groups" aria-controls="tab-groups">Grupos de Acceso</button>
-      <button class="nav-tab" type="button" data-tab="tab-channels" aria-controls="tab-channels">Configuración de Canales</button>
-      <button class="nav-tab" type="button" data-tab="tab-library" aria-controls="tab-library">Biblioteca Multimedia</button>
+    <nav class="admin-nav-tabs" aria-label="{{t:ui.admin_panel_sections}}" data-i18n-aria-label="ui.admin_panel_sections">
+      <button class="nav-tab active" type="button" data-tab="tab-dashboard" aria-controls="tab-dashboard" aria-current="page"><!--i18n:ui.dashboard_broadcast-->{{t:ui.dashboard_broadcast}}<!--/i18n--></button>
+      <button class="nav-tab" type="button" data-tab="tab-configuration" aria-controls="tab-configuration"><!--i18n:ui.preferences-->{{t:ui.preferences}}<!--/i18n--></button>
+      <button class="nav-tab" type="button" data-tab="tab-users" aria-controls="tab-users"><!--i18n:ui.users-->{{t:ui.users}}<!--/i18n--></button>
+      <button class="nav-tab" type="button" data-tab="tab-groups" aria-controls="tab-groups"><!--i18n:ui.access_groups-->{{t:ui.access_groups}}<!--/i18n--></button>
+      <button class="nav-tab" type="button" data-tab="tab-channels" aria-controls="tab-channels"><!--i18n:ui.channel_settings-->{{t:ui.channel_settings}}<!--/i18n--></button>
+      <button class="nav-tab" type="button" data-tab="tab-library" aria-controls="tab-library"><!--i18n:ui.media_library-->{{t:ui.media_library}}<!--/i18n--></button>
     </nav>
 
     <!-- Main Content Container -->
@@ -52,55 +52,55 @@
       <!-- 1. TAB: DASHBOARD & BROADCAST -->
       <section id="tab-dashboard" class="tab-content active" aria-labelledby="dashboard-section-title">
         <header class="section-toolbar">
-          <h2 id="dashboard-section-title" tabindex="-1">Dashboard &amp; Emisión</h2>
+          <h2 id="dashboard-section-title" tabindex="-1"><!--i18n:ui.dashboard_broadcast-->{{t:ui.dashboard_broadcast}}<!--/i18n--></h2>
         </header>
         <div class="dashboard-grid">
           <!-- Live Channel Card -->
           <div class="admin-card card-broadcast">
             <div class="card-header">
-              <h3>Emisión</h3>
+              <h3><!--i18n:ui.broadcast-->{{t:ui.broadcast}}<!--/i18n--></h3>
 
               <select
                 id="admin-dash-channel"
                 class="channel-selector"
-                aria-label="Seleccionar canal para consultar la emisión"
+                aria-label="{{t:ui.select_channel_to_view_its_broadcast}}" data-i18n-aria-label="ui.select_channel_to_view_its_broadcast"
                 disabled
               >
-                <option value="">Cargando canales...</option>
+                <option value=""><!--i18n:ui.loading_channels-->{{t:ui.loading_channels}}<!--/i18n--></option>
               </select>
 
               <button id="btn-skip-episode" class="btn-accent btn-sm" type="button" disabled>
-                Saltar episodio
+                <!--i18n:ui.skip_episode-->{{t:ui.skip_episode}}<!--/i18n-->
               </button>
             </div>
 
             <div class="dashboard-broadcast-toolbar">
-              <p id="dashboard-broadcast-status" class="text-muted" role="status">Consultando emisión…</p>
-              <button id="dashboard-manage" class="btn-outline btn-sm" type="button" disabled>Administrar canal</button>
+              <p id="dashboard-broadcast-status" class="text-muted" role="status"><!--i18n:ui.checking_broadcast-->{{t:ui.checking_broadcast}}<!--/i18n--></p>
+              <button id="dashboard-manage" class="btn-outline btn-sm" type="button" disabled><!--i18n:ui.manage_channel-->{{t:ui.manage_channel}}<!--/i18n--></button>
             </div>
             <div class="broadcast-details">
               <div class="detail-row">
-                <span class="label">Contenido Actual:</span>
-                <span id="dash-media" class="val font-bold">Cargando...</span>
+                <span class="label"><!--i18n:ui.now_playing-->{{t:ui.now_playing}}<!--/i18n--></span>
+                <span id="dash-media" class="val font-bold"><!--i18n:ui.loading-->{{t:ui.loading}}<!--/i18n--></span>
               </div>
               <div class="detail-row">
-                <span class="label">Detalle:</span>
+                <span class="label"><!--i18n:ui.details-->{{t:ui.details}}<!--/i18n--></span>
                 <span id="dash-episode" class="val">—</span>
               </div>
               <div class="detail-row">
-                <span class="label">Progreso de Emisión:</span>
+                <span class="label"><!--i18n:ui.broadcast_progress-->{{t:ui.broadcast_progress}}<!--/i18n--></span>
                 <span id="dash-progress" class="val font-mono">00:00 / 00:00</span>
               </div>
               <div class="detail-row">
-                <span class="label">Tiempo restante</span>
+                <span class="label"><!--i18n:ui.time_remaining-->{{t:ui.time_remaining}}<!--/i18n--></span>
                 <span id="dash-remaining" class="val font-mono">—</span>
               </div>
               <div class="detail-row">
-                <span class="label">Hora estimada del próximo cambio</span>
+                <span class="label"><!--i18n:ui.estimated_time_of_next_change-->{{t:ui.estimated_time_of_next_change}}<!--/i18n--></span>
                 <time id="dash-transition" class="val">—</time>
               </div>
               <div class="detail-row">
-                <span class="label">Siguiente Programado:</span>
+                <span class="label"><!--i18n:ui.up_next-->{{t:ui.up_next}}<!--/i18n--></span>
                 <span id="dash-next" class="val text-muted">—</span>
               </div>
             </div>
@@ -112,49 +112,49 @@
 
           <!-- Quick Metrics -->
           <div class="admin-card">
-            <h3>Resumen de Biblioteca</h3>
+            <h3><!--i18n:ui.library_summary-->{{t:ui.library_summary}}<!--/i18n--></h3>
             <div class="stats-row">
               <div class="stat-box">
                 <span id="stat-total-episodes" class="stat-num">—</span>
-                <span class="stat-lbl">Episodios</span>
+                <span class="stat-lbl"><!--i18n:ui.episodes-->{{t:ui.episodes}}<!--/i18n--></span>
               </div>
               <div class="stat-box">
                 <span id="stat-total-movies" class="stat-num">—</span>
-                <span class="stat-lbl">Películas</span>
+                <span class="stat-lbl"><!--i18n:ui.movies-->{{t:ui.movies}}<!--/i18n--></span>
               </div>
               <div class="stat-box">
                 <span id="stat-unique-series" class="stat-num">—</span>
-                <span class="stat-lbl">Series</span>
+                <span class="stat-lbl"><!--i18n:ui.series-->{{t:ui.series}}<!--/i18n--></span>
               </div>
               <div class="stat-box">
                 <span id="stat-total-hours" class="stat-num">—</span>
-                <span class="stat-lbl">Horas de Contenido</span>
+                <span class="stat-lbl"><!--i18n:ui.hours_of_content-->{{t:ui.hours_of_content}}<!--/i18n--></span>
               </div>
             </div>
-            <p class="text-muted dashboard-storage">Espacio libre en el volumen de medios · <strong id="stat-free-space">—</strong></p>
+            <p class="text-muted dashboard-storage"><!--i18n:ui.free_space_on_the_media_volume-->{{t:ui.free_space_on_the_media_volume}}<!--/i18n--> <strong id="stat-free-space">—</strong></p>
           </div>
 
           <div class="admin-card">
-            <h3>Canales más vistos ahora</h3>
-            <p id="dashboard-audience-status" class="text-muted" role="status">Conectando con la audiencia…</p>
-            <table id="dashboard-audience-table" class="admin-table dashboard-audience-table" aria-label="Canales más vistos ahora" hidden>
+            <h3><!--i18n:ui.top_channels_by_current_viewers-->{{t:ui.top_channels_by_current_viewers}}<!--/i18n--></h3>
+            <p id="dashboard-audience-status" class="text-muted" role="status"><!--i18n:ui.connecting_to_live_audience-->{{t:ui.connecting_to_live_audience}}<!--/i18n--></p>
+            <table id="dashboard-audience-table" class="admin-table dashboard-audience-table" aria-label="{{t:ui.top_channels_by_current_viewers}}" data-i18n-aria-label="ui.top_channels_by_current_viewers" hidden>
               <thead>
-                <tr><th scope="col">Canal</th><th scope="col" class="numeric-cell">Espectadores</th></tr>
+                <tr><th scope="col"><!--i18n:ui.channel-->{{t:ui.channel}}<!--/i18n--></th><th scope="col" class="numeric-cell"><!--i18n:ui.viewers-->{{t:ui.viewers}}<!--/i18n--></th></tr>
               </thead>
               <tbody id="dashboard-audience-rows"></tbody>
             </table>
           </div>
 
           <div class="admin-card">
-            <h3>Acceso y operación</h3>
+            <h3><!--i18n:ui.access_and_operation-->{{t:ui.access_and_operation}}<!--/i18n--></h3>
             <div class="stats-row">
               <div class="stat-box">
                 <span id="stat-inactive-users" class="stat-num">—</span>
-                <span class="stat-lbl">Cuentas deshabilitadas</span>
+                <span class="stat-lbl"><!--i18n:ui.disabled_accounts-->{{t:ui.disabled_accounts}}<!--/i18n--></span>
               </div>
               <div class="stat-box">
                 <span id="stat-active-users" class="stat-num">—</span>
-                <span class="stat-lbl">Cuentas habilitadas</span>
+                <span class="stat-lbl"><!--i18n:ui.enabled_accounts-->{{t:ui.enabled_accounts}}<!--/i18n--></span>
               </div>
             </div>
             <button id="dashboard-job" class="btn-outline btn-sm" type="button" hidden></button>
@@ -167,9 +167,9 @@
       <section id="tab-channels" class="tab-content" aria-labelledby="channels-section-title">
         <div class="section-toolbar">
           <div>
-            <h2 id="channels-section-title" tabindex="-1">Configuración de Canales</h2>
+            <h2 id="channels-section-title" tabindex="-1"><!--i18n:ui.channel_settings-->{{t:ui.channel_settings}}<!--/i18n--></h2>
             <p id="channel-order-help" class="text-muted">
-              Arrastra el manejador o usa ↑ y ↓ con el manejador enfocado para reordenar.
+              <!--i18n:ui.drag_the_handle_or_focus_it_and-->{{t:ui.drag_the_handle_or_focus_it_and}}<!--/i18n-->
             </p>
           </div>
         </div>
@@ -178,27 +178,27 @@
           <table class="admin-table">
             <thead>
               <tr>
-                <th scope="col" class="channel-order-col" aria-label="Orden"></th>
+                <th scope="col" class="channel-order-col" aria-label="{{t:ui.order}}" data-i18n-aria-label="ui.order"></th>
                 <th scope="col" class="numeric-cell">ID</th>
-                <th scope="col">Nombre del Canal</th>
-                <th scope="col">Carpeta</th>
-                <th scope="col">Configuración</th>
-                <th scope="col">Horario</th>
-                <th scope="col">Acciones</th>
+                <th scope="col"><!--i18n:ui.channel_name-->{{t:ui.channel_name}}<!--/i18n--></th>
+                <th scope="col"><!--i18n:ui.folder-->{{t:ui.folder}}<!--/i18n--></th>
+                <th scope="col"><!--i18n:ui.settings-->{{t:ui.settings}}<!--/i18n--></th>
+                <th scope="col"><!--i18n:ui.schedule-->{{t:ui.schedule}}<!--/i18n--></th>
+                <th scope="col"><!--i18n:ui.actions-->{{t:ui.actions}}<!--/i18n--></th>
               </tr>
             </thead>
             <tbody id="channels-tbody">
               <tr>
-                <td colspan="7" style="text-align:center;">Cargando canales...</td>
+                <td colspan="7" style="text-align:center;"><!--i18n:ui.loading_channels-->{{t:ui.loading_channels}}<!--/i18n--></td>
               </tr>
             </tbody>
           </table>
         </div>
         <p id="channel-order-status" class="text-muted admin-feedback" role="status"></p>
         <section class="admin-card media-defaults-card" aria-labelledby="media-defaults-title">
-          <h3 id="media-defaults-title">Valores predeterminados de YAML</h3>
-          <p class="text-muted">Se aplican cuando SimpliTV genera un archivo YAML para un canal, una serie o una franquicia.</p>
-          <p class="text-muted">Edita franjas y pesos de películas en <strong>Configuración de Canales → Administrar</strong>.</p>
+          <h3 id="media-defaults-title"><!--i18n:ui.yaml_defaults-->{{t:ui.yaml_defaults}}<!--/i18n--></h3>
+          <p class="text-muted"><!--i18n:ui.used_when_simplitv_generates_a_yaml_file-->{{t:ui.used_when_simplitv_generates_a_yaml_file}}<!--/i18n--></p>
+          <p class="text-muted"><!--i18n:ui.edit_time_slots_and_movie_weights_in-->{{t:ui.edit_time_slots_and_movie_weights_in}}<!--/i18n--> <strong><!--i18n:ui.channel_settings_manage-->{{t:ui.channel_settings_manage}}<!--/i18n--></strong>.</p>
           <div id="media-defaults-forms"></div>
         </section>
       </section>
@@ -206,10 +206,10 @@
       <!-- 2. TAB: USERS -->
       <section id="tab-users" class="tab-content" aria-labelledby="users-section-title">
         <div class="section-toolbar">
-          <h2 id="users-section-title" tabindex="-1">Usuarios Registrados</h2>
+          <h2 id="users-section-title" tabindex="-1"><!--i18n:ui.registered_users-->{{t:ui.registered_users}}<!--/i18n--></h2>
           <div class="action-buttons section-actions">
-            <button id="btn-open-create-user" class="btn-primary" type="button">+ Crear Usuario</button>
-            <button id="btn-account-policy" class="btn-outline" type="button">Políticas de cuenta</button>
+            <button id="btn-open-create-user" class="btn-primary" type="button"><!--i18n:ui.create_user-->{{t:ui.create_user}}<!--/i18n--></button>
+            <button id="btn-account-policy" class="btn-outline" type="button"><!--i18n:ui.account_policies-->{{t:ui.account_policies}}<!--/i18n--></button>
           </div>
         </div>
 
@@ -218,12 +218,12 @@
             <thead>
               <tr>
                 <th scope="col" class="numeric-cell">ID</th>
-                <th scope="col">Usuario</th>
-                <th scope="col">Rol</th>
-                <th scope="col">Estado</th>
-                <th scope="col">Fecha Creación</th>
-                <th scope="col">Último Acceso</th>
-                <th scope="col">Acciones</th>
+                <th scope="col"><!--i18n:ui.username-->{{t:ui.username}}<!--/i18n--></th>
+                <th scope="col"><!--i18n:ui.role-->{{t:ui.role}}<!--/i18n--></th>
+                <th scope="col"><!--i18n:ui.status-->{{t:ui.status}}<!--/i18n--></th>
+                <th scope="col"><!--i18n:ui.created-->{{t:ui.created}}<!--/i18n--></th>
+                <th scope="col"><!--i18n:ui.last_sign_in-->{{t:ui.last_sign_in}}<!--/i18n--></th>
+                <th scope="col"><!--i18n:ui.actions-->{{t:ui.actions}}<!--/i18n--></th>
               </tr>
             </thead>
             <tbody id="users-tbody">
@@ -240,12 +240,12 @@
       <section id="tab-groups" class="tab-content" aria-labelledby="groups-section-title">
         <div class="section-toolbar">
           <div>
-            <h2 id="groups-section-title" tabindex="-1">Grupos de Acceso</h2>
+            <h2 id="groups-section-title" tabindex="-1"><!--i18n:ui.access_groups-->{{t:ui.access_groups}}<!--/i18n--></h2>
             <p class="text-muted">
-              Todo espectador debe pertenecer al menos a un grupo y solo puede ver los canales permitidos por sus grupos. Los administradores siempre tienen acceso completo.
+              <!--i18n:ui.every_viewer_must_belong_to_at_least-->{{t:ui.every_viewer_must_belong_to_at_least}}<!--/i18n-->
             </p>
           </div>
-          <button id="btn-open-create-group" class="btn-primary" type="button">+ Crear Grupo</button>
+          <button id="btn-open-create-group" class="btn-primary" type="button"><!--i18n:ui.create_group-->{{t:ui.create_group}}<!--/i18n--></button>
         </div>
 
         <div class="table-responsive" role="region" aria-labelledby="groups-section-title" tabindex="0">
@@ -253,14 +253,14 @@
             <thead>
               <tr>
                 <th scope="col" class="numeric-cell">ID</th>
-                <th scope="col">Grupo</th>
-                <th scope="col">Usuarios</th>
-                <th scope="col">Canales Permitidos</th>
-                <th scope="col">Acciones</th>
+                <th scope="col"><!--i18n:ui.group-->{{t:ui.group}}<!--/i18n--></th>
+                <th scope="col"><!--i18n:ui.users_2-->{{t:ui.users_2}}<!--/i18n--></th>
+                <th scope="col"><!--i18n:ui.allowed_channels-->{{t:ui.allowed_channels}}<!--/i18n--></th>
+                <th scope="col"><!--i18n:ui.actions-->{{t:ui.actions}}<!--/i18n--></th>
               </tr>
             </thead>
             <tbody id="groups-tbody">
-              <tr><td colspan="5" style="text-align:center;">Cargando grupos...</td></tr>
+              <tr><td colspan="5" style="text-align:center;"><!--i18n:ui.loading_groups-->{{t:ui.loading_groups}}<!--/i18n--></td></tr>
             </tbody>
           </table>
         </div>
@@ -271,32 +271,32 @@
       <section id="tab-library" class="tab-content" aria-labelledby="library-section-title">
         <div class="section-toolbar library-toolbar">
           <div class="library-toolbar-copy">
-            <h2 id="library-section-title" tabindex="-1">Biblioteca Multimedia</h2>
-            <p class="text-muted">Convierte archivos para máxima compatibilidad u optimiza el espacio de la biblioteca. Las emisiones siempre tienen prioridad sobre el procesamiento.</p>
+            <h2 id="library-section-title" tabindex="-1"><!--i18n:ui.media_library-->{{t:ui.media_library}}<!--/i18n--></h2>
+            <p class="text-muted"><!--i18n:ui.convert_files_for_playback_compatibility_or_reclaim-->{{t:ui.convert_files_for_playback_compatibility_or_reclaim}}<!--/i18n--></p>
           </div>
         </div>
 
         <section class="library-browser" aria-labelledby="library-results-title">
           <div class="library-browser-header">
             <div>
-              <h3 id="library-results-title" tabindex="-1">Explorar biblioteca</h3>
+              <h3 id="library-results-title" tabindex="-1"><!--i18n:ui.browse_library-->{{t:ui.browse_library}}<!--/i18n--></h3>
             </div>
             <div class="library-browser-tools">
               <div class="search-box library-search-box">
-                <label for="library-search">Buscar en biblioteca</label>
-                <input type="search" id="library-search" placeholder="Serie, película, franquicia o episodio" autocomplete="off" aria-controls="library-content" />
+                <label for="library-search"><!--i18n:ui.search_library-->{{t:ui.search_library}}<!--/i18n--></label>
+                <input type="search" id="library-search" placeholder="{{t:ui.series_movie_franchise_or_episode}}" data-i18n-placeholder="ui.series_movie_franchise_or_episode" autocomplete="off" aria-controls="library-content" />
               </div>
-              <div class="library-view-toggle" role="group" aria-label="Vista de biblioteca">
-                <button id="library-view-tree" class="btn-sm btn-outline" type="button" aria-pressed="true">Estructura</button>
-                <button id="library-view-files" class="btn-sm btn-outline" type="button" aria-pressed="false">Archivos</button>
+              <div class="library-view-toggle" role="group" aria-label="{{t:ui.library_view}}" data-i18n-aria-label="ui.library_view">
+                <button id="library-view-tree" class="btn-sm btn-outline" type="button" aria-pressed="true"><!--i18n:ui.folders-->{{t:ui.folders}}<!--/i18n--></button>
+                <button id="library-view-files" class="btn-sm btn-outline" type="button" aria-pressed="false"><!--i18n:ui.files-->{{t:ui.files}}<!--/i18n--></button>
               </div>
             </div>
           </div>
 
           <div id="library-summary" class="library-summary" hidden></div>
           <div id="library-feedback" class="library-empty">
-            <p id="library-status" role="status">Cargando biblioteca…</p>
-            <button id="library-retry" class="btn-secondary" type="button" hidden>Reintentar</button>
+            <p id="library-status" role="status"><!--i18n:ui.loading_library-->{{t:ui.loading_library}}<!--/i18n--></p>
+            <button id="library-retry" class="btn-secondary" type="button" hidden><!--i18n:ui.retry-->{{t:ui.retry}}<!--/i18n--></button>
           </div>
           <div id="library-content" class="library-content" aria-busy="true"></div>
         </section>
@@ -304,66 +304,66 @@
         <section class="library-processing" aria-labelledby="library-processing-title">
           <div class="section-toolbar library-toolbar">
             <div class="library-toolbar-copy">
-              <h3 id="library-processing-title">Procesamiento multimedia</h3>
+              <h3 id="library-processing-title"><!--i18n:ui.media_processing-->{{t:ui.media_processing}}<!--/i18n--></h3>
             </div>
-            <div class="processing-priority-compact" aria-label="Rendimiento del procesamiento multimedia">
+            <div class="processing-priority-compact" aria-label="{{t:ui.media_processing_performance}}" data-i18n-aria-label="ui.media_processing_performance">
               <div class="processing-priority-topline">
-                <span class="processing-priority-title">Rendimiento FFmpeg</span>
+                <span class="processing-priority-title"><!--i18n:ui.ffmpeg_performance-->{{t:ui.ffmpeg_performance}}<!--/i18n--></span>
                 <span id="processing-priority-status" class="processing-priority-status" aria-live="polite"></span>
               </div>
               <label class="processing-priority-select" for="processing-priority">
-                <span>Prioridad</span>
+                <span><!--i18n:ui.priority-->{{t:ui.priority}}<!--/i18n--></span>
                 <select id="processing-priority">
-                  <option value="low">Baja</option>
-                  <option value="normal">Normal</option>
-                  <option value="high">Alta</option>
+                  <option value="low"><!--i18n:ui.low-->{{t:ui.low}}<!--/i18n--></option>
+                  <option value="normal"><!--i18n:ui.normal-->{{t:ui.normal}}<!--/i18n--></option>
+                  <option value="high"><!--i18n:ui.high-->{{t:ui.high}}<!--/i18n--></option>
                 </select>
               </label>
-              <small id="processing-priority-description">Protege la emisión · 1 CPU lógica</small>
+              <small id="processing-priority-description"><!--i18n:ui.protects_playback_1_logical_cpu-->{{t:ui.protects_playback_1_logical_cpu}}<!--/i18n--></small>
             </div>
           </div>
 
           <div class="admin-card optimization-card">
             <div class="optimization-header">
               <div>
-                <h3>Compatibilidad MP4</h3>
-                <p class="text-muted">Reutiliza sin pérdida los streams compatibles y transcodifica solo lo necesario.</p>
+                <h3><!--i18n:ui.mp4_compatibility-->{{t:ui.mp4_compatibility}}<!--/i18n--></h3>
+                <p class="text-muted"><!--i18n:ui.copies_compatible_streams_without_quality_loss_and-->{{t:ui.copies_compatible_streams_without_quality_loss_and}}<!--/i18n--></p>
               </div>
               <div class="optimization-actions">
-                <button id="btn-analyze-normalization" class="btn-secondary" type="button"><span class="ui-icon" data-lucide="search" aria-hidden="true"></span> Analizar MP4</button>
-                <button id="btn-normalize-library" class="btn-primary" type="button" disabled><span class="ui-icon" data-lucide="film" aria-hidden="true"></span> Convertir a MP4</button>
-                <button id="btn-stop-normalization" class="btn-danger hidden" type="button"><span class="ui-icon" data-lucide="square" aria-hidden="true"></span> <span data-stop-label>Detener</span></button>
+                <button id="btn-analyze-normalization" class="btn-secondary" type="button"><span class="ui-icon" data-lucide="search" aria-hidden="true"></span> <!--i18n:ui.analyze_mp4_compatibility-->{{t:ui.analyze_mp4_compatibility}}<!--/i18n--></button>
+                <button id="btn-normalize-library" class="btn-primary" type="button" disabled><span class="ui-icon" data-lucide="film" aria-hidden="true"></span> <!--i18n:ui.convert_to_mp4-->{{t:ui.convert_to_mp4}}<!--/i18n--></button>
+                <button id="btn-stop-normalization" class="btn-danger hidden" type="button"><span class="ui-icon" data-lucide="square" aria-hidden="true"></span> <span data-stop-label><!--i18n:ui.stop-->{{t:ui.stop}}<!--/i18n--></span></button>
               </div>
             </div>
 
             <div id="normalization-summary" class="optimization-summary hidden">
               <div class="stats-row optimization-stats">
-                <div class="stat-box"><span id="norm-total" class="stat-num">0</span><span class="stat-lbl">Archivos</span></div>
-                <div class="stat-box"><span id="norm-ready" class="stat-num">0</span><span class="stat-lbl">Listos</span></div>
-                <div class="stat-box"><span id="norm-convert" class="stat-num">0</span><span class="stat-lbl">A convertir</span></div>
-                <div class="stat-box"><span id="norm-remux" class="stat-num">0</span><span class="stat-lbl">Remux</span></div>
-                <div class="stat-box"><span id="norm-transcode" class="stat-num">0</span><span class="stat-lbl">Transcodificar</span></div>
-                <div class="stat-box"><span id="norm-errors" class="stat-num">0</span><span class="stat-lbl">Bloqueados/error</span></div>
+                <div class="stat-box"><span id="norm-total" class="stat-num">0</span><span class="stat-lbl"><!--i18n:ui.files-->{{t:ui.files}}<!--/i18n--></span></div>
+                <div class="stat-box"><span id="norm-ready" class="stat-num">0</span><span class="stat-lbl"><!--i18n:ui.ready-->{{t:ui.ready}}<!--/i18n--></span></div>
+                <div class="stat-box"><span id="norm-convert" class="stat-num">0</span><span class="stat-lbl"><!--i18n:ui.to_convert-->{{t:ui.to_convert}}<!--/i18n--></span></div>
+                <div class="stat-box"><span id="norm-remux" class="stat-num">0</span><span class="stat-lbl"><!--i18n:ui.remux-->{{t:ui.remux}}<!--/i18n--></span></div>
+                <div class="stat-box"><span id="norm-transcode" class="stat-num">0</span><span class="stat-lbl"><!--i18n:ui.transcode-->{{t:ui.transcode}}<!--/i18n--></span></div>
+                <div class="stat-box"><span id="norm-errors" class="stat-num">0</span><span class="stat-lbl"><!--i18n:ui.blocked_or_failed-->{{t:ui.blocked_or_failed}}<!--/i18n--></span></div>
               </div>
               <div class="optimization-space text-muted">
-                <span>Protegidos: <strong id="norm-protected">0</strong></span>
-                <span>Escaneo: <strong id="norm-scan-time">0 s</strong></span>
+                <span><!--i18n:ui.protected-->{{t:ui.protected}}<!--/i18n--> <strong id="norm-protected">0</strong></span>
+                <span><!--i18n:ui.scan-->{{t:ui.scan}}<!--/i18n--> <strong id="norm-scan-time">0 s</strong></span>
               </div>
             </div>
 
             <div id="normalization-progress" class="optimization-progress hidden">
               <div class="optimization-progress-row">
-                <strong id="norm-job-status">Preparando...</strong>
+                <strong id="norm-job-status"><!--i18n:ui.preparing-->{{t:ui.preparing}}<!--/i18n--></strong>
                 <div class="processing-progress-meta">
                   <span id="norm-job-count">0 / 0</span>
-                  <span class="processing-elapsed" title="Tiempo transcurrido"><span id="norm-job-elapsed">00:00</span></span>
-                  <button id="btn-normalization-details" class="processing-info-button" type="button" title="Ver archivos del proceso" aria-label="Ver archivos de la conversión">ⓘ</button>
+                  <span class="processing-elapsed" title="{{t:ui.elapsed_time}}" data-i18n-title="ui.elapsed_time"><span id="norm-job-elapsed">00:00</span></span>
+                  <button id="btn-normalization-details" class="processing-info-button" type="button" title="{{t:ui.view_files_in_this_job}}" data-i18n-title="ui.view_files_in_this_job" aria-label="{{t:ui.view_conversion_files}}" data-i18n-aria-label="ui.view_conversion_files">ⓘ</button>
                 </div>
               </div>
               <div class="optimization-progress-track"><div id="norm-job-bar" class="optimization-progress-bar"></div></div>
               <div class="optimization-progress-row text-muted">
                 <span id="norm-job-file">—</span>
-                <span id="norm-job-result">Remux: 0 · Transcodificados: 0 · Errores: 0</span>
+                <span id="norm-job-result"><!--i18n:ui.remuxed_0_transcoded_0_errors_0-->{{t:ui.remuxed_0_transcoded_0_errors_0}}<!--/i18n--></span>
               </div>
             </div>
           </div>
@@ -371,63 +371,63 @@
           <div class="admin-card optimization-card">
             <div class="optimization-header">
               <div>
-                <h3>Optimización de Biblioteca</h3>
-                <p class="text-muted">Analiza el estado real de los archivos con FFprobe. No guarda flags ni metadatos de optimización.</p>
+                <h3><!--i18n:ui.library_optimization-->{{t:ui.library_optimization}}<!--/i18n--></h3>
+                <p class="text-muted"><!--i18n:ui.uses_ffprobe_to_inspect_the_files_directly-->{{t:ui.uses_ffprobe_to_inspect_the_files_directly}}<!--/i18n--></p>
               </div>
               <div class="optimization-actions">
-                <button id="btn-analyze-library" class="btn-secondary" type="button"><span class="ui-icon" data-lucide="search" aria-hidden="true"></span> Analizar biblioteca</button>
-                <button id="btn-optimize-library" class="btn-primary" type="button" disabled><span class="ui-icon" data-lucide="zap" aria-hidden="true"></span> Optimizar biblioteca</button>
-                <button id="btn-stop-optimization" class="btn-danger hidden" type="button"><span class="ui-icon" data-lucide="square" aria-hidden="true"></span> <span data-stop-label>Detener</span></button>
+                <button id="btn-analyze-library" class="btn-secondary" type="button"><span class="ui-icon" data-lucide="search" aria-hidden="true"></span> <!--i18n:ui.analyze_library-->{{t:ui.analyze_library}}<!--/i18n--></button>
+                <button id="btn-optimize-library" class="btn-primary" type="button" disabled><span class="ui-icon" data-lucide="zap" aria-hidden="true"></span> <!--i18n:ui.optimize_library-->{{t:ui.optimize_library}}<!--/i18n--></button>
+                <button id="btn-stop-optimization" class="btn-danger hidden" type="button"><span class="ui-icon" data-lucide="square" aria-hidden="true"></span> <span data-stop-label><!--i18n:ui.stop-->{{t:ui.stop}}<!--/i18n--></span></button>
               </div>
             </div>
 
             <details class="optimization-settings optimization-settings-collapsible" id="optimization-settings">
               <summary class="optimization-settings-summary">
                 <div>
-                  <strong>Perfil de optimización</strong>
-                  <span>Resolución, calidad y criterios de ahorro</span>
+                  <strong><!--i18n:ui.optimization_profile-->{{t:ui.optimization_profile}}<!--/i18n--></strong>
+                  <span><!--i18n:ui.resolution_quality_and_savings_criteria-->{{t:ui.resolution_quality_and_savings_criteria}}<!--/i18n--></span>
                 </div>
-                <span class="optimization-settings-summary-action" aria-hidden="true">Configurar</span>
+                <span class="optimization-settings-summary-action" aria-hidden="true"><!--i18n:ui.configure-->{{t:ui.configure}}<!--/i18n--></span>
               </summary>
 
               <div class="optimization-settings-body">
                 <div class="optimization-settings-title">
-                  <p class="text-muted">Estos valores se aplican al próximo análisis y a la siguiente optimización.</p>
-                  <button id="btn-save-optimization-profile" class="btn-secondary" type="button">Guardar configuración</button>
+                  <p class="text-muted"><!--i18n:ui.these_settings_apply_to_the_next_analysis-->{{t:ui.these_settings_apply_to_the_next_analysis}}<!--/i18n--></p>
+                  <button id="btn-save-optimization-profile" class="btn-secondary" type="button"><!--i18n:ui.save_settings-->{{t:ui.save_settings}}<!--/i18n--></button>
                 </div>
 
                 <div class="optimization-settings-grid">
                 <label class="optimization-setting">
-                  <span>Resolución máxima</span>
+                  <span><!--i18n:ui.maximum_resolution-->{{t:ui.maximum_resolution}}<!--/i18n--></span>
                   <select id="opt-profile-resolution">
-                    <option value="1080p">1080p — conservar Full HD</option>
-                    <option value="720p">720p — más ahorro, menos detalle</option>
-                    <option value="480p">480p — máximo ahorro, pérdida visible</option>
+                    <option value="1080p"><!--i18n:ui.message_1080p_keep_full_hd-->{{t:ui.message_1080p_keep_full_hd}}<!--/i18n--></option>
+                    <option value="720p"><!--i18n:ui.message_720p_more_savings_less_detail-->{{t:ui.message_720p_more_savings_less_detail}}<!--/i18n--></option>
+                    <option value="480p"><!--i18n:ui.message_480p_most_savings_visible_quality_loss-->{{t:ui.message_480p_most_savings_visible_quality_loss}}<!--/i18n--></option>
                   </select>
-                  <small>Los vídeos con menor resolución nunca se escalan hacia arriba.</small>
+                  <small><!--i18n:ui.lower_resolution_videos_are_never_upscaled-->{{t:ui.lower_resolution_videos_are_never_upscaled}}<!--/i18n--></small>
                 </label>
 
                 <label class="optimization-setting">
-                  <span>Calidad / compresión</span>
+                  <span><!--i18n:ui.quality_compression-->{{t:ui.quality_compression}}<!--/i18n--></span>
                   <select id="opt-profile-crf">
-                    <option value="20">Muy alta — archivos mayores</option>
-                    <option value="22">Alta — poco sacrificio</option>
-                    <option value="24">Equilibrada — recomendado</option>
-                    <option value="26">Ahorro — más compresión</option>
-                    <option value="28">Fuerte — mayor pérdida de calidad</option>
+                    <option value="20"><!--i18n:ui.very_high_larger_files-->{{t:ui.very_high_larger_files}}<!--/i18n--></option>
+                    <option value="22"><!--i18n:ui.high_little_quality_loss-->{{t:ui.high_little_quality_loss}}<!--/i18n--></option>
+                    <option value="24"><!--i18n:ui.balanced_recommended-->{{t:ui.balanced_recommended}}<!--/i18n--></option>
+                    <option value="26"><!--i18n:ui.savings_stronger_compression-->{{t:ui.savings_stronger_compression}}<!--/i18n--></option>
+                    <option value="28"><!--i18n:ui.strong_greater_quality_loss-->{{t:ui.strong_greater_quality_loss}}<!--/i18n--></option>
                   </select>
-                  <small>CRF menor = más calidad y tamaño; CRF mayor = más compresión y pérdida.</small>
+                  <small><!--i18n:ui.lower_crf_produces_higher_quality_and_larger-->{{t:ui.lower_crf_produces_higher_quality_and_larger}}<!--/i18n--></small>
                 </label>
               </div>
 
               <div id="opt-resolution-warning" class="optimization-warning hidden">
-                <strong><span class="ui-icon" data-lucide="triangle-alert" aria-hidden="true"></span> Reducción irreversible de resolución</strong>
-                <p>Al optimizar, los archivos que superen la resolución elegida serán reemplazados por versiones reducidas. Cambiar después el ajuste a 1080p <strong>no recuperará</strong> el detalle eliminado. Conserva una copia externa si necesitas poder volver al original.</p>
+                <strong><span class="ui-icon" data-lucide="triangle-alert" aria-hidden="true"></span> <!--i18n:ui.permanent_resolution_reduction-->{{t:ui.permanent_resolution_reduction}}<!--/i18n--></strong>
+                <p><!--i18n:ui.optimization_replaces_files_above_the_selected_resolution-->{{t:ui.optimization_replaces_files_above_the_selected_resolution}}<!--/i18n--> <strong><!--i18n:ui.will_not_restore-->{{t:ui.will_not_restore}}<!--/i18n--></strong> <!--i18n:ui.the_lost_detail_keep_a_separate_copy-->{{t:ui.the_lost_detail_keep_a_separate_copy}}<!--/i18n--></p>
               </div>
 
               <details class="optimization-advanced">
-                <summary>Avanzado: bitrates de referencia</summary>
-                <p class="text-muted">Se usan para decidir si un archivo ya es suficientemente eficiente y para estimar el ahorro. <strong>No son un límite exacto de salida:</strong> FFmpeg codifica HEVC con CRF y el bitrate real varía según cada escena.</p>
+                <summary><!--i18n:ui.advanced_reference_bitrates-->{{t:ui.advanced_reference_bitrates}}<!--/i18n--></summary>
+                <p class="text-muted"><!--i18n:ui.used_to_assess_file_efficiency_and_estimate-->{{t:ui.used_to_assess_file_efficiency_and_estimate}}<!--/i18n--> <strong><!--i18n:ui.actual_output_varies-->{{t:ui.actual_output_varies}}<!--/i18n--></strong> <!--i18n:ui.ffmpeg_encodes_hevc_using_crf_so_the-->{{t:ui.ffmpeg_encodes_hevc_using_crf_so_the}}<!--/i18n--></p>
                 <div class="optimization-bitrate-grid">
                   <label class="optimization-setting">
                     <span>1080p</span>
@@ -449,33 +449,33 @@
 
             <div id="optimization-summary" class="optimization-summary hidden">
               <div class="stats-row optimization-stats">
-                <div class="stat-box"><span id="opt-total" class="stat-num">0</span><span class="stat-lbl">Vídeos</span></div>
-                <div class="stat-box"><span id="opt-ok" class="stat-num">0</span><span class="stat-lbl">Ya optimizados</span></div>
-                <div class="stat-box"><span id="opt-candidates" class="stat-num">0</span><span class="stat-lbl">Candidatos</span></div>
-                <div class="stat-box"><span id="opt-skipped" class="stat-num">0</span><span class="stat-lbl">No conviene / protegidos</span></div>
-                <div class="stat-box"><span id="opt-errors" class="stat-num">0</span><span class="stat-lbl">Errores</span></div>
+                <div class="stat-box"><span id="opt-total" class="stat-num">0</span><span class="stat-lbl"><!--i18n:ui.videos-->{{t:ui.videos}}<!--/i18n--></span></div>
+                <div class="stat-box"><span id="opt-ok" class="stat-num">0</span><span class="stat-lbl"><!--i18n:ui.already_optimized-->{{t:ui.already_optimized}}<!--/i18n--></span></div>
+                <div class="stat-box"><span id="opt-candidates" class="stat-num">0</span><span class="stat-lbl"><!--i18n:ui.candidates-->{{t:ui.candidates}}<!--/i18n--></span></div>
+                <div class="stat-box"><span id="opt-skipped" class="stat-num">0</span><span class="stat-lbl"><!--i18n:ui.not_worthwhile_or_protected-->{{t:ui.not_worthwhile_or_protected}}<!--/i18n--></span></div>
+                <div class="stat-box"><span id="opt-errors" class="stat-num">0</span><span class="stat-lbl"><!--i18n:ui.errors-->{{t:ui.errors}}<!--/i18n--></span></div>
               </div>
               <div class="optimization-space">
-                <span>Tamaño actual: <strong id="opt-current-size">—</strong></span>
-                <span>Estimado: <strong id="opt-estimated-size">—</strong></span>
-                <span>Ahorro estimado: <strong id="opt-savings">—</strong></span>
-                <span>Escaneo: <strong id="opt-scan-time">—</strong></span>
+                <span><!--i18n:ui.current_size-->{{t:ui.current_size}}<!--/i18n--> <strong id="opt-current-size">—</strong></span>
+                <span><!--i18n:ui.estimated-->{{t:ui.estimated}}<!--/i18n--> <strong id="opt-estimated-size">—</strong></span>
+                <span><!--i18n:ui.estimated_savings-->{{t:ui.estimated_savings}}<!--/i18n--> <strong id="opt-savings">—</strong></span>
+                <span><!--i18n:ui.scan-->{{t:ui.scan}}<!--/i18n--> <strong id="opt-scan-time">—</strong></span>
               </div>
             </div>
 
             <div id="optimization-progress" class="optimization-progress hidden">
               <div class="optimization-progress-row">
-                <strong id="opt-job-status">Preparando...</strong>
+                <strong id="opt-job-status"><!--i18n:ui.preparing-->{{t:ui.preparing}}<!--/i18n--></strong>
                 <div class="processing-progress-meta">
                   <span id="opt-job-count">0 / 0</span>
-                  <span class="processing-elapsed" title="Tiempo transcurrido"><span id="opt-job-elapsed">00:00</span></span>
-                  <button id="btn-optimization-details" class="processing-info-button" type="button" title="Ver archivos del proceso" aria-label="Ver archivos de la optimización">ⓘ</button>
+                  <span class="processing-elapsed" title="{{t:ui.elapsed_time}}" data-i18n-title="ui.elapsed_time"><span id="opt-job-elapsed">00:00</span></span>
+                  <button id="btn-optimization-details" class="processing-info-button" type="button" title="{{t:ui.view_files_in_this_job}}" data-i18n-title="ui.view_files_in_this_job" aria-label="{{t:ui.view_optimization_files}}" data-i18n-aria-label="ui.view_optimization_files">ⓘ</button>
                 </div>
               </div>
               <div class="optimization-progress-track"><div id="opt-job-bar" class="optimization-progress-bar"></div></div>
               <div class="optimization-progress-row text-muted">
                 <span id="opt-job-file">—</span>
-                <span id="opt-job-saved">Ahorrado: 0 B</span>
+                <span id="opt-job-saved"><!--i18n:ui.saved_0_b-->{{t:ui.saved_0_b}}<!--/i18n--></span>
               </div>
             </div>
           </div>
@@ -483,108 +483,120 @@
       </section>
       <section id="tab-configuration" class="tab-content" aria-labelledby="configuration-section-title">
         <header class="section-toolbar">
-          <h2 id="configuration-section-title" tabindex="-1">Preferencias</h2>
+          <h2 id="configuration-section-title" tabindex="-1"><!--i18n:ui.preferences-->{{t:ui.preferences}}<!--/i18n--></h2>
         </header>
+        <section class="appearance-panel language-panel" aria-labelledby="language-title">
+          <h3 id="language-title"><!--i18n:language.heading-->{{t:language.heading}}<!--/i18n--></h3>
+          <form id="language-form">
+            <fieldset id="language-fields">
+              <label for="system-language"><!--i18n:language.label-->{{t:language.label}}<!--/i18n--></label>
+              <select id="system-language" name="language" aria-describedby="language-help language-status" required></select>
+              <p id="language-help" class="text-muted"><!--i18n:language.help-->{{t:language.help}}<!--/i18n--></p>
+              <button class="btn-primary" type="submit"><!--i18n:language.save-->{{t:language.save}}<!--/i18n--></button>
+            </fieldset>
+            <p id="language-status" role="status" aria-live="polite"></p>
+          </form>
+        </section>
         <section class="appearance-panel" aria-labelledby="appearance-title">
-          <h3 id="appearance-title">Apariencia</h3>
+          <h3 id="appearance-title"><!--i18n:ui.appearance-->{{t:ui.appearance}}<!--/i18n--></h3>
           <form id="appearance-form">
             <fieldset id="appearance-fields" disabled>
               <div class="appearance-layout">
                 <div>
                   <div class="form-group">
-                    <label for="appearance-name">Nombre de la app</label>
+                    <label for="appearance-name"><!--i18n:ui.app_name-->{{t:ui.app_name}}<!--/i18n--></label>
                     <div class="appearance-input">
                       <input id="appearance-name" name="name" maxlength="48" required>
-                      <button type="button" class="btn-secondary" data-appearance-reset="name" aria-label="Restaurar nombre">Restaurar</button>
+                      <button type="button" class="btn-secondary" data-appearance-reset="name" aria-label="{{t:ui.reset_name}}" data-i18n-aria-label="ui.reset_name"><!--i18n:ui.reset-->{{t:ui.reset}}<!--/i18n--></button>
                     </div>
                   </div>
                   <div class="form-group">
-                    <label for="appearance-logo">Logo</label>
+                    <label for="appearance-logo"><!--i18n:ui.logo-->{{t:ui.logo}}<!--/i18n--></label>
                     <div class="appearance-input">
                       <input id="appearance-logo" type="file" accept="image/png,image/webp,image/jpeg,.jpg,.jpeg" aria-describedby="appearance-logo-help">
-                      <button type="button" class="btn-secondary" data-appearance-reset="logo" aria-label="Restaurar logo">Restaurar</button>
+                      <button type="button" class="btn-secondary" data-appearance-reset="logo" aria-label="{{t:ui.reset_logo}}" data-i18n-aria-label="ui.reset_logo"><!--i18n:ui.reset-->{{t:ui.reset}}<!--/i18n--></button>
                     </div>
-                    <small id="appearance-logo-help" class="text-muted">PNG, WebP o JPG/JPEG. Las imágenes grandes se ajustan al seleccionarlas.</small>
+                    <small id="appearance-logo-help" class="text-muted"><!--i18n:ui.png_webp_or_jpg_jpeg_large_images-->{{t:ui.png_webp_or_jpg_jpeg_large_images}}<!--/i18n--></small>
                   </div>
                   <div class="appearance-colors">
                     <div class="form-group">
-                      <label for="appearance-accent">Acento</label>
+                      <label for="appearance-accent"><!--i18n:ui.accent-->{{t:ui.accent}}<!--/i18n--></label>
                       <div class="appearance-input">
                         <input id="appearance-accent" name="accent" type="color">
-                        <button type="button" class="btn-secondary" data-appearance-reset="accent" aria-label="Restaurar color de acento">Restaurar</button>
+                        <button type="button" class="btn-secondary" data-appearance-reset="accent" aria-label="{{t:ui.reset_accent_color}}" data-i18n-aria-label="ui.reset_accent_color"><!--i18n:ui.reset-->{{t:ui.reset}}<!--/i18n--></button>
                       </div>
                     </div>
                     <div class="form-group">
-                      <label for="appearance-background">Fondo</label>
+                      <label for="appearance-background"><!--i18n:ui.background-->{{t:ui.background}}<!--/i18n--></label>
                       <div class="appearance-input">
                         <input id="appearance-background" name="background" type="color">
-                        <button type="button" class="btn-secondary" data-appearance-reset="background" aria-label="Restaurar color de fondo">Restaurar</button>
+                        <button type="button" class="btn-secondary" data-appearance-reset="background" aria-label="{{t:ui.reset_background_color}}" data-i18n-aria-label="ui.reset_background_color"><!--i18n:ui.reset-->{{t:ui.reset}}<!--/i18n--></button>
                       </div>
                     </div>
                     <div class="form-group">
-                      <label for="appearance-surface">Paneles</label>
+                      <label for="appearance-surface"><!--i18n:ui.panels-->{{t:ui.panels}}<!--/i18n--></label>
                       <div class="appearance-input">
                         <input id="appearance-surface" name="surface" type="color">
-                        <button type="button" class="btn-secondary" data-appearance-reset="surface" aria-label="Restaurar color de paneles">Restaurar</button>
+                        <button type="button" class="btn-secondary" data-appearance-reset="surface" aria-label="{{t:ui.reset_panel_color}}" data-i18n-aria-label="ui.reset_panel_color"><!--i18n:ui.reset-->{{t:ui.reset}}<!--/i18n--></button>
                       </div>
                     </div>
                   </div>
                   <div class="form-group">
-                    <label for="appearance-text-mode">Colores del texto</label>
+                    <label for="appearance-text-mode"><!--i18n:ui.text_colors-->{{t:ui.text_colors}}<!--/i18n--></label>
                     <select id="appearance-text-mode" name="auto_text_colors">
-                      <option value="automatic">Automáticos</option>
-                      <option value="manual">Manuales</option>
+                      <option value="automatic"><!--i18n:ui.automatic-->{{t:ui.automatic}}<!--/i18n--></option>
+                      <option value="manual"><!--i18n:ui.manual-->{{t:ui.manual}}<!--/i18n--></option>
                     </select>
                   </div>
-                  <fieldset id="appearance-manual-text" aria-label="Colores de texto manuales" aria-describedby="appearance-text-mode-help" hidden>
-                    <p id="appearance-text-mode-help" class="text-muted">Los colores manuales pueden dificultar la lectura.</p>
+                  <fieldset id="appearance-manual-text" aria-label="{{t:ui.manual_text_colors}}" data-i18n-aria-label="ui.manual_text_colors" aria-describedby="appearance-text-mode-help" hidden>
+                    <p id="appearance-text-mode-help" class="text-muted"><!--i18n:ui.custom_text_colors_can_make_text_harder-->{{t:ui.custom_text_colors_can_make_text_harder}}<!--/i18n--></p>
                     <div class="appearance-colors">
                       <div class="form-group">
-                        <label for="appearance-text-main">Texto principal</label>
+                        <label for="appearance-text-main"><!--i18n:ui.primary_text-->{{t:ui.primary_text}}<!--/i18n--></label>
                         <div class="appearance-input">
                           <input id="appearance-text-main" name="text_main" type="color">
-                          <button type="button" class="btn-secondary" data-appearance-reset="text_main" aria-label="Restaurar color del texto principal">Restaurar</button>
+                          <button type="button" class="btn-secondary" data-appearance-reset="text_main" aria-label="{{t:ui.reset_primary_text_color}}" data-i18n-aria-label="ui.reset_primary_text_color"><!--i18n:ui.reset-->{{t:ui.reset}}<!--/i18n--></button>
                         </div>
                       </div>
                       <div class="form-group">
-                        <label for="appearance-text-muted">Texto secundario</label>
+                        <label for="appearance-text-muted"><!--i18n:ui.secondary_text-->{{t:ui.secondary_text}}<!--/i18n--></label>
                         <div class="appearance-input">
                           <input id="appearance-text-muted" name="text_muted" type="color">
-                          <button type="button" class="btn-secondary" data-appearance-reset="text_muted" aria-label="Restaurar color del texto secundario">Restaurar</button>
+                          <button type="button" class="btn-secondary" data-appearance-reset="text_muted" aria-label="{{t:ui.reset_secondary_text_color}}" data-i18n-aria-label="ui.reset_secondary_text_color"><!--i18n:ui.reset-->{{t:ui.reset}}<!--/i18n--></button>
                         </div>
                       </div>
                     </div>
                   </fieldset>
                 </div>
                 <div>
-                  <h4>Vista previa</h4>
+                  <h4><!--i18n:ui.preview-->{{t:ui.preview}}<!--/i18n--></h4>
                   <div id="appearance-preview" class="appearance-preview">
                     <div class="appearance-preview-card">
                       <div class="app-brand-inline">
                         <img class="app-brand-logo" src="{{appearance_logo}}" alt="">
                         <strong></strong>
                       </div>
-                      <span class="btn-primary">Iniciar sesión</span>
-                      <span class="btn-secondary">Acción secundaria</span>
+                      <span class="btn-primary"><!--i18n:ui.sign_in-->{{t:ui.sign_in}}<!--/i18n--></span>
+                      <span class="btn-secondary"><!--i18n:ui.secondary_action-->{{t:ui.secondary_action}}<!--/i18n--></span>
                     </div>
                     <div class="appearance-preview-card">
-                      <strong>Panel</strong>
-                      <small class="text-muted">Texto secundario</small>
+                      <strong><!--i18n:ui.panel-->{{t:ui.panel}}<!--/i18n--></strong>
+                      <small class="text-muted"><!--i18n:ui.secondary_text-->{{t:ui.secondary_text}}<!--/i18n--></small>
                       <div class="form-group">
-                        <label for="appearance-preview-field">Campo de ejemplo</label>
-                        <input id="appearance-preview-field" placeholder="Ejemplo de entrada" readonly tabindex="-1">
+                        <label for="appearance-preview-field"><!--i18n:ui.example_field-->{{t:ui.example_field}}<!--/i18n--></label>
+                        <input id="appearance-preview-field" placeholder="{{t:ui.example_input}}" data-i18n-placeholder="ui.example_input" readonly tabindex="-1">
                       </div>
-                      <p class="alert-error">Ejemplo de aviso de error</p>
+                      <p class="alert-error"><!--i18n:ui.example_error_message-->{{t:ui.example_error_message}}<!--/i18n--></p>
                       <span class="appearance-preview-progress" aria-hidden="true"></span>
                     </div>
-                    <div><b>Fondo</b> <small class="text-muted">Texto secundario</small></div>
+                    <div><b><!--i18n:ui.background-->{{t:ui.background}}<!--/i18n--></b> <small class="text-muted"><!--i18n:ui.secondary_text-->{{t:ui.secondary_text}}<!--/i18n--></small></div>
                   </div>
                   <p id="appearance-preview-status" class="text-muted" role="status"></p>
                 </div>
               </div>
               <div class="appearance-actions">
-                <button type="submit" class="btn-primary">Guardar apariencia</button>
-                <button type="button" class="btn-secondary" data-appearance-reset="all">Restaurar todo</button>
+                <button type="submit" class="btn-primary"><!--i18n:ui.save_appearance-->{{t:ui.save_appearance}}<!--/i18n--></button>
+                <button type="button" class="btn-secondary" data-appearance-reset="all"><!--i18n:ui.reset_all-->{{t:ui.reset_all}}<!--/i18n--></button>
               </div>
             </fieldset>
             <p id="appearance-status" role="status" aria-live="polite"></p>
@@ -594,58 +606,58 @@
     </main>
   </div>
 
-  <!-- Modal: Detalle de procesamiento multimedia -->
+  <!-- Media processing file details dialog -->
   <dialog id="modal-processing-details" class="modal-backdrop" aria-labelledby="processing-details-title">
     <div class="modal-card modal-card-wide processing-details-modal">
       <div class="processing-details-header">
         <div>
-          <h3 id="processing-details-title" tabindex="-1">Archivos del proceso</h3>
+          <h3 id="processing-details-title" tabindex="-1"><!--i18n:ui.files_in_this_job-->{{t:ui.files_in_this_job}}<!--/i18n--></h3>
           <p id="processing-details-subtitle" class="subtitle">—</p>
         </div>
-        <button type="button" class="processing-details-close modal-close" aria-label="Cerrar" title="Cerrar">×</button>
+        <button type="button" class="processing-details-close modal-close" aria-label="{{t:ui.close}}" data-i18n-aria-label="ui.close" title="{{t:ui.close}}" data-i18n-title="ui.close">×</button>
       </div>
 
       <div id="processing-details-summary" class="processing-details-summary" aria-live="polite"></div>
       <div id="processing-details-list" class="processing-details-list" role="list"></div>
 
       <div class="modal-actions">
-        <button type="button" class="btn-outline modal-close">Cerrar</button>
+        <button type="button" class="btn-outline modal-close"><!--i18n:ui.close-->{{t:ui.close}}<!--/i18n--></button>
       </div>
     </div>
   </dialog>
 
-  <!-- Modal: Crear Usuario -->
+  <!-- Create user dialog -->
   <dialog id="modal-create-user" class="modal-backdrop" aria-labelledby="create-user-title">
     <div class="modal-card">
-      <h3 id="create-user-title" tabindex="-1">Crear Nuevo Usuario</h3>
+      <h3 id="create-user-title" tabindex="-1"><!--i18n:ui.create_user_2-->{{t:ui.create_user_2}}<!--/i18n--></h3>
       <form id="form-create-user">
         <div class="form-group">
-          <label for="new-username">Nombre de Usuario</label>
-          <input type="text" id="new-username" required minlength="3" maxlength="50" placeholder="Ej: espectador1" autocomplete="username" />
+          <label for="new-username"><!--i18n:ui.username_2-->{{t:ui.username_2}}<!--/i18n--></label>
+          <input type="text" id="new-username" required minlength="3" maxlength="50" placeholder="{{t:ui.example_viewer1}}" data-i18n-placeholder="ui.example_viewer1" autocomplete="username" />
         </div>
         <div class="form-group">
-          <label for="new-password">Contraseña</label>
+          <label for="new-password"><!--i18n:ui.password-->{{t:ui.password}}<!--/i18n--></label>
           <input type="password" id="new-password" required autocomplete="new-password" aria-describedby="create-password-byte-limit" />
-          <small id="create-password-byte-limit">Máximo 72 bytes en UTF‑8.</small>
+          <small id="create-password-byte-limit"><!--i18n:ui.maximum_72_bytes_in_utf_8-->{{t:ui.maximum_72_bytes_in_utf_8}}<!--/i18n--></small>
         </div>
         <div class="form-group">
-          <label for="new-role">Rol</label>
+          <label for="new-role"><!--i18n:ui.role-->{{t:ui.role}}<!--/i18n--></label>
           <select id="new-role">
-            <option value="user">Espectador (user)</option>
-            <option value="admin">Administrador (admin)</option>
+            <option value="user"><!--i18n:ui.viewer_user-->{{t:ui.viewer_user}}<!--/i18n--></option>
+            <option value="admin"><!--i18n:ui.administrator_admin-->{{t:ui.administrator_admin}}<!--/i18n--></option>
           </select>
         </div>
         <div class="form-group" id="new-user-group-field">
-          <label for="new-user-group">Grupo de acceso</label>
+          <label for="new-user-group"><!--i18n:ui.access_group-->{{t:ui.access_group}}<!--/i18n--></label>
           <select id="new-user-group" required></select>
           <p id="new-user-group-help" class="text-muted" style="margin-top:.35rem; font-size:.86rem;">
-            Los espectadores deben pertenecer a un grupo.
+            <!--i18n:ui.viewers_must_belong_to_a_group-->{{t:ui.viewers_must_belong_to_a_group}}<!--/i18n-->
           </p>
         </div>
         <div id="create-user-error" class="alert-error hidden"></div>
         <div class="modal-actions">
-          <button type="button" class="btn-outline modal-close">Cancelar</button>
-          <button type="submit" class="btn-primary">Crear</button>
+          <button type="button" class="btn-outline modal-close"><!--i18n:ui.cancel-->{{t:ui.cancel}}<!--/i18n--></button>
+          <button type="submit" class="btn-primary"><!--i18n:ui.create-->{{t:ui.create}}<!--/i18n--></button>
         </div>
       </form>
     </div>
@@ -656,30 +668,30 @@
   <!-- Modal: Crear / Editar Grupo -->
   <dialog id="modal-access-group" class="modal-backdrop" aria-labelledby="access-group-title">
     <div class="modal-card modal-card-wide">
-      <h3 id="access-group-title" tabindex="-1">Crear Grupo de Acceso</h3>
+      <h3 id="access-group-title" tabindex="-1"><!--i18n:ui.create_access_group-->{{t:ui.create_access_group}}<!--/i18n--></h3>
       <form id="form-access-group">
         <input type="hidden" id="access-group-id" />
         <div class="form-group">
-          <label for="access-group-name">Nombre del grupo</label>
-          <input type="text" id="access-group-name" required maxlength="80" placeholder="Ej: Invitados" />
+          <label for="access-group-name"><!--i18n:ui.group_name-->{{t:ui.group_name}}<!--/i18n--></label>
+          <input type="text" id="access-group-name" required maxlength="80" placeholder="{{t:ui.example_guests}}" data-i18n-placeholder="ui.example_guests" />
         </div>
 
         <div class="access-grid">
           <div>
-            <label class="access-list-title">Usuarios del grupo</label>
+            <label class="access-list-title"><!--i18n:ui.group_members-->{{t:ui.group_members}}<!--/i18n--></label>
             <div id="access-group-users" class="access-check-list"></div>
           </div>
           <div>
-            <label class="access-list-title">Canales permitidos</label>
+            <label class="access-list-title"><!--i18n:ui.allowed_channels_2-->{{t:ui.allowed_channels_2}}<!--/i18n--></label>
             <div id="access-group-channels" class="access-check-list"></div>
           </div>
         </div>
 
-        <p class="text-muted access-help">Si un usuario pertenece a varios grupos, obtiene la unión de los canales permitidos en todos ellos.</p>
+        <p class="text-muted access-help"><!--i18n:ui.users_can_watch_any_channel_allowed_by-->{{t:ui.users_can_watch_any_channel_allowed_by}}<!--/i18n--></p>
         <div id="access-group-error" class="alert-error hidden"></div>
         <div class="modal-actions">
-          <button type="button" class="btn-outline modal-close">Cancelar</button>
-          <button type="submit" class="btn-primary">Guardar Grupo</button>
+          <button type="button" class="btn-outline modal-close"><!--i18n:ui.cancel-->{{t:ui.cancel}}<!--/i18n--></button>
+          <button type="submit" class="btn-primary"><!--i18n:ui.save_group-->{{t:ui.save_group}}<!--/i18n--></button>
         </div>
       </form>
     </div>
@@ -687,29 +699,29 @@
 
   <dialog id="modal-account-policy" class="modal-backdrop" aria-labelledby="account-policy-title">
     <div class="modal-card">
-      <h3 id="account-policy-title" tabindex="-1">Políticas de cuenta</h3>
+      <h3 id="account-policy-title" tabindex="-1"><!--i18n:ui.account_policies-->{{t:ui.account_policies}}<!--/i18n--></h3>
       <form id="form-account-policy">
         <div class="form-group">
-          <label for="account-idle-unit">Cierre por inactividad</label>
+          <label for="account-idle-unit"><!--i18n:ui.sign_out_after_inactivity-->{{t:ui.sign_out_after_inactivity}}<!--/i18n--></label>
           <div class="account-idle-fields">
-            <input id="account-idle-amount" type="number" min="1" max="525600" step="1" aria-label="Duración de la inactividad" required />
+            <input id="account-idle-amount" type="number" min="1" max="525600" step="1" aria-label="{{t:ui.idle_timeout}}" data-i18n-aria-label="ui.idle_timeout" required />
             <select id="account-idle-unit">
-              <option value="1">Minutos</option>
-              <option value="60">Horas</option>
-              <option value="1440">Días</option>
-              <option value="none">Sin límite de inactividad</option>
+              <option value="1"><!--i18n:ui.minutes-->{{t:ui.minutes}}<!--/i18n--></option>
+              <option value="60"><!--i18n:ui.hours-->{{t:ui.hours}}<!--/i18n--></option>
+              <option value="1440"><!--i18n:ui.days-->{{t:ui.days}}<!--/i18n--></option>
+              <option value="none"><!--i18n:ui.no_idle_timeout-->{{t:ui.no_idle_timeout}}<!--/i18n--></option>
             </select>
           </div>
           <small id="account-absolute-limit"></small>
         </div>
         <div class="form-group">
-          <label for="account-password-min">Mínimo de caracteres para contraseñas nuevas</label>
+          <label for="account-password-min"><!--i18n:ui.minimum_length_for_new_passwords-->{{t:ui.minimum_length_for_new_passwords}}<!--/i18n--></label>
           <input id="account-password-min" type="number" min="8" max="64" step="1" required />
         </div>
         <p id="account-policy-status" role="status"></p>
         <div class="modal-actions">
-          <button type="button" class="btn-outline modal-close">Cerrar</button>
-          <button type="submit" class="btn-primary" disabled>Guardar</button>
+          <button type="button" class="btn-outline modal-close"><!--i18n:ui.close-->{{t:ui.close}}<!--/i18n--></button>
+          <button type="submit" class="btn-primary" disabled><!--i18n:ui.save-->{{t:ui.save}}<!--/i18n--></button>
         </div>
       </form>
     </div>
@@ -717,46 +729,46 @@
 
   <dialog id="modal-user-sessions" class="modal-backdrop" aria-labelledby="user-sessions-title">
     <div class="modal-card">
-      <h3 id="user-sessions-title" tabindex="-1">Sesiones</h3>
+      <h3 id="user-sessions-title" tabindex="-1"><!--i18n:ui.sessions-->{{t:ui.sessions}}<!--/i18n--></h3>
       <p id="user-sessions-status" role="status"></p>
       <ul id="user-sessions-list" class="account-sessions-list"></ul>
       <div class="modal-actions">
-        <button type="button" class="btn-outline modal-close">Cerrar</button>
-        <button id="btn-revoke-all-sessions" type="button" class="btn-sm btn-danger" disabled>Cerrar todas</button>
+        <button type="button" class="btn-outline modal-close"><!--i18n:ui.close-->{{t:ui.close}}<!--/i18n--></button>
+        <button id="btn-revoke-all-sessions" type="button" class="btn-sm btn-danger" disabled><!--i18n:ui.end_all_sessions-->{{t:ui.end_all_sessions}}<!--/i18n--></button>
       </div>
     </div>
   </dialog>
 
-  <!-- Modal: Restablecer Contraseña -->
+  <!-- Reset password dialog -->
   <dialog id="modal-reset-password" class="modal-backdrop" aria-labelledby="reset-password-title">
     <div class="modal-card">
-      <h3 id="reset-password-title" tabindex="-1">Restablecer Contraseña</h3>
-      <p id="reset-target-user-label" class="subtitle">Usuario: —</p>
+      <h3 id="reset-password-title" tabindex="-1"><!--i18n:ui.reset_password-->{{t:ui.reset_password}}<!--/i18n--></h3>
+      <p id="reset-target-user-label" class="subtitle"><!--i18n:ui.user-->{{t:ui.user}}<!--/i18n--></p>
       <form id="form-reset-password">
         <input type="hidden" id="reset-user-id" />
         <div class="form-group">
-          <label for="reset-new-password">Nueva Contraseña</label>
+          <label for="reset-new-password"><!--i18n:ui.new_password-->{{t:ui.new_password}}<!--/i18n--></label>
           <input type="password" id="reset-new-password" required autocomplete="new-password" aria-describedby="password-byte-limit" />
-          <small id="password-byte-limit">Máximo 72 bytes en UTF‑8.</small>
+          <small id="password-byte-limit"><!--i18n:ui.maximum_72_bytes_in_utf_8-->{{t:ui.maximum_72_bytes_in_utf_8}}<!--/i18n--></small>
         </div>
         <div id="reset-password-error" class="alert-error hidden"></div>
         <div class="modal-actions">
-          <button type="button" class="btn-outline modal-close">Cancelar</button>
-          <button type="submit" class="btn-primary">Guardar</button>
+          <button type="button" class="btn-outline modal-close"><!--i18n:ui.cancel-->{{t:ui.cancel}}<!--/i18n--></button>
+          <button type="submit" class="btn-primary"><!--i18n:ui.save-->{{t:ui.save}}<!--/i18n--></button>
         </div>
       </form>
     </div>
   </dialog>
 
-  <!-- Modal: Configuración portable del canal -->
+  <!-- Portable channel settings dialog -->
   <dialog id="modal-config-channel" class="modal-backdrop" aria-labelledby="config-channel-title">
     <div class="modal-card modal-card-channel-config">
       <div class="portable-config-header">
         <div>
-          <h3 id="config-channel-title" tabindex="-1">Configurar Canal: <span id="config-channel-name">—</span></h3>
-          <p class="subtitle">Todo lo que guardes aquí viaja con la carpeta del canal.</p>
+          <h3 id="config-channel-title" tabindex="-1"><!--i18n:ui.configure_channel-->{{t:ui.configure_channel}}<!--/i18n--> <span id="config-channel-name">—</span></h3>
+          <p class="subtitle"><!--i18n:ui.these_settings_travel_with_the_channel_folder-->{{t:ui.these_settings_travel_with_the_channel_folder}}<!--/i18n--></p>
         </div>
-        <button type="button" class="btn-outline modal-close" aria-label="Cerrar configuración del canal">Cerrar</button>
+        <button type="button" class="btn-outline modal-close" aria-label="{{t:ui.close_channel_settings}}" data-i18n-aria-label="ui.close_channel_settings"><!--i18n:ui.close-->{{t:ui.close}}<!--/i18n--></button>
       </div>
 
       <form id="form-config-channel">
@@ -765,56 +777,56 @@
         <div class="config-section">
           <div class="config-section-heading">
             <div>
-              <h4>Canal</h4>
-              <p class="text-muted">Nombre visible y contenido permitido cuando ninguna franja específica está activa.</p>
+              <h4><!--i18n:ui.channel-->{{t:ui.channel}}<!--/i18n--></h4>
+              <p class="text-muted"><!--i18n:ui.display_name_and_allowed_content_when_no-->{{t:ui.display_name_and_allowed_content_when_no}}<!--/i18n--></p>
             </div>
           </div>
 
           <div class="form-group">
-            <label for="config-channel-display-name">Nombre visible</label>
+            <label for="config-channel-display-name"><!--i18n:ui.display_name-->{{t:ui.display_name}}<!--/i18n--></label>
             <input type="text" id="config-channel-display-name" required maxlength="120" />
           </div>
 
           <div class="form-group">
-            <label>Programación predeterminada</label>
+            <label><!--i18n:ui.default_schedule-->{{t:ui.default_schedule}}<!--/i18n--></label>
             <div class="portable-check-row">
-              <label class="portable-check"><input type="checkbox" id="config-default-series" value="series" /> <span>Series</span></label>
-              <label class="portable-check"><input type="checkbox" id="config-default-movies" value="movies" /> <span>Películas</span></label>
+              <label class="portable-check"><input type="checkbox" id="config-default-series" value="series" /> <span><!--i18n:ui.series-->{{t:ui.series}}<!--/i18n--></span></label>
+              <label class="portable-check"><input type="checkbox" id="config-default-movies" value="movies" /> <span><!--i18n:ui.movies-->{{t:ui.movies}}<!--/i18n--></span></label>
             </div>
-            <small class="text-muted">Se usa fuera de las franjas horarias configuradas.</small>
+            <small class="text-muted"><!--i18n:ui.used_outside_the_configured_time_slots-->{{t:ui.used_outside_the_configured_time_slots}}<!--/i18n--></small>
           </div>
 
           <div class="form-group">
-            <label>Pesos predeterminados por tipo</label>
+            <label><!--i18n:ui.default_weights_by_content_type-->{{t:ui.default_weights_by_content_type}}<!--/i18n--></label>
             <div class="schedule-weight-grid default-weight-grid">
               <label>
-                <span>Series</span>
+                <span><!--i18n:ui.series-->{{t:ui.series}}<!--/i18n--></span>
                 <input type="number" id="config-default-weight-series" min="1" max="1000" step="1" value="1" />
               </label>
               <label>
-                <span>Películas</span>
+                <span><!--i18n:ui.movies-->{{t:ui.movies}}<!--/i18n--></span>
                 <input type="number" id="config-default-weight-movies" min="1" max="1000" step="1" value="1" />
               </label>
             </div>
-            <small class="text-muted">Son pesos relativos. Por ejemplo, 80 para Series y 20 para Películas equivale aproximadamente a una selección 80/20 cuando ambos tipos están disponibles.</small>
+            <small class="text-muted"><!--i18n:ui.weights_are_relative_for_example_80_for-->{{t:ui.weights_are_relative_for_example_80_for}}<!--/i18n--></small>
           </div>
 
           <div class="form-group">
             <label class="portable-check">
               <input type="checkbox" id="config-sensitive-content" />
-              <span>Contenido sensible</span>
+              <span><!--i18n:ui.sensitive_content-->{{t:ui.sensitive_content}}<!--/i18n--></span>
             </label>
-            <small class="text-muted">El canal permanecerá oculto en el reproductor hasta que cada usuario habilite voluntariamente este tipo de contenido.</small>
+            <small class="text-muted"><!--i18n:ui.the_channel_stays_hidden_in_the_player-->{{t:ui.the_channel_stays_hidden_in_the_player}}<!--/i18n--></small>
           </div>
         </div>
 
         <div class="config-section">
           <div class="config-section-heading config-section-heading-actions">
             <div>
-              <h4>Horario de transmisión</h4>
-              <p class="text-muted">La primera franja que coincida determina qué tipo de contenido puede iniciar a continuación. Nunca corta una transmisión en curso.</p>
+              <h4><!--i18n:ui.broadcast_schedule-->{{t:ui.broadcast_schedule}}<!--/i18n--></h4>
+              <p class="text-muted"><!--i18n:ui.the_first_matching_time_slot_determines_what-->{{t:ui.the_first_matching_time_slot_determines_what}}<!--/i18n--></p>
             </div>
-            <button id="btn-add-schedule-slot" class="btn-secondary btn-sm" type="button">+ Añadir franja</button>
+            <button id="btn-add-schedule-slot" class="btn-secondary btn-sm" type="button"><!--i18n:ui.add_time_slot-->{{t:ui.add_time_slot}}<!--/i18n--></button>
           </div>
           <div id="schedule-slots-container" class="schedule-slots"></div>
         </div>
@@ -824,8 +836,8 @@
       <div class="config-section portable-content-section">
         <div class="config-section-heading">
           <div>
-            <h4>Series</h4>
-            <p class="text-muted">Cada serie mantiene su propia cantidad de episodios por emisión y regla de episodio inicial.</p>
+            <h4><!--i18n:ui.series-->{{t:ui.series}}<!--/i18n--></h4>
+            <p class="text-muted"><!--i18n:ui.each_series_keeps_its_own_episode_count-->{{t:ui.each_series_keeps_its_own_episode_count}}<!--/i18n--></p>
           </div>
         </div>
         <div id="config-series-list" class="portable-config-list"></div>
@@ -834,20 +846,20 @@
       <div class="config-section portable-content-section">
         <div class="config-section-heading">
           <div>
-            <h4>Películas y franquicias</h4>
-            <p class="text-muted">Las franquicias conservan modo y peso en franchise.yaml. Las películas sueltas guardan su peso dentro de channel.yaml.</p>
+            <h4><!--i18n:ui.movies_and_franchises-->{{t:ui.movies_and_franchises}}<!--/i18n--></h4>
+            <p class="text-muted"><!--i18n:ui.franchise_playback_modes_and_weights_are_stored-->{{t:ui.franchise_playback_modes_and_weights_are_stored}}<!--/i18n--></p>
           </div>
         </div>
         <div id="config-franchises-list" class="portable-config-list"></div>
-        <h5 class="portable-subheading">Películas sueltas</h5>
+        <h5 class="portable-subheading"><!--i18n:ui.standalone_movies-->{{t:ui.standalone_movies}}<!--/i18n--></h5>
         <div id="config-loose-movies-list" class="loose-movie-weights"></div>
         <p id="config-loose-movies" class="text-muted portable-loose-movies"></p>
       </div>
 
       <div id="config-channel-error" class="alert-error hidden" role="alert"></div>
-      <div id="config-channel-success" class="portable-success hidden" role="status">Configuración guardada.</div>
+      <div id="config-channel-success" class="portable-success hidden" role="status"><!--i18n:ui.settings_saved-->{{t:ui.settings_saved}}<!--/i18n--></div>
       <div class="modal-actions">
-        <button type="submit" form="form-config-channel" class="btn-primary">Guardar canal</button>
+        <button type="submit" form="form-config-channel" class="btn-primary"><!--i18n:ui.save_channel-->{{t:ui.save_channel}}<!--/i18n--></button>
       </div>
     </div>
   </dialog>
@@ -855,52 +867,52 @@
   <!-- Modal: Configurar Serie -->
   <dialog id="modal-config-series" class="modal-backdrop" aria-labelledby="config-series-title">
     <div class="modal-card">
-      <h3 id="config-series-title" tabindex="-1">Configurar Serie: <span id="config-series-name">—</span></h3>
+      <h3 id="config-series-title" tabindex="-1"><!--i18n:ui.configure_series-->{{t:ui.configure_series}}<!--/i18n--> <span id="config-series-name">—</span></h3>
       <p id="config-series-meta" class="subtitle">—</p>
       <form id="form-config-series">
         <input type="hidden" id="config-series-channel-id" />
         <input type="hidden" id="config-series-relative-dir" />
 
         <div class="form-group">
-          <label for="config-series-display-name">Nombre visible</label>
+          <label for="config-series-display-name"><!--i18n:ui.display_name-->{{t:ui.display_name}}<!--/i18n--></label>
           <input type="text" id="config-series-display-name" required maxlength="160" />
-          <small class="text-muted">Se guarda en series.yaml y no cambia al renombrar la carpeta.</small>
+          <small class="text-muted"><!--i18n:ui.stored_in_series_yaml_so_renaming_the-->{{t:ui.stored_in_series_yaml_so_renaming_the}}<!--/i18n--></small>
         </div>
 
         <div class="form-group">
-          <label for="config-series-episodes-per-airing">Episodios por emisión</label>
+          <label for="config-series-episodes-per-airing"><!--i18n:ui.episodes_per_airing-->{{t:ui.episodes_per_airing}}<!--/i18n--></label>
           <input type="number" id="config-series-episodes-per-airing" required min="1" max="100" step="1" />
-          <small class="text-muted">Una vez elegida la serie, reproduce esta cantidad de episodios consecutivos.</small>
+          <small class="text-muted"><!--i18n:ui.play_this_many_consecutive_episodes_once_the-->{{t:ui.play_this_many_consecutive_episodes_once_the}}<!--/i18n--></small>
         </div>
 
         <div class="form-group">
-          <label for="config-series-start-mode">Episodio inicial del bloque</label>
+          <label for="config-series-start-mode"><!--i18n:ui.starting_episode-->{{t:ui.starting_episode}}<!--/i18n--></label>
           <select id="config-series-start-mode">
-            <option value="any">Cualquier episodio</option>
-            <option value="odd">Solo episodio impar</option>
-            <option value="even">Solo episodio par</option>
+            <option value="any"><!--i18n:ui.any_episode-->{{t:ui.any_episode}}<!--/i18n--></option>
+            <option value="odd"><!--i18n:ui.odd_numbered_episode_only-->{{t:ui.odd_numbered_episode_only}}<!--/i18n--></option>
+            <option value="even"><!--i18n:ui.even_numbered_episode_only-->{{t:ui.even_numbered_episode_only}}<!--/i18n--></option>
           </select>
         </div>
 
         <div class="form-group">
-          <label for="config-series-playback-mode">Modo de reproducción</label>
+          <label for="config-series-playback-mode"><!--i18n:ui.playback_mode-->{{t:ui.playback_mode}}<!--/i18n--></label>
           <select id="config-series-playback-mode">
-            <option value="random">Aleatorio</option>
-            <option value="sequential">Secuencial</option>
+            <option value="random"><!--i18n:ui.random-->{{t:ui.random}}<!--/i18n--></option>
+            <option value="sequential"><!--i18n:ui.sequential-->{{t:ui.sequential}}<!--/i18n--></option>
           </select>
-          <small class="text-muted">Aleatorio elige un inicio nuevo para cada bloque. Secuencial continúa desde el último episodio emitido de esta serie; el progreso es estado del servidor y no se escribe en el YAML.</small>
+          <small class="text-muted"><!--i18n:ui.random_picks_a_new_starting_point_for-->{{t:ui.random_picks_a_new_starting_point_for}}<!--/i18n--></small>
         </div>
 
         <div class="form-group">
-          <label for="config-series-selection-weight">Peso de selección</label>
+          <label for="config-series-selection-weight"><!--i18n:ui.selection_weight-->{{t:ui.selection_weight}}<!--/i18n--></label>
           <input type="number" id="config-series-selection-weight" required min="1" max="1000" step="1" value="1" />
-          <small class="text-muted">Determina con qué frecuencia aparece esta serie frente a otras series elegibles. Los pesos son relativos.</small>
+          <small class="text-muted"><!--i18n:ui.controls_how_often_this_series_airs_relative-->{{t:ui.controls_how_often_this_series_airs_relative}}<!--/i18n--></small>
         </div>
 
         <div id="config-series-error" class="alert-error hidden"></div>
         <div class="modal-actions">
-          <button type="button" class="btn-outline modal-close">Cancelar</button>
-          <button type="submit" class="btn-primary">Guardar Serie</button>
+          <button type="button" class="btn-outline modal-close"><!--i18n:ui.cancel-->{{t:ui.cancel}}<!--/i18n--></button>
+          <button type="submit" class="btn-primary"><!--i18n:ui.save_series-->{{t:ui.save_series}}<!--/i18n--></button>
         </div>
       </form>
     </div>
@@ -909,37 +921,37 @@
   <!-- Modal: Configurar Franquicia -->
   <dialog id="modal-config-franchise" class="modal-backdrop" aria-labelledby="config-franchise-title">
     <div class="modal-card">
-      <h3 id="config-franchise-title" tabindex="-1">Configurar Franquicia: <span id="config-franchise-title-name">—</span></h3>
+      <h3 id="config-franchise-title" tabindex="-1"><!--i18n:ui.configure_franchise-->{{t:ui.configure_franchise}}<!--/i18n--> <span id="config-franchise-title-name">—</span></h3>
       <p id="config-franchise-meta" class="subtitle">—</p>
       <form id="form-config-franchise">
         <input type="hidden" id="config-franchise-channel-id" />
         <input type="hidden" id="config-franchise-relative-dir" />
 
         <div class="form-group">
-          <label for="config-franchise-name">Nombre visible de la franquicia</label>
+          <label for="config-franchise-name"><!--i18n:ui.franchise_display_name-->{{t:ui.franchise_display_name}}<!--/i18n--></label>
           <input type="text" id="config-franchise-name" required maxlength="160" />
-          <small class="text-muted">Este nombre se mostrará en la interfaz y viajará con la carpeta de películas.</small>
+          <small class="text-muted"><!--i18n:ui.this_name_appears_in_the_interface_and-->{{t:ui.this_name_appears_in_the_interface_and}}<!--/i18n--></small>
         </div>
 
         <div class="form-group">
-          <label for="config-franchise-playback-mode">Modo de reproducción</label>
+          <label for="config-franchise-playback-mode"><!--i18n:ui.playback_mode-->{{t:ui.playback_mode}}<!--/i18n--></label>
           <select id="config-franchise-playback-mode">
-            <option value="random">Aleatorio</option>
-            <option value="sequential">Secuencial</option>
+            <option value="random"><!--i18n:ui.random-->{{t:ui.random}}<!--/i18n--></option>
+            <option value="sequential"><!--i18n:ui.sequential-->{{t:ui.sequential}}<!--/i18n--></option>
           </select>
-          <small class="text-muted">En secuencial, la próxima película se elige por orden de nombre/ruta después de la última emitida. Puedes usar prefijos numéricos para fijar un orden de saga exacto.</small>
+          <small class="text-muted"><!--i18n:ui.sequential_playback_picks_the_next_movie_by-->{{t:ui.sequential_playback_picks_the_next_movie_by}}<!--/i18n--></small>
         </div>
 
         <div class="form-group">
-          <label for="config-franchise-selection-weight">Peso de selección</label>
+          <label for="config-franchise-selection-weight"><!--i18n:ui.selection_weight-->{{t:ui.selection_weight}}<!--/i18n--></label>
           <input type="number" id="config-franchise-selection-weight" required min="1" max="1000" step="1" value="1" />
-          <small class="text-muted">Determina con qué frecuencia aparece esta franquicia frente a otras franquicias o películas sueltas elegibles.</small>
+          <small class="text-muted"><!--i18n:ui.controls_how_often_this_franchise_airs_relative-->{{t:ui.controls_how_often_this_franchise_airs_relative}}<!--/i18n--></small>
         </div>
 
         <div id="config-franchise-error" class="alert-error hidden"></div>
         <div class="modal-actions">
-          <button type="button" class="btn-outline modal-close">Cancelar</button>
-          <button type="submit" class="btn-primary">Guardar Franquicia</button>
+          <button type="button" class="btn-outline modal-close"><!--i18n:ui.cancel-->{{t:ui.cancel}}<!--/i18n--></button>
+          <button type="submit" class="btn-primary"><!--i18n:ui.save_franchise-->{{t:ui.save_franchise}}<!--/i18n--></button>
         </div>
       </form>
     </div>
@@ -947,18 +959,19 @@
 
   <dialog id="modal-admin-confirm" class="modal-backdrop" aria-labelledby="admin-confirm-title" aria-describedby="admin-confirm-message">
     <div class="modal-card">
-      <h3 id="admin-confirm-title">Confirmar acción</h3>
+      <h3 id="admin-confirm-title"><!--i18n:ui.confirm_action-->{{t:ui.confirm_action}}<!--/i18n--></h3>
       <p id="admin-confirm-message"></p>
       <div class="modal-actions">
-        <button type="button" class="btn-outline modal-close" autofocus>Cancelar</button>
-        <button type="button" id="btn-admin-confirm" class="btn-danger">Confirmar</button>
+        <button type="button" class="btn-outline modal-close" autofocus><!--i18n:ui.cancel-->{{t:ui.cancel}}<!--/i18n--></button>
+        <button type="button" id="btn-admin-confirm" class="btn-danger"><!--i18n:ui.confirm-->{{t:ui.confirm}}<!--/i18n--></button>
       </div>
     </div>
   </dialog>
 
   <script src="/static/js/session-activity.js" defer></script>
   <script src="/static/js/lucide.min.js"></script>
-  <script src="/static/js/admin.js"></script>
+  <script src="/static/js/admin.js" defer></script>
   <script src="/static/js/appearance-admin.js" defer></script>
+  <script src="/static/js/language-admin.js" defer></script>
 </body>
 </html>

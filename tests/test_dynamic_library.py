@@ -52,7 +52,7 @@ async def test_initial_scan_detects_existing(test_db: Session, sample_media_dir:
         assert ep.channel_id is not None
 
 
-# 2. Crear un nuevo archivo después de iniciar la aplicación: watcher lo detecta
+# 2. The watcher detects a file created after startup
 @pytest.mark.asyncio
 async def test_watcher_detects_new_file(test_db: Session, sample_media_dir: Path):
     watcher = MediaWatcher(
@@ -80,7 +80,7 @@ async def test_watcher_detects_new_file(test_db: Session, sample_media_dir: Path
         watcher.stop()
 
 
-# 3. Nuevo archivo termina de copiarse: no se procesa prematuramente (file stability check)
+# 3. Wait for an incomplete file copy to finish before processing
 def test_file_stability_check(test_temp_dir: Path):
     stable_file = test_temp_dir / "stable_test.mp4"
     create_dummy_video(stable_file, duration=1)
@@ -91,7 +91,7 @@ def test_file_stability_check(test_temp_dir: Path):
     assert is_file_stable(non_existent, min_check_interval=0.1) is False
 
 
-# 4. Múltiples eventos para el mismo archivo: no generan duplicados
+# 4. Repeated events for one file do not create duplicates
 @pytest.mark.asyncio
 async def test_idempotent_multiple_events(test_db: Session, sample_media_dir: Path):
     target = sample_media_dir / "Canal 1" / "Series" / "Bocchi the Rock" / "Season 1" / "S01E01.mp4"
@@ -111,7 +111,7 @@ async def test_idempotent_multiple_events(test_db: Session, sample_media_dir: Pa
     assert count == 1
 
 
-# 5. Modificar un archivo: sus metadatos se actualizan
+# 5. Modifying a file updates its metadata
 @pytest.mark.asyncio
 async def test_modify_file_updates_metadata(test_db: Session, sample_media_dir: Path):
     target = sample_media_dir / "Canal 1" / "Series" / "Bocchi the Rock" / "Season 1" / "S01E01.mp4"
@@ -126,7 +126,7 @@ async def test_modify_file_updates_metadata(test_db: Session, sample_media_dir: 
     assert ep_after.duration >= 2.0
 
 
-# 6. Eliminar un archivo: desaparece de los candidatos de programación
+# 6. Deleting a file removes it from scheduling
 @pytest.mark.asyncio
 async def test_delete_file_removes_from_candidates(test_db: Session, sample_media_dir: Path):
     await scan_library(test_db, sample_media_dir)
@@ -147,7 +147,7 @@ async def test_delete_file_removes_from_candidates(test_db: Session, sample_medi
     assert candidate is None or candidate.id != ep.id
 
 
-# 7. Añadir un nuevo episodio: ChannelEngine puede seleccionarlo posteriormente
+# 7. The channel engine can select a newly added episode
 @pytest.mark.asyncio
 async def test_added_episode_becomes_candidate(test_db: Session, sample_media_dir: Path):
     engine = ChannelEngine()
@@ -178,7 +178,7 @@ async def test_added_episode_becomes_candidate(test_db: Session, sample_media_di
     assert candidate.media_title == "Frieren"
 
 
-# 8. Añadir un episodio mientras otro está siendo emitido: emisión actual continúa sin interrupción
+# 8. Adding an episode leaves the current broadcast running
 @pytest.mark.asyncio
 async def test_broadcast_not_interrupted_by_new_files(test_db: Session, sample_media_dir: Path):
     engine = ChannelEngine()
@@ -205,7 +205,7 @@ async def test_broadcast_not_interrupted_by_new_files(test_db: Session, sample_m
     assert state2.started_at == current_started_at
 
 
-# 9. Reiniciar la aplicación después de haber añadido archivos: scan inicial detecta los cambios
+# 9. The initial scan finds files added before restart
 @pytest.mark.asyncio
 async def test_restart_scan_detects_offline_changes(test_db: Session, sample_media_dir: Path):
     # Add file while "offline" under Canal 1
@@ -221,7 +221,7 @@ async def test_restart_scan_detects_offline_changes(test_db: Session, sample_med
     assert ep.channel_id is not None
 
 
-# 10. Ejecutar repetidamente la lógica de sincronización: estado consistente y sin duplicados
+# 10. Repeated reconciliation keeps the index consistent
 @pytest.mark.asyncio
 async def test_repeated_sync_consistency(test_db: Session, sample_media_dir: Path):
     await scan_library(test_db, sample_media_dir)
@@ -237,7 +237,7 @@ async def test_repeated_sync_consistency(test_db: Session, sample_media_dir: Pat
     assert count1 == count2
 
 
-# 11. Biblioteca vacía: comportamiento seguro
+# 11. Empty library behavior
 @pytest.mark.asyncio
 async def test_empty_library_safety(test_db: Session, test_temp_dir: Path):
     import uuid
@@ -257,7 +257,7 @@ async def test_empty_library_safety(test_db: Session, test_temp_dir: Path):
         assert state is None
 
 
-# 12. Un único episodio: comportamiento seguro
+# 12. Single episode behavior
 @pytest.mark.asyncio
 async def test_single_episode_library_safety(test_db: Session, test_temp_dir: Path):
     import uuid

@@ -12,6 +12,7 @@ from typing import Any, Optional
 
 from sqlmodel import Session
 
+from app.services.languages import Message
 from app.core.config import settings
 from app.db.session import engine
 from app.services.channel import channel_engine
@@ -216,13 +217,13 @@ def classify_media(media: MediaStreams, *, protected: bool = False) -> Normaliza
             **base,
             status="ready",
             strategy="none",
-            reason="Ya es un archivo MP4; no necesita conversión de contenedor.",
+            reason=Message("normalization.the_file_is_already_mp4_no_container"),
         )
 
     if protected:
         return NormalizationItem(
             **base, status="protected",
-            reason="En reproducción o programado inmediatamente después; se omite por seguridad.",
+            reason=Message("normalization.skipped_because_this_file_is_currently_airing"),
         )
 
     video_copy = (media.video_codec or "").lower() in MP4_VIDEO_COPY_CODECS
@@ -237,39 +238,39 @@ def classify_media(media: MediaStreams, *, protected: bool = False) -> Normaliza
     drops_bitmap_subtitles = bool(media.unsupported_subtitle_codecs)
     strategy = "transcode" if (needs_video_transcode or needs_audio_transcode) else "remux"
 
-    reasons: list[str] = [f"contenedor {media.container or 'desconocido'} → MP4"]
+    reasons: list[str] = [Message("normalization.value1_container_mp4", value1=media.container or Message("normalization.unknown"))]
     if needs_video_transcode:
-        reasons.append(f"video {media.video_codec or 'desconocido'} → H.264")
+        reasons.append(Message("normalization.value1_video_h_264", value1=media.video_codec or Message("normalization.unknown")))
     if needs_audio_transcode:
-        reasons.append("audio → AAC")
+        reasons.append(Message("normalization.audio_aac"))
     if media.subtitle_codecs:
-        reasons.append("subtítulos descartados")
+        reasons.append(Message("normalization.subtitles_dropped"))
 
     return NormalizationItem(
         **base,
         status="convert",
         strategy=strategy,
-        reason="Normalizar: " + ", ".join(reasons) + ".",
+        reason=Message("normalization.summary", reasons=reasons),
     )
 
 
 async def validate_mp4(output: Path, original: MediaStreams) -> tuple[bool, str]:
     if not output.is_file() or output.stat().st_size <= 0:
-        return False, "FFmpeg no produjo un archivo válido."
+        return False, Message("normalization.ffmpeg_did_not_produce_a_valid_file")
     try:
         result = await probe_streams(output, output.parent)
     except Exception as exc:
-        return False, f"FFprobe no pudo validar el resultado: {exc}"
+        return False, Message("normalization.ffprobe_could_not_validate_the_result_exc", exc=exc)
 
     if result.container != ".mp4":
-        return False, "El resultado no tiene extensión MP4."
+        return False, Message("normalization.the_output_does_not_have_an_mp4")
     if (result.video_codec or "").lower() != "h264":
-        return False, "El video resultante no usa H.264."
+        return False, Message("normalization.the_output_video_does_not_use_h")
     if any(codec not in MP4_AUDIO_COPY_CODECS for codec in result.audio_codecs):
-        return False, "El resultado contiene audio no compatible con el perfil MP4."
+        return False, Message("normalization.the_output_contains_audio_incompatible_with_the")
     tolerance = max(1.0, original.duration * 0.01)
     if abs(result.duration - original.duration) > tolerance:
-        return False, "La duración del resultado difiere demasiado del original."
+        return False, Message("normalization.the_output_duration_differs_too_much_from")
     return True, "ok"
 
 
@@ -371,12 +372,12 @@ class NormalizationManager:
     async def create_job(self) -> NormalizationJob:
         async with self._lock:
             if self.get_active_job() is not None:
-                raise RuntimeError("Ya hay una conversión a MP4 en ejecución.")
+                raise RuntimeError(Message("normalization.an_mp4_conversion_is_already_running"))
             self._prune_finished_jobs()
             analysis = self._latest_analysis or await self.analyze()
             candidates = [i for i in analysis.items if i.status == "convert"]
             if candidates and shutil.which("ffmpeg") is None:
-                raise RuntimeError("FFmpeg no está instalado o no está disponible en PATH.")
+                raise RuntimeError(Message("normalization.ffmpeg_is_not_installed_or_is_unavailable"))
             job = NormalizationJob(
                 id=self._next_job_id,
                 total=len(candidates),
@@ -465,19 +466,19 @@ class NormalizationManager:
                         job.converted += 1
                         job.remuxed += 1
                         file_state.status = "completed"
-                        file_state.result = "Remux completado"
+                        file_state.result = Message("normalization.remux_complete")
                     elif result == "transcode":
                         job.converted += 1
                         job.transcoded += 1
                         file_state.status = "completed"
-                        file_state.result = "Transcodificación completada"
+                        file_state.result = Message("normalization.transcoding_complete")
                     else:
                         job.skipped += 1
                         file_state.status = "skipped"
-                        file_state.result = "Omitido al volver a comprobar el archivo"
+                        file_state.result = Message("normalization.skipped_after_checking_the_file_again")
                 except asyncio.CancelledError:
                     file_state.status = "cancelled"
-                    file_state.result = "Procesamiento cancelado"
+                    file_state.result = Message("normalization.processing_canceled")
                     raise
                 except Exception as exc:
                     job.errors += 1
@@ -540,7 +541,7 @@ class NormalizationManager:
             valid, reason = await validate_mp4(target, media)
             if not valid:
                 raise RuntimeError(
-                    f"Ya existe {target.name}, pero no supera la validación: {reason}"
+                    Message("normalization.name_already_exists_but_failed_validation_reason", name=target.name, reason=reason)
                 )
             path.unlink()
             logger.info("Removed redundant source after validating existing MP4: %s", path)

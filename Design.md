@@ -1,123 +1,124 @@
-# Diseño de interfaz de SimpliTV
+# SimpliTV interface design
 
-Esta guía define el diseño objetivo para Administración, el reproductor, Cuenta, el inicio de sesión y el cambio de contraseña, tanto en navegador como en la PWA. Se aplica a componentes nuevos y a los que se adapten en futuras tareas. Las reglas de esta guía describen cómo debe comportarse la interfaz. La sección [Casos de referencia](#casos-de-referencia) documenta las diferencias observadas en la versión revisada.
+This guide defines the intended design for Administration, the player, Account, sign-in and password changes in the browser and installed PWA. Apply it to new components and future revisions. The [reference cases](#reference-cases) record differences observed in the reviewed version.
 
-## Apariencia y colores
+## Appearance and color
 
-**Configuraciones → Apariencia** define la identidad visual de la instalación. La paleta contiene fondo, paneles y acento. El desplegable «Colores del texto» muestra «Automáticos» por defecto. Al elegir «Manuales» aparecen los selectores de texto principal y secundario con sus valores anteriores. Al volver a «Automáticos», ambos selectores se ocultan y conservan sus valores. Una misma combinación debe verse igual en la vista previa, al guardar, al abrir otra pantalla y al recibir la actualización de Apariencia. Un cambio de tema debe conservar la sección activa, el foco, los valores de formularios y el estado del reproductor.
+**Preferences → Appearance** defines the installation's visual identity. The palette includes the background, panels and accent. **Text colors** defaults to **Automatic**. Selecting **Manual** shows the primary and secondary text selectors with their previous values. Returning to Automatic hides the fields and retains those values. The same palette should look consistent in the preview, after saving, on another page and after a live appearance update. Preserve the active section, focus, form values and playback state.
 
-| Rol | Superficie o elemento | Regla |
+| Role | Surface or element | Rule |
 | --- | --- | --- |
-| Fondo de aplicación | Página, área detrás de tarjetas y marco de Cuenta | Usar el fondo configurado. El encabezado general y la navegación pueden apoyarse directamente en él. |
-| Superficie de panel | Tarjetas, tablas, formularios en tarjeta, diálogos y menús propios | Usar el color de paneles. Si coincide con el fondo, la separación se obtiene con espaciado y, cuando haga falta para identificar el componente, con un borde visible. |
-| Superficie de campo | Input, textarea, select cerrado y caja de búsqueda | Derivar de la superficie contenedora. Usar el color de panel si el campo está sobre el fondo de página. En un panel, puede compartir su relleno cuando el borde delimita el campo. |
-| Superficie interactiva | Fila bajo el puntero, botón secundario, opción enfocada y selección | Derivar del fondo real del componente. Para hover neutral, partir de una mezcla del 8 % de un texto legible sobre esa superficie y verificar el resultado. Para selección, partir de un 12 % de acento y acompañar el relleno con una marca visible. |
-| Texto principal | Títulos, etiquetas de campo, valores, nombres, acciones e información necesaria para actuar | Resolver el texto principal sobre el fondo real. Incluye el nombre del grupo, los canales permitidos y el valor de un campo. |
-| Texto secundario | Descripciones, ayuda, ejemplos de entrada, fechas y metadatos de apoyo | Resolver el texto secundario sobre el fondo real. Si el respaldo iguala ambos tonos, mantener la jerarquía con tamaño, peso y posición. |
-| Acento | Acción principal, enlace, pestaña activa, selección, progreso y foco | Usar el acento configurado donde se distinga del fondo. Si el contraste falla, ajustar la variante que se pinta sobre esa superficie o añadir una señal contrastante. |
-| Texto sobre relleno de acento | Etiqueta e icono de un botón principal o de una selección sólida | Resolver el color sobre el relleno de ese estado. Si cambia el relleno al pasar el puntero o presionar, volver a verificar el contraste. |
-| Borde y foco | Límite de campo, divisor, contorno y estado de teclado | Derivar del fondo adyacente. Un divisor decorativo puede ser tenue. El límite o indicador indispensable para reconocer un control debe seguir siendo visible. |
+| App background | Page, area behind cards and Account frame | Use the configured background. The header and navigation can sit directly on it. |
+| Panel surface | Cards, tables, forms in cards, dialogs and custom menus | Use the panel color. If it matches the page, use spacing and a visible border where needed. |
+| Field surface | Inputs, text areas, closed selects and search fields | Derive from the containing surface. Use the panel color for fields on the page background. Within a panel, a visible border can distinguish a field that shares the same fill. |
+| Interactive surface | Hovered row, secondary button, focused option and selection | Derive from the component's actual background. Start with an 8% mix of readable text color for neutral hover. For selection, start with 12% accent and include a visible marker. |
+| Primary text | Headings, labels, values, names, actions and required information | Resolve the color against its actual background, including group names and permitted channels. |
+| Secondary text | Descriptions, help, examples, dates and metadata | Resolve the color against the actual background. If contrast fallback makes both text colors the same, preserve hierarchy with size, weight and position. |
+| Accent | Primary action, link, active tab, selection, progress and focus | Use the configured accent where it stands out. Adjust the variant or add a contrasting cue where necessary. |
+| Text on accent fill | Label and icon on a primary button or solid selection | Resolve the color against the fill in each state. Check contrast again when hover or press changes the fill. |
+| Border and focus | Field boundary, divider and keyboard outline | Derive from the adjacent background. Decorative dividers can be subtle. Essential boundaries and indicators must remain visible. |
 
-### Contraste y respaldo
+### Contrast and fallback
 
-1. Identificar la superficie visible en cada estado. Si el fondo es translúcido, componerlo con lo que hay detrás antes de medir.
-2. En modo automático, probar el tono base del rol y usar negro o blanco de respaldo según cuál dé mayor contraste. En modo manual, aplicar los tonos elegidos a los roles de texto principal y secundario en cada superficie. Mostrar junto a los selectores manuales que los tonos elegidos pueden dificultar la lectura.
-3. Usar **4,5:1 como mínimo para texto**, incluidos valores de campo, instrucciones, opciones de menú, estados, etiquetas de botones y placeholders informativos. Esta guía usa ese piso también para encabezados. Los colores elegidos en modo manual son la excepción para los dos roles configurables. Exigir **3:1 para las partes visuales necesarias** para identificar controles, límites, estados e indicadores de foco, medidos contra el color adyacente relevante. Para controles deshabilitados, explicar el motivo en una ayuda o estado disponible. [WCAG 2.2, criterios 1.4.3 y 1.4.11](https://www.w3.org/TR/WCAG22/#contrast-minimum)
-4. Cuando el acento coincida con el fondo, conservarlo en el relleno donde ayude a mantener la identidad visual y añadir un contorno, subrayado o marca de selección con contraste suficiente. Si se usa como texto pequeño, aplicar una variante que alcance 4,5:1. Con foco visible, usar un contorno de al menos 2 px con separación cuando haya espacio y mantenerlo dentro del área visible. [WCAG 2.2, foco visible y foco sin quedar oculto](https://www.w3.org/TR/WCAG22/#focus-visible)
-5. Aplicar los mismos criterios en reposo, hover, pulsación, foco, selección y error. En una fila seleccionada que además recibe hover, conservar la marca de selección. En un campo inválido con foco, deben verse a la vez la indicación de error y la de teclado.
+1. Identify the visible background for each state. Composite any translucent surface against what is behind it before measuring contrast.
+2. In automatic mode, test the role's base color and fall back to black or white, whichever gives higher contrast. In manual mode, apply the chosen primary and secondary text colors to each surface. Show a note by those selectors that custom colors can make text harder to read.
+3. Use **4.5:1 minimum for text**, including headings, field values, instructions, menu options, statuses, button labels and meaningful placeholders. Manual color overrides are the exception for the two configurable roles. Use **3:1 for essential visual components and states**, including borders and focus indicators, against the relevant adjacent color. Explain why a disabled control is unavailable when that information matters. [WCAG 2.2, contrast and non-text contrast](https://www.w3.org/TR/WCAG22/#contrast-minimum)
+4. If the accent matches the background, it can remain in fills that help preserve visual identity. Add a contrasting outline, underline or selection marker. Small accent text needs a variant that reaches 4.5:1. Use a visible focus outline of at least 2 px with an offset where there is space, and keep it in view. [WCAG 2.2, focus visibility](https://www.w3.org/TR/WCAG22/#focus-visible)
+5. Apply the same criteria at rest, on hover, on press, on focus, when selected and in error. The selection marker stays visible when a selected row is hovered. An invalid focused field shows both the error and the keyboard focus indicator.
 
-### Estados semánticos
+### Semantic states
 
-Cada estado usa un conjunto de texto o icono, relleno y borde resuelto para su superficie. En temas claros suele funcionar un texto más oscuro sobre un tinte claro. En temas oscuros suele funcionar un texto más claro sobre un tinte oscuro. Si el color semántico tiene poco contraste, ajustar el tono o usar texto legible y reservar el color para un indicador que lo acompañe. La etiqueta visible comunica el significado incluso en escala de grises. [WCAG 2.2, uso del color](https://www.w3.org/TR/WCAG22/#use-of-color)
+Resolve text or icon, fill and border against the local surface. Darker text usually works on light tints, and lighter text on dark tints. If a semantic color has low contrast, adjust it or use readable text alongside a colored indicator. The visible label should communicate meaning in grayscale. [WCAG 2.2, use of color](https://www.w3.org/TR/WCAG22/#use-of-color)
 
-| Significado | Tratamiento | Ejemplos |
+| Meaning | Treatment | Examples |
 | --- | --- | --- |
-| Éxito o estado operativo | Verde adaptado y texto de estado | «Activo», «Cambios guardados» |
-| Peligro o error | Rojo adaptado y texto que indica la acción o el problema | «Eliminar», «Error al cargar» |
-| Advertencia | Ámbar adaptado y explicación si hay que actuar | «Poco espacio disponible» |
-| Información, identidad o estado neutro | Texto y superficie neutros. El acento puede señalar una acción disponible. | Rol «Admin», «Inactivo», «Sistema actualizado» en reposo |
+| Success or operational state | Adapted green and a status label | Active, Changes saved |
+| Danger or error | Adapted red and a label describing the action or problem | Delete, Could not load |
+| Warning | Adapted amber and an explanation when action is required | Low disk space |
+| Information, identity or neutral state | Neutral text and surface. An accent can indicate an action. | Admin role, Inactive, System up to date |
 
-Un usuario «Inactivo» normal se muestra como estado neutro. Una incidencia, bloqueo o fallo usa el rol que corresponda al motivo. El nombre o rol en el encabezado identifica a la cuenta. Si se muestra «Activo» en la tabla de usuarios, esa etiqueta sí expresa un estado operativo.
+An ordinarily inactive account uses a neutral state. An incident, restriction or failure uses its corresponding semantic role. The name or role in the header identifies the signed-in account. The Active label in the users table communicates an operational state.
 
-## Estructura de pantalla y paneles
+## Screen and panel structure
 
-- **Administración.** En el encabezado general, situar identidad y nombre del panel al inicio, y actualización del sistema, Ver TV, identidad de sesión y Cerrar sesión al final. Debajo va la navegación de secciones y luego el contenido. La sección tiene un título, una descripción breve si aporta contexto y su acción principal junto al título. Filtros y cambios de vista van en la cabecera del contenido que afectan, antes de la tabla o lista.
-- **Paneles y tarjetas.** Usar un panel por grupo de contenido o tarea. Orden interno habitual: título y acciones de ese grupo, explicación breve si hace falta, contenido, y estado o acciones de guardado cerca del área a la que corresponden. Alinear los bordes de paneles hermanos. Dentro de un panel, usar separadores o espacios para las subdivisiones. Reservar un panel anidado para un bloque con controles propios, como un perfil desplegable de procesamiento. Los menús desplegables deben aparecer cerrados por defecto. Usar tarjetas repetidas para métricas equivalentes, con valor principal y etiqueta secundaria.
-- **Ritmo y tipografía.** Usar la familia de sistema. Como referencia de implementación, usar pasos de 4, 8, 12, 16, 24 y 32 px. Separar etiqueta y campo con 4–8 px, controles relacionados con 8–12 px y secciones con 24–32 px. Usar relleno de 16 px en móvil y 24 px en paneles amplios. Orientar el título de sección a 24 px, el título de panel a 18–20 px, el cuerpo y los campos a 16 px y las ayudas a 14 px. Mantener el orden semántico de encabezados y probar ampliación.
-- **Adaptación.** En escritorio, alinear títulos y acciones por extremos cuando quepan. Al reducir el ancho, permitir que el encabezado y las herramientas salten de línea. En móvil, colocar título y descripción primero, acción principal después y filtros encima del contenido. Las columnas pasan a una columna siguiendo el orden del documento. Evitar el desplazamiento horizontal de página. Una tabla ancha puede desplazarse dentro de su propio contenedor, con indicación visible si hace falta. [WCAG 2.2, orden significativo y redistribución](https://www.w3.org/TR/WCAG22/#reflow)
-- **Cuenta, acceso y diálogos.** Cuenta usa el fondo como marco y tarjetas de superficie para Perfil, Preferencias de canales y Apariencia de la app instalada. Acceso y cambio de contraseña usan una tarjeta con título, formulario, estado y acción principal. Un diálogo tiene título visible, cierre identificable y una zona de contenido desplazable si hace falta. Al abrir, llevar el foco al título o al primer control pertinente. En confirmaciones destructivas, empezar en la acción segura. Al cerrar, devolver el foco al control que lo abrió o al destino lógico si aquel desapareció.
-- **Reproductor.** Sobre el vídeo, usar una base de contraste suficiente para que el texto y los controles se lean sobre fotogramas claros y oscuros. Medir en el punto más transparente detrás de cada elemento. Una tarjeta de Cuenta abierta sobre el reproductor sigue las reglas de panel. Mantener foco visible y navegación lógica con teclado y mando. El fondo de la interfaz y la imagen del vídeo tienen funciones distintas. La publicación de un tema modifica la presentación sin reconstruir la fuente del reproductor.
+- **Administration.** Place identity and the panel name at the start of the header and place system update, Watch TV, the signed-in account and Sign out at the end. Follow the header with section navigation, then page content. A section header contains its title, a short description if it provides context, and the main action. Filters and view controls go above the table or list they affect.
+- **Panels and cards.** Use one panel per task or related content group. Put the title and controls first, followed by help when needed, content, and status or save actions close to the relevant area. Align sibling panel edges. Separate subdivisions with spacing or dividers. A nested panel is appropriate for controls of its own, such as a collapsible processing profile. Start dropdowns closed. Use repeated cards with a primary value and secondary label for equivalent metrics.
+- **Spacing and type.** Use the system typeface. Start with 4, 8, 12, 16, 24 and 32 px spacing. Allow 4–8 px between label and control, 8–12 px between related controls, and 24–32 px between sections. Use 16 px padding on mobile and 24 px in wide panels. Target 24 px for section headings, 18–20 px for panel headings, 16 px for body and inputs, and 14 px for help. Preserve heading order and test zoom.
+- **Responsive layout.** On desktop, align titles and actions to opposite ends where they fit. Allow headers and tools to wrap. On mobile, place title and description first, the primary action next, then filters above content. Stack columns in document order. Avoid page-wide horizontal scrolling. Wide tables may scroll inside their containers with a visible cue when needed. [WCAG 2.2, meaningful sequence and reflow](https://www.w3.org/TR/WCAG22/#reflow)
+- **Account, access and dialogs.** Account uses the page background as a frame around Profile, Channel preferences and Installed app appearance cards. Sign-in and password changes use a card with a title, form, status and primary action. A dialog needs a visible title, a labeled close control and a scrollable body where needed. Move focus to the title or first relevant control on open, and choose the safe action first in destructive confirmations. Return focus to the opener or its logical successor on close.
+- **Player.** Provide enough contrast for overlay controls and text on light and dark video frames. Measure at the most transparent area behind each element. An Account card over video still follows the panel rules. Maintain visible focus and logical keyboard and remote navigation. Theme and language publication update presentation while preserving the video source.
 
-| Área | Orden dentro de la sección |
+| Area | Order within the section |
 | --- | --- |
-| Dashboard & Emisión | En la tarjeta de Emisión, situar el selector junto al título con «Saltar episodio» al final de la cabecera. En ancho estrecho, poner el selector debajo del título y antes de las acciones que dependen del canal. El estado de consulta y «Administrar canal» permanecen cerca de la ficha. La audiencia se actualiza automáticamente en la ficha y en la tercera tarjeta, que muestra solo canales con espectadores. |
-| Usuarios y Grupos | Título de sección, descripción si hace falta y acción de creación en la cabecera. Controles que afectan a toda la sección, como «Políticas de cuenta», quedan en esa cabecera. Las acciones sobre una entidad quedan en su fila. |
-| Biblioteca Multimedia | Primero el explorador con un encabezado propio, búsqueda y cambio de vista juntos. Las métricas van antes de los resultados. En ancho estrecho, buscar y cambiar de vista quedan encima de la lista. Debajo, la sección de procesamiento sitúa el ajuste de prioridad junto a su encabezado y los paneles de compatibilidad y optimización a continuación. |
-| Configuraciones → Apariencia | Título y descripción, campos de identidad y colores, vista previa y acciones de guardado. La restauración de cada campo queda junto al campo y la restauración general junto a las acciones del formulario. En ancho estrecho, la vista previa sigue a los campos y precede a las acciones. |
+| Dashboard & Broadcast | Place the channel selector by the Broadcast heading and Skip episode at the end. At narrow widths, place the selector below the title and before channel actions. Keep status and Manage channel close to the broadcast card. Show live audience in that card and show only channels with viewers in the third card. |
+| Users and Groups | Put title, any needed description and the creation action in the header. Put section-wide actions such as Account policies there. Keep actions on individual items in their row. |
+| Media Library | Put the browser first, with its own heading, search and view toggle. Put metrics before results. On narrow screens, search and view controls precede the list. Below the browser, put the processing priority by its heading, then the compatibility and optimization panels. |
+| Preferences → Appearance | Start with title and description, then identity and colors, preview and save actions. Put each reset beside its field and the overall reset with the form actions. On narrow screens, place preview after the fields and before the actions. |
+| Preferences → Languages | Put the native selector below its label, with scope help, a Save language button and status near the form. List each language under its own name. Preserve focus, drafts and playback when applying a language. |
 
-## Componentes
+## Components
 
-### Botones, navegación e iconos
+### Buttons, navigation and icons
 
-| Componente | Uso y estados |
+| Component | Usage and states |
 | --- | --- |
-| Primario | Acción principal del bloque, como «Crear grupo» o «Guardar apariencia». Usar relleno de acento y texto resuelto sobre él. Una acción principal por bloque de decisión. |
-| Secundario o de contorno | Acciones auxiliares como «Editar», «Actualizar», «Analizar MP4» o «Cerrar sesión». Usar superficie neutra o transparente, con etiqueta legible. Hover y pulsación varían sobre la superficie local. |
-| Destructivo | Acciones como «Eliminar» que requieren comunicar el daño o la pérdida. Usar el rol peligro con texto explícito. La confirmación identifica el objeto y la consecuencia y ofrece «Cancelar». |
-| Navegación y selección | La sección activa lleva texto y una línea o indicador persistente. En el selector «Estructura / Archivos», usar botones agrupados con una sola opción activa y `aria-pressed` sincronizado con el estado visual. Dar al foco y al estado activo indicadores distintos y simultáneos. |
+| Primary | Main action in a group, such as Create group or Save appearance. Use the accent fill and resolve text against it. Use one primary action per decision. |
+| Secondary or outline | Supporting actions such as Edit, Update, Analyze MP4 or Sign out. Use a neutral or transparent surface with a readable label and locally derived hover and press states. |
+| Destructive | Use the danger role and explicit text for actions such as Delete. The confirmation identifies the target, describes the consequence and offers Cancel. |
+| Navigation and selection | The active section has a label and persistent line or marker. Group the Folders and Files buttons, with one active option and `aria-pressed` synchronized with the visual state. Make focus and selection simultaneously distinguishable. |
 
-- Emplear textos de acción breves y específicos. Un control momentáneamente indisponible debe conservar su lugar y mostrar una causa útil cuando la persona necesite saber cómo habilitarlo. En acciones asíncronas, indicar el proceso cerca del control y comunicar resultado sin mover el foco innecesariamente.
-- Usar iconos monocromáticos herederos de `currentColor` para controles funcionales, como buscar, cerrar, desplegar y eliminar. Los botones de solo icono necesitan nombre accesible y un área de interacción adecuada. En pantallas táctiles, procurar áreas de 44 × 44 px para acciones principales y controles del reproductor, con espacio entre ellas.
-- No usar emojis en la interfaz. Reservar los iconos Lucide para acciones, estados o señales de navegación que se reconozcan mejor con un símbolo. Servir el bundle desde estáticos y usar `currentColor` para heredar el color del componente en cada tema. Ocultar los iconos decorativos a la tecnología asistiva y acompañar errores, advertencias y acciones destructivas con texto explícito.
+- Use short, specific action labels. Keep an unavailable control in place, with a reason when users need it to proceed. Show pending and completed states close to asynchronous controls and avoid unnecessary focus moves.
+- Use monochrome icons that inherit `currentColor` for controls such as search, close, expand and delete. Icon-only buttons need accessible names and adequate hit areas. Aim for 44 × 44 px with space between primary touch actions and player controls.
+- Use Lucide icons for meaningful navigation, actions or states. Serve the bundle from static assets and inherit color from the component. Hide decorative icons from assistive technology. Use explicit text for errors, warnings and destructive actions. Keep emojis out of the interface.
 
-### Campos, selectores y formularios
+### Fields, selectors and forms
 
-| Parte | Regla |
+| Part | Rule |
 | --- | --- |
-| Etiqueta | Encima del campo y asociada con `label` cuando corresponda. Usar texto principal del contenedor. Identificar requisitos y unidades cerca de la etiqueta, como «Duración (min)». |
-| Ayuda | Usar texto secundario del contenedor y una asociación accesible si explica el formato o una restricción. Colocarla cerca del campo. |
-| Valor y cursor | Usar texto principal calculado sobre el relleno del campo. El cursor de edición sigue un tono legible sobre ese relleno. Las unidades junto al campo usan el color del lugar donde se pintan. |
-| Placeholder | Ejemplo breve en texto secundario calculado sobre el relleno del campo. Evitar la opacidad implícita del navegador cuando reduzca el contraste. «Buscar en biblioteca» puede acompañar una etiqueta persistente «Buscar biblioteca». |
-| Borde y foco | Mantener un límite visible en reposo cuando sea necesario para identificar el campo. Hover modifica el borde o el relleno. El foco añade su propio contorno visible. |
-| Error | Mostrar un mensaje específico bajo el control, con el rol de error, `aria-invalid` y asociación accesible al mensaje cuando corresponda. Mantener visible el valor introducido. |
-| Solo lectura y deshabilitado | Diferenciar un valor consultable de un control temporalmente indisponible. Usar superficie neutra y comunicar la causa cuando afecte a la tarea. |
+| Label | Place above the field, link it with `label` where appropriate and use the container's primary text color. Keep units and requirements close to the label, as in “Duration (min)”. |
+| Help | Use the local secondary text and associate the help with the field when it describes a format or limit. Place it close to the field. |
+| Value and caret | Resolve primary text and a readable caret color over the field fill. Resolve adjacent units against the surface on which they appear. |
+| Placeholder | Use a short example in secondary text resolved against the fill. Check browser opacity for contrast. “Search library” can also have a persistent linked label. |
+| Border and focus | Keep the field boundary visible at rest when it is needed to identify the control. Hover may change border or fill. Focus adds its own visible outline. |
+| Error | Show a specific message below the control with the appropriate error role, `aria-invalid` and an accessible association. Keep the entered value visible. |
+| Read-only and disabled | Distinguish a consultable value from a temporarily unavailable control. Use a neutral surface and explain the reason when it affects the user's task. |
 
-Los selectores nativos conservan su semántica, navegación y comportamiento de plataforma. El control cerrado comparte relleno, texto, borde y foco con los demás campos. La flecha toma un color legible sobre ese relleno. El esquema nativo se elige según la luminosidad de la superficie del control. Comprobar el menú abierto, la opción activa, las opciones deshabilitadas y los colores forzados del sistema en cada motor compatible. Algunos navegadores dibujan el menú fuera del documento. Aceptar el tratamiento del sistema cuando sea legible. Una sustitución personalizada requiere comprobar antes teclado, lector de pantalla, mando, foco, desplazamiento y cierre.
+Native selects retain platform semantics and navigation. The closed control shares field fill, text, border and focus roles. Use a readable arrow and choose the native color scheme based on the field's luminance. Check the open menu, active and disabled options, and forced colors in each supported engine. Some browsers draw the menu outside the document. Accept the system rendering when it is readable. For a custom replacement, verify keyboard, screen reader, remote, focus, scrolling and dismissal.
 
-### Tablas y listas
+### Tables and lists
 
-- La superficie de la tabla coincide con su panel. Usar cabecera con separación suficiente y encabezados legibles. En el HTML, conservar `table`, `th` y `scope` cuando corresponda. Si hay ordenación, el control anuncia la columna y el sentido con `aria-sort` en el encabezado. Alinear texto al inicio y cantidades comparables al final. Mantener formatos uniformes para fechas, duraciones y tamaños.
-- Mostrar con texto principal la entidad y los valores necesarios para la tarea. Usar texto secundario para fechas o notas de apoyo cuando sean realmente secundarias. Mantener **Acciones** como última columna. Permitir que los nombres o listados largos se ajusten a varias líneas. Si la interfaz abrevia un contenido necesario, ofrecer una forma de leerlo también con teclado y toque.
-- En reposo, usar divisores sutiles. Hover se deriva de la superficie de fila y mantiene legibles texto, etiquetas y acciones. Un hover de lectura puede ser suave. Reservar el cursor de acción para elementos accionables. Las acciones dentro de una fila conservan su propio foco. Si existe selección, usar además una marca persistente y comunicarla a tecnología asistiva.
-- Para carga, vacío, búsqueda sin coincidencias y error, mostrar mensajes distintos dentro del área de resultados. Ante un error recuperable, situar «Reintentar» allí. Las listas de Biblioteca y las tablas comparten estas reglas aunque se presenten con estructuras diferentes.
+- Match the table's surface to its panel. Provide legible headers with enough separation. Preserve `table`, `th` and `scope` where appropriate. Sortable headers announce the sort column and direction with `aria-sort`. Align text to the start and comparable numbers to the end. Format dates, durations and file sizes consistently.
+- Use primary text for the item and values essential to the task, and secondary text for supporting dates or notes. Keep **Actions** in the last column. Let long names and lists wrap. If essential text is shortened, provide a way to read it with keyboard and touch.
+- Use subtle dividers. Derive hover from the row surface while keeping content readable. Reserve the action cursor for actionable elements. Row controls keep their own focus indicators. An active selection has a persistent marker and accessible state.
+- Show distinct loading, empty, no matches and error messages in the results area. Put Retry there for recoverable failures. Media Library lists and tables follow these rules.
 
-## Casos de referencia
+## Reference cases
 
-Las cuatro capturas sirven como evidencia visual. Las causas indicadas aquí proceden de revisar el código actual.
+These cases describe the differences observed during the original code review.
 
-| Caso | Causa observada en el código | Resultado esperado al adaptar |
+| Case | Observed cause | Expected result |
 | --- | --- | --- |
-| Grupos de Acceso, hover de una fila | `.admin-table tbody tr:hover` usa `--surface-hover`, fijado en CSS a `#1b1e2a`. | El fondo de la fila cambia levemente a partir de la superficie de la tabla. Nombre, usuarios, canales y botones mantienen contraste. Al retirar el puntero vuelve el estado base. |
-| Dashboard & Emisión, selector de canal | La regla global de `select` y sus opciones fuerza modo oscuro y fija colores de relleno y de varios estados. `--select-text-main` y `--select-text-muted` se calculan sobre fondos oscuros fijos. | El selector cerrado coincide con los campos del panel. El menú abierto, la opción seleccionada, el hover, el foco y el estado deshabilitado son legibles en Chromium y Firefox. La misma regla cubre el selector de prioridad de Biblioteca. |
-| Encabezado y Gestión de Usuarios | `.user-badge`, `.badge-status` y `.btn-danger` recurren a colores semánticos fijos. El encabezado usa verde para identidad. | La identidad usa un tratamiento neutro. «Activo» y «Eliminar» usan el conjunto de colores semántico que corresponde, legible en sus estados y superficies. La etiqueta indica qué sucede aunque el color se pierda. |
-| Biblioteca Multimedia, Estructura / Archivos | `.library-view-toggle .active` usa el mismo `--surface-hover` fijo de la tabla. JavaScript cambia la clase activa según la vista. | La selección se lee sobre un fondo derivado de la superficie local y se distingue con una marca persistente. Al activar cada vista cambian juntos contenido, estado visual y estado accesible. La búsqueda y el selector permanecen asociados al bloque de resultados. |
+| Access Groups row hover | `.admin-table tbody tr:hover` used `--surface-hover` fixed at `#1b1e2a`. | The hovered row varies subtly from the table surface. Names, users, channels and actions remain legible. Leaving the row restores its normal appearance. |
+| Dashboard & Broadcast channel selector | The global `select` rule forced dark rendering and fixed several states. `--select-text-main` and `--select-text-muted` used fixed dark fills. | The closed select matches other panel fields. The open menu, selected option, hover, focus and disabled states stay readable in Chromium and Firefox. Apply the same rule to the library priority selector. |
+| Header and Users | `.user-badge`, `.badge-status` and `.btn-danger` used fixed semantic colors. The header used green for identity. | Identity looks neutral. Active and Delete use their semantic roles with readable colors in each state. Labels communicate the action or state independently of color. |
+| Media Library Folders / Files | `.library-view-toggle .active` used the same fixed `--surface-hover` as tables. JavaScript switched the class by view. | Selection uses its local surface and a persistent marker. Content, visible state and accessible state update together. Search and view controls stay associated with the result area. |
 
-## Integración y revisión
+## Integration and review
 
-El tema publicado parte de [appearance.py](app/services/appearance.py). El HTML inicial recibe sus variables mediante [client_assets.py](app/services/client_assets.py). La vista previa y la distribución del cambio en vivo se gestionan desde [appearance-admin.js](app/static/js/appearance-admin.js) y [appearance-live.js](app/static/js/appearance-live.js). Los componentes consumen los roles desde [style.css](app/static/css/style.css). El marcado administrativo y los estados dinámicos se encuentran en [admin.html](app/static/admin.html) y [admin.js](app/static/js/admin.js).
+[appearance.py](app/services/appearance.py) computes the published theme. [client_assets.py](app/services/client_assets.py) injects it into initial HTML. [appearance-admin.js](app/static/js/appearance-admin.js) previews drafts, and [appearance-live.js](app/static/js/appearance-live.js) applies published changes. Components consume shared roles from [style.css](app/static/css/style.css). The admin page and its dynamic components are in [admin.html](app/static/admin.html) and [admin.js](app/static/js/admin.js).
 
-El servicio calcula las variables de texto sobre el fondo de página y sobre la superficie de panel. Si la preferencia está vacía, parte del color de fábrica y lo ajusta si el contraste lo exige. La vista previa proyecta las variables del borrador mediante el mismo cálculo que el tema publicado. El borrador se aplica solo al área de muestra hasta guardar. Los componentes nuevos deben reutilizar las variables compartidas de su superficie.
+The theme service computes text variables for the page and panel surfaces. Empty overrides use factory colors adjusted for contrast as needed. The preview uses the same computation and keeps drafts in the sample area until saved. Reuse existing shared variables for new components.
 
-### Criterios de aceptación para cada adaptación
+### Acceptance checks
 
-| Configuración de prueba | Qué debe verse o funcionar |
+| Test setting | Expected behavior |
 | --- | --- |
-| Tema de fábrica | Todas las jerarquías y estados se reconocen con la paleta habitual. Verificar los cuatro casos de referencia. |
-| Paleta clara | Probar fondo `#F4F4F5`, panel `#FFFFFF` y acento `#2563EB`. Revisar en particular filas, selectores, bordes, texto secundario y estados rojo y verde. |
-| Paletas mixtas | Probar fondo `#F4F4F5` con panel `#1B1E2A` y después invertir ambos. Verificar texto y foco tanto en el encabezado como dentro de paneles, campos y menús. |
-| Colores que coinciden | Fijar fondo, panel y acento en `#F4F4F5`. Comprobar que límites de campo, acción principal, texto, selección y foco se distinguen. Repetir con texto principal y secundario igual al fondo para activar el respaldo. |
-| Estados e interacción | Recorrer reposo, hover, pulsación, foco, selección, deshabilitado, carga y error, y las combinaciones de estados que aplique el componente. Medir el contraste de los estilos renderizados, incluidos los fondos compuestos. Probar teclado, toque y colores forzados. |
-| Disposición | Revisar escritorio, pantalla de 320 px CSS de ancho y texto ampliado al 200 %. Verificar el orden de lectura y de foco, la posición de acciones, los textos largos y el desplazamiento contenido de tablas. Para controles del reproductor, probar también un navegador de TV con mando. |
-| Ciclo de Apariencia | Comparar vista previa, Guardar, segunda pestaña abierta, nueva navegación y restauración. Repetir con un formulario o diálogo abierto y con vídeo en marcha. Confirmar que se conservan foco, valores, posición de desplazamiento y avance del vídeo en los flujos correspondientes. |
+| Factory theme | Hierarchy and interaction states remain recognizable. Check all four reference cases. |
+| Light palette | Use background `#F4F4F5`, panels `#FFFFFF`, and accent `#2563EB`. Inspect rows, selects, borders, secondary text, and red and green states. |
+| Mixed palettes | Use background `#F4F4F5` and panels `#1B1E2A`, then reverse them. Verify text and focus in the header, panels, fields and menus. |
+| Matching colors | Set background, panel and accent to `#F4F4F5`. Check field boundaries, primary action, text, selection and focus. Test contrast fallback with text matching the background. |
+| States and interaction | Check rest, hover, press, focus, selected, disabled, loading and error, including relevant combinations. Measure rendered contrast on composited surfaces. Test keyboard, touch and forced colors. |
+| Layout | Check desktop, 320 CSS px wide screens and text at 200%. Verify reading and focus order, action placement, long labels and contained table scrolling. Test player controls on a TV browser with a remote. |
+| Appearance and language | Check new navigation, a second open tab and saving or restoring settings. Use an open form or dialog and a playing video. Check focus, input values, scroll position and playback progress. |
 
-Una revisión debe indicar qué pantallas y estados se comprobaron, con qué paletas y en qué navegadores o dispositivos. Registrar por separado cualquier comportamiento de plataforma que quede pendiente de comprobar.
+Record which screens, states and palettes were checked, including browsers and devices. Record platform behavior still awaiting verification.

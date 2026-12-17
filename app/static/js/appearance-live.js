@@ -41,7 +41,7 @@
     if (appleIcon.getAttribute('href') !== touchIcon) appleIcon.href = touchIcon;
     themeColor.content = appearance.background;
     appleTitle.content = appearance.name;
-    document.title = title.dataset.appearanceTitle.replace('{name}', () => appearance.name);
+    document.title = title.dataset.appearanceTitle.replace(/\{name\}/g, () => appearance.name);
     if (brandingChanged) window.dispatchEvent(new Event('simplitv:appearance-changed'));
   }
 

@@ -1,171 +1,146 @@
-# Seguridad de SimpliTV
+# SimpliTV security
 
-SimpliTV está diseñado como una aplicación privada de televisión doméstica. Su configuración predeterminada prioriza que pueda usarse directamente dentro de una LAN mediante `http://IP_LOCAL:8000`, sin exigir un dominio, Cloudflare ni un reverse proxy.
+SimpliTV is a private home television application. The defaults support direct LAN use at `http://LOCAL_IP:8000`. Use the following deployment settings when making an installation reachable beyond the home network.
 
-Este documento explica el modelo de seguridad y qué cambia cuando una instalación se expone fuera de la red doméstica.
+## First start
 
-## Primer inicio
+On a new installation, or one that still uses the factory password, SimpliTV prints a random setup code for `admin` in the server console. Complete setup using **Set up the initial administrator** on the sign-in page. The account can sign in after its password is configured. The code expires after 15 minutes, is invalidated after eight failed attempts, and is replaced when the server restarts. SQLite stores the code's hash. Restrict access to the server console and logs that collect its output.
 
-Al arrancar una instalación nueva o una que conserva la contraseña de fábrica, SimpliTV muestra en la consola un código aleatorio de configuración para `admin`. Completa el formulario desde «Configurar administrador inicial» en la página de inicio de sesión. La cuenta solo puede iniciar sesión después de configurar su contraseña. El código caduca a los 15 minutos, se invalida tras 8 intentos incorrectos y se sustituye al reiniciar el servidor. La base de datos guarda el hash. Restringe el acceso a la consola y a los registros que recojan su salida.
+Complete this setup before making a new installation accessible from the internet.
 
-No expongas una instalación nueva a Internet antes de completar ese primer cambio.
+## Users
 
-## Usuarios
+- Accounts are created by administrators. There is no public registration.
+- Administrators can reset passwords and manage groups and permissions. Viewers who lose a password should contact their administrator.
+- **Users → Account policies** lets administrators set a minimum length for new passwords. The initial minimum is 12 characters. SimpliTV checks new passwords against a local list of common values and stores bcrypt hashes. Inputs may contain up to 72 UTF-8 bytes. This also applies to administrator resets and accounts created through the CLI. Existing credentials stay valid.
 
-- No existe registro público.
-- Solo un administrador puede crear usuarios, restablecer contraseñas y gestionar grupos/permisos.
-- No existe recuperación de contraseña por correo. Un espectador que pierda su contraseña debe contactar con el administrador.
-- En **Gestión de usuarios → Políticas de cuenta**, el administrador puede ajustar el mínimo de caracteres (12 inicialmente). Las contraseñas nuevas se cotejan con una lista local de valores comunes y previsibles y se almacenan con bcrypt, que admite hasta 72 bytes UTF‑8. La política se aplica también a restablecimientos y altas por CLI. Las credenciales existentes conservan su validez.
+## Sessions
 
-## Sesiones
+Session cookies use `HttpOnly` and `SameSite=Lax`.
 
-Las cookies de sesión son `HttpOnly` y `SameSite=Lax`.
+The browser holds a random session token and SQLite stores its SHA-256 digest. Older sessions are migrated to the hashed format the next time they are used.
 
-Los tokens nuevos no se almacenan en texto plano en SQLite: el navegador conserva el token aleatorio y la base de datos guarda únicamente su SHA-256. Las sesiones antiguas creadas por versiones previas se migran automáticamente al formato hasheado cuando vuelven a utilizarse.
+Saving account policies applies the chosen idle timeout to current sessions. UI interactions and active playback count as activity. Automatic polling and paused playback let the idle timer continue. API clients can explicitly record activity via `POST /api/auth/activity`. **No idle timeout** still honors the absolute expiration in `SESSION_ABSOLUTE_MAX_DAYS`, which defaults to 30 days.
 
-Al guardar las políticas de cuenta, el servidor aplica el plazo de inactividad elegido a las sesiones vigentes. La interacción con la interfaz y la reproducción activa registran actividad. Las consultas automáticas y la reproducción pausada dejan correr el plazo. Los clientes API externos pueden registrar actividad de forma explícita con `POST /api/auth/activity`. **Sin límite de inactividad** conserva el vencimiento absoluto de `SESSION_ABSOLUTE_MAX_DAYS` (30 días por defecto).
+Use **Sessions** to revoke individual sessions or all sessions for an account. Playback checks honor those revocations. Changing a password revokes the user's other sessions.
 
-La acción **Sesiones** permite revocar una sesión concreta o todas las sesiones de una cuenta. Las comprobaciones de acceso de reproducción también aplican la revocación. Cambiar una contraseña revoca las demás sesiones del usuario.
-
-## Instalación doméstica por HTTP
-
-El uso siguiente está soportado oficialmente:
+## Home HTTP access
 
 ```text
-TV / móvil / PC
+TV / phone / PC
       │
-      └── red local ──> http://192.168.x.x:8000
+      └── local network ──> http://192.168.x.x:8000
 ```
 
-Por defecto `SECURE_COOKIES=false`, porque una cookie marcada `Secure` no funcionaría sobre HTTP local.
+`SECURE_COOKIES` defaults to `false` so session cookies work over local HTTP. Use this mode on a trusted home network because HTTP leaves traffic unencrypted. Keep direct HTTP port forwarding to port 8000 disabled.
 
-HTTP no cifra el tráfico. Este modo presupone una red doméstica de confianza. No publiques directamente el puerto 8000 del router hacia Internet utilizando HTTP.
+## Internet access
 
-## Exposición a Internet
-
-Para acceso remoto se recomienda colocar SimpliTV detrás de HTTPS:
+Place SimpliTV behind HTTPS for remote access.
 
 ```text
 Internet
    ↓
-HTTPS / reverse proxy o túnel
+HTTPS / reverse proxy or tunnel
    ↓
 SimpliTV
 ```
-
-En ese escenario configura al menos:
 
 ```env
 SECURE_COOKIES=true
 ENABLE_HSTS=true
 ```
 
-HSTS solo debe activarse cuando el acceso de los usuarios sea exclusivamente HTTPS.
+Enable HSTS only when all users connect over HTTPS. Cloudflare Tunnel or Access, Caddy, Nginx, Traefik and other reverse proxies are optional infrastructure choices.
 
-Cloudflare Tunnel/Access, Caddy, Nginx, Traefik u otras soluciones pueden utilizarse, pero ninguna forma parte obligatoria de SimpliTV.
+## Trusted proxies
 
-## Proxies confiables
-
-SimpliTV no confía por defecto en `X-Forwarded-For` ni en cabeceras equivalentes enviadas por clientes. Esto evita que un atacante falsifique su dirección para eludir controles como el rate limiting del login.
-
-Si utilizas un proxy que controlas, añade únicamente la dirección o red de ese proxy a `TRUSTED_PROXIES`:
+SimpliTV accepts client IP forwarding headers only from configured proxies. This keeps clients from forging their own address for checks such as sign-in rate limiting. Set `TRUSTED_PROXIES` to the IP addresses or CIDR ranges of proxies you control.
 
 ```env
 TRUSTED_PROXIES=127.0.0.1,::1
 ```
 
-Admite IPs y redes CIDR separadas por comas. No incluyas redes de clientes normales ni valores genéricos como `0.0.0.0/0`.
+Use a comma-separated list. Exclude client networks and broad ranges such as `0.0.0.0/0`.
 
-En un despliegue público también puedes limitar los valores aceptados del encabezado `Host` con, por ejemplo:
+Public deployments can also restrict accepted `Host` values.
 
 ```env
 ALLOWED_HOSTS=tv.example.com
 ```
 
-Déjalo vacío en instalaciones LAN, donde IPs locales, `localhost` y nombres mDNS pueden variar.
+Leave this empty for LAN setups where local IPs, `localhost` and mDNS names can vary.
 
-## Autorización
+## Authorization
 
-Los permisos se vuelven a comprobar en servidor. Ocultar un botón en el frontend no concede ni retira acceso.
+The server checks the applicable permissions for each private route.
 
-Las rutas privadas validan, según corresponda:
+- Valid session and active account
+- Completed mandatory password change
+- Administrator role
+- Access group membership
+- Channel access
+- Personal blocks
+- Sensitive content preference
+- Current existence of the channel and media
 
-- sesión válida y usuario activo;
-- cambio obligatorio de contraseña completado;
-- rol de administrador;
-- pertenencia a grupos;
-- acceso al canal;
-- bloqueos personales;
-- preferencia de contenido sensible;
-- existencia actual del canal y del medio.
+Direct requests to `/api/stream/{id}` pass through the same authorization checks. Long streams revalidate access periodically and end when the session or permission becomes invalid.
 
-Conocer un ID de episodio o llamar manualmente a `/api/stream/{id}` no evita estas comprobaciones. Los streams largos revalidan periódicamente la autorización y se interrumpen si la sesión o el permiso dejan de ser válidos.
+## Administrative actions
 
-## Acciones administrativas
+All of `/api/admin` requires the `admin` role, including Git-based system updates and publishing the global language. The public language endpoints expose locale names and UI translations only. Language packs come from a local configuration directory. Keep write access to that directory limited to trusted operators. Packs contain data and render as plain text.
 
-Todo `/api/admin` requiere rol `admin`, incluido el sistema de actualización. El updater conserva su comportamiento normal de Git y no está disponible para espectadores o visitantes sin sesión.
+## Browser protections
 
-## Protección del navegador
+- Same-origin checks for browser state-changing requests and rejection of cross-site requests
+- Restrictive Content Security Policy and referrer policy
+- `X-Frame-Options: DENY` and `frame-ancestors 'none'`
+- `X-Content-Type-Options: nosniff`
+- Permissions Policy for unused browser APIs
+- No permissive CORS
+- OpenAPI documentation disabled by default
 
-SimpliTV aplica, entre otras medidas:
+The cross-site checks apply to browser requests. Intentional administration from tools such as `curl` still requires a valid session and server-side permissions.
 
-- política same-origin para operaciones que modifican estado;
-- rechazo de solicitudes CSRF cross-site de navegadores;
-- Content Security Policy restrictiva;
-- `X-Frame-Options: DENY` / `frame-ancestors 'none'` contra clickjacking;
-- `X-Content-Type-Options: nosniff`;
-- política de referrer restrictiva;
-- Permissions Policy para APIs no utilizadas;
-- ausencia de CORS permisivo;
-- documentación OpenAPI deshabilitada por defecto.
+## Files and library
 
-La protección CSRF está pensada para navegadores. Clientes administrativos intencionales como `curl` no dependen de `Origin`, pero siguen necesitando una sesión/autenticación válida y todos los permisos del servidor.
+Only the designated public assets should be served as static files. Keep the repository, `.env`, `.git`, SQLite and internal files outside public web roots.
 
-## Archivos y biblioteca
+Streaming resolves the requested path against the configured media root. FFmpeg and FFprobe receive filenames as process arguments. YAML is parsed using safe loading functions.
 
-SimpliTV no sirve el repositorio ni la base de datos como contenido estático. `.env`, `.git`, SQLite y archivos internos no deben estar publicados por el servidor web.
+Restrict the OS permissions of `.env`, the SQLite database and private keys to the appropriate accounts.
 
-El streaming resuelve la ruta del archivo y exige que pertenezca a la raíz de medios configurada. Los nombres de archivo no se interpolan en comandos de shell para FFmpeg/FFprobe y la configuración YAML se carga con funciones seguras.
+## Sign-in rate limits
 
-Mantén `.env`, la base SQLite y cualquier clave privada con permisos del sistema operativo apropiados para la cuenta que ejecuta SimpliTV.
+SimpliTV temporarily limits failed attempts by account and source, with a higher threshold that applies across accounts from a given source. The counters live in memory and reset on restart. A public deployment can use a reverse proxy or edge provider for additional abuse controls.
 
-## Rate limiting del login
+## Development API docs
 
-Los intentos fallidos se limitan temporalmente por combinación de usuario/origen y también mediante un umbral mayor por origen. Los contadores viven en memoria: reiniciar el proceso los limpia. Es una defensa contra fuerza bruta básica, no un servicio anti-DDoS.
-
-Para una instancia pública, un reverse proxy o proveedor perimetral puede añadir controles de abuso adicionales.
-
-## API de desarrollo
-
-`/docs`, `/redoc` y `/openapi.json` están deshabilitados de forma predeterminada. Para desarrollo local pueden habilitarse con:
+`/docs`, `/redoc` and `/openapi.json` are disabled by default. Enable them when needed for local development.
 
 ```env
 ENABLE_API_DOCS=true
 ```
 
-No es necesario habilitarlos para usar SimpliTV normalmente.
+## Copyrighted content
 
-## Contenido protegido por derechos de autor
+Access controls help protect a private library. An authorized viewer receives the video data and can technically capture it. SimpliTV provides no DRM and grants no distribution rights. Content licensing and rights depend on how and where the software is used.
 
-Los controles de SimpliTV reducen el riesgo de acceso anónimo o accidental a una biblioteca privada, pero no conceden derechos de distribución sobre los archivos almacenados. Un usuario autorizado para reproducir un vídeo recibe sus datos y técnicamente puede capturarlos; SimpliTV no pretende implementar DRM.
+## Public deployment checklist
 
-La responsabilidad sobre licencias y derechos del contenido depende de cómo y dónde se utilice el software.
+1. Complete administrator setup before publishing the installation.
+2. Use HTTPS and set `SECURE_COOKIES=true`.
+3. Enable HSTS only when all user connections use HTTPS.
+4. Keep direct HTTP port forwarding to port 8000 disabled.
+5. Keep Linux, Python and the dependencies up to date.
+6. Restrict `TRUSTED_PROXIES` to infrastructure you control.
+7. Back up SQLite and the portable configuration in the media library.
+8. Review logs after deployment or authentication changes.
 
-## Recomendaciones para una instancia pública
+## Report a vulnerability
 
-1. Completa la configuración del administrador con el código de consola antes de publicar la instancia.
-2. Usa HTTPS y `SECURE_COOKIES=true`.
-3. Activa HSTS únicamente cuando HTTPS sea exclusivo.
-4. No hagas port-forward directo del puerto 8000 sobre HTTP.
-5. Mantén Ubuntu/Linux, Python y dependencias actualizados.
-6. Limita `TRUSTED_PROXIES` a proxies que realmente controles.
-7. Haz copias de seguridad de SQLite y de la configuración portable de la biblioteca.
-8. Revisa los logs después de cambios de despliegue o autenticación.
+Keep credentials, tokens, databases and exploitable details of a real installation private. Use the repository's private reporting channel, such as Security Advisories, when available.
 
-## Reporte de vulnerabilidades
+## Dependencies
 
-Si descubres una vulnerabilidad, evita publicar credenciales, tokens, bases de datos o detalles explotables de una instalación real. Cuando el repositorio ofrezca un canal privado de reporte (por ejemplo, Security Advisories), úsalo antes de abrir un issue público con detalles sensibles.
-
-## Dependencias
-
-Las versiones mínimas de dependencias de seguridad se mantienen en `requirements.txt`. Al actualizar una instalación existente, usa `pip install --upgrade -r requirements.txt` para que un paquete antiguo que todavía satisfacía requisitos previos no permanezca instalado.
+Minimum security dependency versions are maintained in `requirements.txt`. Run `pip install --upgrade -r requirements.txt` when updating so packages do not stay at older versions that satisfied previous requirements.

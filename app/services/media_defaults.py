@@ -8,6 +8,7 @@ from sqlalchemy import JSON, Column
 from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Field, Session, SQLModel, select
 
+from app.services.languages import Message
 from app.services.media_config import (
     default_channel_config,
     default_franchise_config,
@@ -76,7 +77,7 @@ def _default_values(value, field: dict, definitions: dict, *, reject_excluded: b
             child_path = f"{path}.{key}" if path else key
             if _excluded_from_defaults(child):
                 if reject_excluded:
-                    raise ValueError(f"Campo no configurable: {child_path}")
+                    raise ValueError(Message("media_defaults.field_cannot_be_configured_child_path", child_path=child_path))
                 continue
             result[key] = _default_values(
                 entry, child, definitions, reject_excluded=reject_excluded, path=child_path,
@@ -124,7 +125,7 @@ def _validated_values(model, schema: dict, changes: dict, *, reject_excluded: bo
     properties = schema["properties"]
     invalid_keys = changes.keys() - properties.keys()
     if invalid_keys:
-        raise ValueError(f"Campos no configurables: {', '.join(sorted(invalid_keys))}")
+        raise ValueError(Message("media_defaults.fields_cannot_be_configured_value1", value1=', '.join(sorted(invalid_keys))))
     definitions = schema.get("$defs", {})
     changes = _default_values(changes, schema, definitions, reject_excluded=reject_excluded)
     merged = _overlay(model.model_dump(mode="json"), changes, properties, definitions)

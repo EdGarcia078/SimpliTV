@@ -1,6 +1,14 @@
 from sqlmodel import Field, SQLModel
 
 
+class InstallationLanguage(SQLModel, table=True):
+    __tablename__ = "installation_language"
+
+    id: int = Field(default=1, primary_key=True)
+    code: str
+    revision: int = Field(default=1)
+
+
 class UserPreference(SQLModel, table=True):
     """Persistent viewer preferences that belong to one authenticated user."""
     __tablename__ = "user_preferences"

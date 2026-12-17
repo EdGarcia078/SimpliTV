@@ -13,7 +13,7 @@
     }
     if (descriptions.length) input.setAttribute('aria-describedby', descriptions.join(' '));
     else input.removeAttribute('aria-describedby');
-    error.textContent = message;
+    window.SimpliTVLanguage.show(error, message);
   }
 
   function clear(form) {
@@ -23,7 +23,7 @@
   function pending(button, status, message = '') {
     if (message) button.setAttribute('aria-disabled', 'true');
     else button.removeAttribute('aria-disabled');
-    status.textContent = message;
+    window.SimpliTVLanguage.show(status, message);
   }
 
   document.addEventListener('input', event => {

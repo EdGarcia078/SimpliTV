@@ -16,6 +16,7 @@ from app.models.channel import Channel, ChannelRead, NowPlayingResponse
 from app.models.user import User
 from app.services.appearance import load_appearance
 from app.services.client_assets import appearance_wire
+from app.services.languages import current_language, json_bytes
 from app.services.channel import channel_engine
 from app.services.access import get_player_channel_ids, require_channel_access, user_can_access_channel
 from app.services.media_config import get_channel_dir, load_channel_config
@@ -31,23 +32,28 @@ def _appearance_event(session: Session) -> str:
     return appearance_wire(*load_appearance(session)).event
 
 
+def _language_event(session: Session) -> str:
+    payload = json_bytes(current_language(session).payload()).decode("utf-8")
+    return f"event: language-update\ndata: {payload}\n\n"
+
+
 class _CatalogRevisionReader:
     """Share the revision lookup within one polling interval and database."""
 
     def __init__(self, bind):
         self.bind = bind
         self.tick = -1
-        self.task: asyncio.Task[tuple[int, str] | None] | None = None
+        self.task: asyncio.Task[tuple[int, str, str] | None] | None = None
 
-    def _read(self) -> tuple[int, str] | None:
+    def _read(self) -> tuple[int, str, str] | None:
         try:
             with Session(self.bind) as session:
-                return get_library_revision(session), _appearance_event(session)
+                return get_library_revision(session), _appearance_event(session), _language_event(session)
         except Exception:
             logger.exception("Could not read the catalog revision")
             return None
 
-    async def read(self, tick: int) -> tuple[int, str] | None:
+    async def read(self, tick: int) -> tuple[int, str, str] | None:
         if self.task is None or (tick > self.tick and self.task.done()):
             self.tick = tick
             self.task = asyncio.create_task(asyncio.to_thread(self._read))
@@ -135,9 +141,10 @@ async def catalog_events(
     token = _request_session_token(session_cookie, authorization)
     last_revision = get_library_revision(session)
     last_appearance = await asyncio.to_thread(_appearance_event, session)
+    last_language = await asyncio.to_thread(_language_event, session)
 
     async def event_stream():
-        nonlocal last_revision, last_appearance
+        nonlocal last_revision, last_appearance, last_language
         loop = asyncio.get_running_loop()
         reader_key = (loop, bind)
         reader = _catalog_revision_readers.get(reader_key)
@@ -147,6 +154,7 @@ async def catalog_events(
         yield "retry: 1000\n\n"
         yield f"event: catalog-update\ndata: {last_revision}\n\n"
         yield last_appearance
+        yield last_language
         last_sent = loop.time()
         while True:
             if await request.is_disconnected():
@@ -160,7 +168,7 @@ async def catalog_events(
             state = await reader.read(tick)
             if state is None:
                 break
-            revision, appearance = state
+            revision, appearance, language = state
             if revision != last_revision:
                 last_revision = revision
                 last_sent = loop.time()
@@ -169,6 +177,10 @@ async def catalog_events(
                 last_appearance = appearance
                 last_sent = loop.time()
                 yield appearance
+            if language != last_language:
+                last_language = language
+                last_sent = loop.time()
+                yield language
             if loop.time() - last_sent >= CATALOG_KEEP_ALIVE_INTERVAL:
                 last_sent = loop.time()
                 yield ": keep-alive\n\n"
@@ -233,7 +245,7 @@ async def channel_events(
     if not channel:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Canal no encontrado.",
+            detail=Message("admin.channel_not_found"),
         )
 
     queue = channel_engine.subscribe(channel_id)

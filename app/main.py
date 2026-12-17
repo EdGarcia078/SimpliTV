@@ -3,8 +3,12 @@ import re
 from typing import Optional
 
 from fastapi import Depends, FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from fastapi.encoders import jsonable_encoder
+from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from sqlmodel import Session, select
 
@@ -23,6 +27,7 @@ from app.services.appearance import (
 )
 from app.services.channel import channel_engine
 from app.services.client_assets import STATIC_DIR, appearance_wire, client_page, static_cache_control
+from app.services.languages import Message, current_language, exception_detail
 from app.services.pwa import service_worker_script, web_app_manifest
 from app.services.runtime_version import runtime_version
 from app.services.scanner import scan_library
@@ -49,12 +54,57 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
-    description="Canal de televisión privado para archivos multimedia locales.",
+    description="Private television for local media files.",
     lifespan=lifespan,
     docs_url="/docs" if settings.ENABLE_API_DOCS else None,
     redoc_url="/redoc" if settings.ENABLE_API_DOCS else None,
     openapi_url="/openapi.json" if settings.ENABLE_API_DOCS else None,
 )
+
+
+def language_error(status_code: int, detail, headers=None):
+    content = {"detail": detail}
+    if isinstance(detail, (Message, list)):
+        with Session(engine) as session:
+            language = current_language(session)
+        headers = {**(headers or {}), "Content-Language": language.pack.code}
+    if isinstance(detail, Message):
+        content = {
+            "detail": detail.render(language),
+            "code": detail.key,
+            "params": detail.arguments(language),
+        }
+    elif isinstance(detail, list) and language.pack.code != "en":
+        content["detail"] = [validation_message(item, language) for item in detail]
+    return JSONResponse(jsonable_encoder(content), status_code=status_code, headers=headers)
+
+
+def validation_message(item, language):
+    if not isinstance(item, dict) or "msg" not in item or "type" not in item:
+        return item
+    context = item.get("ctx", {})
+    error = context.get("error")
+    if isinstance(error, ValueError) and isinstance(detail := exception_detail(error), Message):
+        message = detail.render(language)
+    else:
+        code = item["type"]
+        key = f"validation.{code}"
+        if key not in language.pack.catalog[0]:
+            key = "validation.invalid"
+        message = language.text(key, **context)
+    return {**item, "msg": message}
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request: Request, exc: RequestValidationError):
+    return await run_in_threadpool(language_error, 422, exc.errors())
+
+
+@app.exception_handler(HTTPException)
+async def http_error(request: Request, exc: HTTPException):
+    if exc.status_code in (204, 304):
+        return Response(status_code=exc.status_code, headers=exc.headers)
+    return await run_in_threadpool(language_error, exc.status_code, exc.detail, exc.headers)
 
 allowed_hosts = [host.strip() for host in settings.ALLOWED_HOSTS.split(",") if host.strip()]
 if allowed_hosts:
@@ -125,7 +175,7 @@ async def security_policy(request: Request, call_next):
                 return _apply_security_headers(
                     JSONResponse(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        content={"detail": "Content-Length inválido."},
+                        content={"detail": "Invalid Content-Length."},
                     )
                 )
             if declared_size < 0 or declared_size > settings.MAX_REQUEST_BODY_BYTES:
@@ -140,7 +190,7 @@ async def security_policy(request: Request, call_next):
             return _apply_security_headers(
                 JSONResponse(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    content={"detail": "Solicitud cross-site rechazada."},
+                    content={"detail": "Cross-site request rejected."},
                 )
             )
 
@@ -168,7 +218,7 @@ async def security_policy(request: Request, call_next):
 def serve_web_app_manifest(db: Session = Depends(get_session)):
     """Serve fresh PWA install metadata without persisting private state."""
     return JSONResponse(
-        web_app_manifest(*load_appearance(db)),
+        web_app_manifest(*load_appearance(db), language=current_language(db)),
         media_type="application/manifest+json",
         headers={"Cache-Control": "no-cache, max-age=0, must-revalidate"},
     )
@@ -252,7 +302,8 @@ def serve_login(
         if user.role == "admin":
             return RedirectResponse(url="/admin")
         return RedirectResponse(url="/")
-    return client_page("login.html", *load_appearance(db), initial_setup=pending_admin(db) is not None)
+    return client_page("login.html", *load_appearance(db), initial_setup=pending_admin(db) is not None,
+                       language=current_language(db))
 
 
 @app.get("/change-password", include_in_schema=False)
@@ -265,7 +316,7 @@ def serve_required_password_change(
         return RedirectResponse(url="/admin" if user.role == "admin" else "/")
     if pending_admin(db) is None:
         return RedirectResponse(url="/login")
-    return client_page("change-password.html", *load_appearance(db))
+    return client_page("change-password.html", *load_appearance(db), language=current_language(db))
 
 
 @app.get("/admin", include_in_schema=False)
@@ -280,7 +331,7 @@ def serve_admin(
         return RedirectResponse(url="/change-password")
     if user.role != "admin":
         return RedirectResponse(url="/")
-    return client_page("admin.html", *load_appearance(db))
+    return client_page("admin.html", *load_appearance(db), language=current_language(db))
 
 
 @app.get("/", include_in_schema=False)
@@ -293,4 +344,4 @@ def serve_index(
         return RedirectResponse(url="/login")
     if user.must_change_password:
         return RedirectResponse(url="/change-password")
-    return client_page("index.html", *load_appearance(db))
+    return client_page("index.html", *load_appearance(db), language=current_language(db))

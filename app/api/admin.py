@@ -10,6 +10,7 @@ from sqlalchemy import case, delete
 from starlette.concurrency import run_in_threadpool
 from sqlmodel import Session, func, select
 
+from app.services.languages import Message, current_language, exception_detail, translate
 from app.api.admin_audience import read_audience
 from app.api.deps import get_current_admin, session_is_expired
 from app.api.media import to_media_item_read
@@ -99,24 +100,26 @@ def apply_appearance_update(session: Session, body: bytearray):
         update = AppearanceUpdate.model_validate_json(body)
         save_appearance(session, update)
     except ValidationError as exc:
-        error = exc.errors(include_input=False, include_context=False)[0]
+        error = exc.errors(include_input=False)[0]
         detail = error["msg"].removeprefix("Value error, ")
         if error["type"] != "value_error":
-            detail = "Revisa el nombre y los colores seleccionados."
+            detail = Message("admin.check_the_name_and_selected_colors")
+        elif isinstance(error.get("ctx", {}).get("error"), ValueError):
+            detail = exception_detail(error["ctx"]["error"])
         raise HTTPException(status_code=422, detail=detail) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(status_code=422, detail=exception_detail(exc)) from exc
     return appearance_for_admin(session)
 
 
 @router.put("/appearance")
 async def update_appearance(request: Request, session: Session = Depends(get_session)):
     if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
-        raise HTTPException(status_code=415, detail="Los ajustes deben enviarse en formato JSON.")
+        raise HTTPException(status_code=415, detail=Message("admin.send_settings_as_json"))
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > MAX_APPEARANCE_BODY:
-            raise HTTPException(status_code=413, detail="El logo debe pesar como máximo 512 KB.")
+            raise HTTPException(status_code=413, detail=Message("admin.the_logo_must_be_512_kb_or"))
         body.extend(chunk)
     return await run_in_threadpool(apply_appearance_update, session, body)
 
@@ -138,21 +141,21 @@ def update_media_defaults(
             detail=exc.errors(include_url=False, include_context=False, include_input=False),
         ) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(status_code=422, detail=exception_detail(exc)) from exc
     return media_defaults_for_admin(session, kind)
 
 
 # ==========================================================
-# ACTUALIZACIÓN DEL SISTEMA
+# SYSTEM UPDATE
 # ==========================================================
 
 @router.get("/system/update", summary="Check System Update")
-async def get_system_update_status():
+async def get_system_update_status(session: Session = Depends(get_session)):
     """Fetch origin/main and report available updates."""
     try:
-        return await asyncio.to_thread(system_update_manager.get_status, fetch=True)
+        return translate(await asyncio.to_thread(system_update_manager.get_status, fetch=True), current_language(session))
     except SystemUpdateError as exc:
-        raise HTTPException(status_code=exc.http_status, detail=str(exc)) from exc
+        raise HTTPException(status_code=exc.http_status, detail=exception_detail(exc)) from exc
 
 
 class SystemRollbackConfirmation(BaseModel):
@@ -165,7 +168,7 @@ class SystemRollbackConfirmation(BaseModel):
     status_code=status.HTTP_202_ACCEPTED,
     summary="Update and Restart System",
 )
-async def update_and_restart_system(confirmation: SystemRollbackConfirmation | None = None):
+async def update_and_restart_system(confirmation: SystemRollbackConfirmation | None = None, session: Session = Depends(get_session)):
     """Apply the update, then restart after returning the response."""
     try:
         result = await asyncio.to_thread(
@@ -173,13 +176,13 @@ async def update_and_restart_system(confirmation: SystemRollbackConfirmation | N
             **(confirmation.model_dump() if confirmation else {}),
         )
         system_update_manager.schedule_restart()
-        return result
+        return translate(result, current_language(session))
     except SystemUpdateError as exc:
-        raise HTTPException(status_code=exc.http_status, detail=str(exc)) from exc
+        raise HTTPException(status_code=exc.http_status, detail=exception_detail(exc)) from exc
 
 
 # ==========================================================
-# SCHEMAS ADMINISTRATIVOS DE CANALES
+# ADMIN CHANNEL SCHEMAS
 # ==========================================================
 
 class ChannelOrderUpdate(BaseModel):
@@ -207,7 +210,7 @@ def _get_admin_channel_or_404(session: Session, channel_id: int) -> Channel:
     if not channel:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Canal no encontrado.",
+            detail=Message("admin.channel_not_found"),
         )
     return channel
 
@@ -217,7 +220,7 @@ def _channel_config_dir_or_404(channel: Channel):
     if not channel_dir.exists() or not channel_dir.is_dir():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="La carpeta física del canal no existe.",
+            detail=Message("admin.the_channel_folder_does_not_exist"),
         )
     return channel_dir
 
@@ -227,7 +230,7 @@ def _relative_config_target(channel_dir, relative_dir: str, kind: str):
     clean = relative_dir.strip().replace("\\", "/")
     relative = Path(clean)
     if not clean or relative.is_absolute() or ".." in relative.parts:
-        raise HTTPException(status_code=400, detail="Ruta de configuración inválida.")
+        raise HTTPException(status_code=400, detail=Message("admin.invalid_configuration_path"))
 
     parts = relative.parts
     if kind == "series":
@@ -236,12 +239,12 @@ def _relative_config_target(channel_dir, relative_dir: str, kind: str):
         valid = len(parts) == 2 and parts[0].casefold() == "movies"
 
     if not valid:
-        raise HTTPException(status_code=400, detail="Ruta de configuración inválida.")
+        raise HTTPException(status_code=400, detail=Message("admin.invalid_configuration_path"))
 
     root = channel_dir.resolve()
     target = (channel_dir / relative).resolve()
     if target == root or root not in target.parents or not target.is_dir():
-        raise HTTPException(status_code=404, detail="El contenido solicitado ya no existe.")
+        raise HTTPException(status_code=404, detail=Message("admin.the_requested_content_no_longer_exists"))
     return target
 
 
@@ -387,7 +390,7 @@ def create_user(
     if len(username) < 3:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="El nombre de usuario debe tener al menos 3 caracteres.",
+            detail=Message("auth.username_too_short"),
         )
 
     try:
@@ -395,14 +398,14 @@ def create_user(
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
+            detail=exception_detail(exc),
         ) from exc
 
     existing = session.exec(select(User).where(User.username == username)).first()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"El nombre de usuario '{username}' ya está en uso.",
+            detail=Message("admin.the_username_username_is_already_in_use", username=username),
         )
 
     role = "admin" if user_in.role == "admin" else "user"
@@ -412,13 +415,13 @@ def create_user(
         if user_in.group_id is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Todo espectador debe pertenecer a un grupo de acceso.",
+                detail=Message("admin.every_viewer_must_belong_to_an_access"),
             )
         access_group = session.get(AccessGroup, user_in.group_id)
         if access_group is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="El grupo de acceso seleccionado no existe.",
+                detail=Message("admin.the_selected_access_group_does_not_exist"),
             )
 
     new_user = User(
@@ -462,19 +465,19 @@ def update_user(
     if not target_user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Usuario no encontrado.",
+            detail=Message("admin.user_not_found"),
         )
 
     if target_user.id == admin.id:
         if user_update.is_active is False:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No puedes desactivar tu propia cuenta de administrador.",
+                detail=Message("admin.you_cannot_disable_your_own_administrator_account"),
             )
         if user_update.role and user_update.role != "admin":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No puedes quitarte el rol de administrador a ti mismo.",
+                detail=Message("admin.you_cannot_remove_your_own_administrator_role"),
             )
 
     if user_update.role in ["user", "admin"]:
@@ -486,8 +489,7 @@ def update_user(
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=(
-                        "No puedes convertir esta cuenta en espectador hasta asignarla "
-                        "a por lo menos un grupo de acceso."
+                        Message("admin.assign_this_account_to_at_least_one")
                     ),
                 )
         target_user.role = user_update.role
@@ -566,7 +568,7 @@ def _request_token(request: Request) -> str:
 @router.get("/users/{user_id}/sessions")
 def list_user_sessions(user_id: int, request: Request, session: Session = Depends(get_session)):
     if session.get(User, user_id) is None:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+        raise HTTPException(status_code=404, detail=Message("admin.user_not_found"))
     token = _request_token(request)
     now = datetime.now(timezone.utc)
     policy = session.get(AccountPolicy, POLICY_ID)
@@ -609,11 +611,11 @@ def reset_password(
     """Reset password for a user."""
     target_user = session.get(User, user_id)
     if not target_user:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+        raise HTTPException(status_code=404, detail=Message("admin.user_not_found"))
     try:
         validate_account_password(session, req.new_password, target_user.username)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail=exception_detail(exc)) from exc
 
     target_user.password_hash = hash_password(req.new_password)
     target_user.must_change_password = False
@@ -626,9 +628,9 @@ def reset_password(
         session.delete(active_session)
 
     session.commit()
-    return {
-        "message": f"Contraseña restablecida para el usuario '{target_user.username}'."
-    }
+    return translate({
+        "message": Message("admin.password_reset_for_username", username=target_user.username)
+    }, current_language(session))
 
 
 @router.delete("/users/{user_id}", summary="Delete User")
@@ -641,14 +643,14 @@ def delete_user(
     if user_id == admin.id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No puedes eliminar tu propia cuenta de administrador.",
+            detail=Message("admin.you_cannot_delete_your_own_administrator_account"),
         )
 
     target_user = session.get(User, user_id)
     if not target_user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Usuario no encontrado.",
+            detail=Message("admin.user_not_found"),
         )
 
     active_sessions = session.exec(
@@ -675,9 +677,9 @@ def delete_user(
     session.delete(target_user)
     session.commit()
 
-    return {
-        "message": f"Usuario '{target_user.username}' eliminado exitosamente."
-    }
+    return translate({
+        "message": Message("admin.user_username_deleted", username=target_user.username)
+    }, current_language(session))
 
 
 # ==========================================================
@@ -697,10 +699,10 @@ def create_access_group(
 ) -> AccessGroupRead:
     name = group_in.name.strip()
     if not name:
-        raise HTTPException(status_code=400, detail="El nombre del grupo no puede estar vacío.")
+        raise HTTPException(status_code=400, detail=Message("admin.group_name_is_required"))
     existing = session.exec(select(AccessGroup).where(AccessGroup.name == name)).first()
     if existing:
-        raise HTTPException(status_code=400, detail=f"Ya existe un grupo llamado '{name}'.")
+        raise HTTPException(status_code=400, detail=Message("admin.a_group_named_name_already_exists", name=name))
 
     group = AccessGroup(name=name)
     session.add(group)
@@ -720,17 +722,17 @@ def update_access_group(
 ) -> AccessGroupRead:
     group = session.get(AccessGroup, group_id)
     if not group:
-        raise HTTPException(status_code=404, detail="Grupo no encontrado.")
+        raise HTTPException(status_code=404, detail=Message("admin.group_not_found"))
 
     if group_in.name is not None:
         name = group_in.name.strip()
         if not name:
-            raise HTTPException(status_code=400, detail="El nombre del grupo no puede estar vacío.")
+            raise HTTPException(status_code=400, detail=Message("admin.group_name_is_required"))
         duplicate = session.exec(
             select(AccessGroup).where(AccessGroup.name == name, AccessGroup.id != group_id)
         ).first()
         if duplicate:
-            raise HTTPException(status_code=400, detail=f"Ya existe un grupo llamado '{name}'.")
+            raise HTTPException(status_code=400, detail=Message("admin.a_group_named_name_already_exists", name=name))
         group.name = name
         session.add(group)
 
@@ -748,7 +750,7 @@ def update_access_group(
 def delete_access_group(group_id: int, session: Session = Depends(get_session)):
     group = session.get(AccessGroup, group_id)
     if not group:
-        raise HTTPException(status_code=404, detail="Grupo no encontrado.")
+        raise HTTPException(status_code=404, detail=Message("admin.group_not_found"))
 
     memberships = session.exec(
         select(UserAccessGroup).where(UserAccessGroup.group_id == group_id)
@@ -762,7 +764,7 @@ def delete_access_group(group_id: int, session: Session = Depends(get_session)):
         session.delete(grant)
     session.delete(group)
     session.commit()
-    return {"message": f"Grupo '{group.name}' eliminado exitosamente."}
+    return translate({"message": Message("admin.group_name_deleted", name=group.name)}, current_language(session))
 
 
 # ==========================================================
@@ -771,12 +773,10 @@ def delete_access_group(group_id: int, session: Session = Depends(get_session)):
 
 @router.get("/stats", summary="Admin Dashboard Statistics")
 def get_admin_stats(session: Session = Depends(get_session)):
-    """
-    Estadísticas generales del sistema.
+    """System statistics.
 
-    El estado de emisión de cada canal se obtiene por separado mediante:
-    GET /api/channels/{channel_id}/now-playing
-    """
+    Fetch each channel’s current broadcast separately with:
+    GET /api/channels/{channel_id}/now-playing"""
     total_items, series_episodes, total_movies, total_duration = session.exec(select(
         func.count(MediaItem.id),
         func.count(case((MediaItem.media_type == "episode", 1))),
@@ -819,13 +819,13 @@ def get_admin_stats(session: Session = Depends(get_session)):
 
 
 @router.get("/dashboard/processing")
-def dashboard_processing():
+def dashboard_processing(session: Session = Depends(get_session)):
     job = normalization_manager.get_active_job()
-    kind = "Normalización"
+    kind = Message("admin.normalization")
     if job is None:
         job = optimization_manager.get_active_job()
-        kind = "Optimización"
-    return {"job": {"kind": kind, "progress": job.progress} if job else None}
+        kind = Message("admin.optimization")
+    return translate({"job": {"kind": kind, "progress": job.progress} if job else None}, current_language(session))
 
 
 @router.get(
@@ -880,19 +880,19 @@ class ProcessingPriorityUpdate(BaseModel):
 
 
 @router.get("/library/processing/priority", summary="Get Media Processing Priority")
-def get_media_processing_priority():
-    return media_processing_priority_manager.api_data()
+def get_media_processing_priority(session: Session = Depends(get_session)):
+    return translate(media_processing_priority_manager.api_data(), current_language(session))
 
 
 @router.put("/library/processing/priority", summary="Update Media Processing Priority")
-def update_media_processing_priority(req: ProcessingPriorityUpdate):
+def update_media_processing_priority(req: ProcessingPriorityUpdate, session: Session = Depends(get_session)):
     profile = media_processing_priority_manager.update_priority(req.priority)
     data = media_processing_priority_manager.api_data(profile)
     data["active_job"] = (
         normalization_manager.get_active_job() is not None
         or optimization_manager.get_active_job() is not None
     )
-    return data
+    return translate(data, current_language(session))
 
 
 def _profile_api_data(profile: OptimizationProfile) -> dict:
@@ -933,8 +933,7 @@ def update_library_optimization_profile(req: OptimizationProfileUpdate):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "Reducir la resolución máxima puede reemplazar archivos de mayor resolución "
-                "por versiones reducidas. Sin una copia externa del original, esta pérdida es irreversible."
+                Message("admin.lowering_the_maximum_resolution_can_replace_higher")
             ),
         )
 
@@ -955,123 +954,123 @@ def update_library_optimization_profile(req: OptimizationProfileUpdate):
     try:
         updated = optimization_manager.update_profile(profile)
     except RuntimeError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exception_detail(exc)) from exc
     return _profile_api_data(updated)
 
 @router.post("/library/normalization/analyze", summary="Analyze MP4 Normalization")
-async def analyze_library_normalization():
+async def analyze_library_normalization(session: Session = Depends(get_session)):
     """Analyze which media files need conversion to the canonical MP4 format."""
     analysis = await normalization_manager.analyze()
-    return analysis.to_dict()
+    return translate(analysis.to_dict(), current_language(session))
 
 
 @router.get("/library/normalization/analysis", summary="Get Latest MP4 Normalization Analysis")
-def get_latest_library_normalization_analysis():
+def get_latest_library_normalization_analysis(session: Session = Depends(get_session)):
     analysis = normalization_manager.latest_analysis
     if analysis is None:
-        raise HTTPException(status_code=404, detail="Aún no se ha analizado la conversión a MP4.")
-    return analysis.to_dict()
+        raise HTTPException(status_code=404, detail=Message("admin.mp4_conversion_has_not_been_analyzed_yet"))
+    return translate(analysis.to_dict(), current_language(session))
 
 
 @router.post("/library/normalization", status_code=status.HTTP_202_ACCEPTED, summary="Normalize Library to MP4")
-async def start_library_normalization():
+async def start_library_normalization(session: Session = Depends(get_session)):
     if optimization_manager.get_active_job() is not None:
-        raise HTTPException(status_code=409, detail="Hay una optimización en ejecución. Espera a que termine antes de convertir a MP4.")
+        raise HTTPException(status_code=409, detail=Message("admin.wait_for_the_running_optimization_to_finish"))
     try:
         job = await normalization_manager.create_job()
     except RuntimeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return job.to_dict()
+        raise HTTPException(status_code=409, detail=exception_detail(exc)) from exc
+    return translate(job.to_dict(), current_language(session))
 
 
 @router.get("/library/normalization/active", summary="Get Active MP4 Normalization Job")
-def get_active_library_normalization_job():
+def get_active_library_normalization_job(session: Session = Depends(get_session)):
     job = normalization_manager.get_active_job()
-    return job.to_dict() if job is not None else None
+    return translate(job.to_dict() if job is not None else None, current_language(session))
 
 
 @router.get("/library/normalization/{job_id}", summary="MP4 Normalization Job Progress")
-def get_library_normalization_job(job_id: int):
+def get_library_normalization_job(job_id: int, session: Session = Depends(get_session)):
     job = normalization_manager.get_job(job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="Trabajo de conversión no encontrado.")
-    return job.to_dict()
+        raise HTTPException(status_code=404, detail=Message("admin.conversion_job_not_found"))
+    return translate(job.to_dict(), current_language(session))
 
 
 @router.get("/library/normalization/{job_id}/details", summary="MP4 Normalization Job File Details")
-def get_library_normalization_job_details(job_id: int):
+def get_library_normalization_job_details(job_id: int, session: Session = Depends(get_session)):
     job = normalization_manager.get_job(job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="Trabajo de conversión no encontrado.")
-    return job.details_dict()
+        raise HTTPException(status_code=404, detail=Message("admin.conversion_job_not_found"))
+    return translate(job.details_dict(), current_language(session))
 
 
 @router.post("/library/normalization/{job_id}/stop", summary="Stop MP4 Normalization Job")
-async def stop_library_normalization_job(job_id: int):
+async def stop_library_normalization_job(job_id: int, session: Session = Depends(get_session)):
     try:
         job = await normalization_manager.cancel_job(job_id)
     except KeyError as exc:
-        raise HTTPException(status_code=404, detail="Trabajo de conversión no encontrado.") from exc
-    return job.to_dict()
+        raise HTTPException(status_code=404, detail=Message("admin.conversion_job_not_found")) from exc
+    return translate(job.to_dict(), current_language(session))
 
 
 @router.post("/library/optimization/analyze", summary="Analyze Library Optimization")
-async def analyze_library_optimization():
+async def analyze_library_optimization(session: Session = Depends(get_session)):
     """Read-only FFprobe scan. No optimization state is written to SQLite."""
     analysis = await optimization_manager.analyze()
-    return analysis.to_dict()
+    return translate(analysis.to_dict(), current_language(session))
 
 
 @router.get("/library/optimization/analysis", summary="Get Latest Optimization Analysis")
-def get_latest_library_optimization_analysis():
+def get_latest_library_optimization_analysis(session: Session = Depends(get_session)):
     analysis = optimization_manager.latest_analysis
     if analysis is None:
-        raise HTTPException(status_code=404, detail="Aún no se ha analizado la biblioteca.")
-    return analysis.to_dict()
+        raise HTTPException(status_code=404, detail=Message("admin.the_library_has_not_been_analyzed_yet"))
+    return translate(analysis.to_dict(), current_language(session))
 
 
 @router.post("/library/optimization", status_code=status.HTTP_202_ACCEPTED, summary="Optimize Library")
-async def start_library_optimization():
+async def start_library_optimization(session: Session = Depends(get_session)):
     """Start a single in-memory background optimization job."""
     if normalization_manager.get_active_job() is not None:
-        raise HTTPException(status_code=409, detail="Hay una conversión a MP4 en ejecución. Espera a que termine antes de optimizar.")
+        raise HTTPException(status_code=409, detail=Message("admin.wait_for_the_running_mp4_conversion_to"))
     try:
         job = await optimization_manager.create_job()
     except RuntimeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return job.to_dict()
+        raise HTTPException(status_code=409, detail=exception_detail(exc)) from exc
+    return translate(job.to_dict(), current_language(session))
 
 
 @router.get("/library/optimization/active", summary="Get Active Optimization Job")
-def get_active_library_optimization_job():
+def get_active_library_optimization_job(session: Session = Depends(get_session)):
     """Return the queued/running optimization job so the admin UI can reconnect to it."""
     job = optimization_manager.get_active_job()
-    return job.to_dict() if job is not None else None
+    return translate(job.to_dict() if job is not None else None, current_language(session))
 
 
 @router.get("/library/optimization/{job_id}", summary="Optimization Job Progress")
-def get_library_optimization_job(job_id: int):
+def get_library_optimization_job(job_id: int, session: Session = Depends(get_session)):
     job = optimization_manager.get_job(job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="Trabajo de optimización no encontrado.")
-    return job.to_dict()
+        raise HTTPException(status_code=404, detail=Message("admin.optimization_job_not_found"))
+    return translate(job.to_dict(), current_language(session))
 
 
 @router.get("/library/optimization/{job_id}/details", summary="Optimization Job File Details")
-def get_library_optimization_job_details(job_id: int):
+def get_library_optimization_job_details(job_id: int, session: Session = Depends(get_session)):
     job = optimization_manager.get_job(job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="Trabajo de optimización no encontrado.")
-    return job.details_dict()
+        raise HTTPException(status_code=404, detail=Message("admin.optimization_job_not_found"))
+    return translate(job.details_dict(), current_language(session))
 
 
 @router.post("/library/optimization/{job_id}/stop", summary="Stop Optimization Job")
-async def stop_library_optimization_job(job_id: int):
+async def stop_library_optimization_job(job_id: int, session: Session = Depends(get_session)):
     try:
         job = await optimization_manager.cancel_job(job_id)
     except KeyError as exc:
-        raise HTTPException(status_code=404, detail="Trabajo de optimización no encontrado.") from exc
-    return job.to_dict()
+        raise HTTPException(status_code=404, detail=Message("admin.optimization_job_not_found")) from exc
+    return translate(job.to_dict(), current_language(session))
 
 
 # ==========================================================
@@ -1110,9 +1109,9 @@ def reorder_channels(payload: ChannelOrderUpdate, session: Session = Depends(get
     existing_ids = [channel.id for channel in channels]
     requested_ids = payload.channel_ids
     if len(requested_ids) != len(set(requested_ids)):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="La lista contiene canales duplicados.")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=Message("admin.the_list_contains_duplicate_channels"))
     if set(requested_ids) != set(existing_ids):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="La lista debe contener exactamente todos los canales registrados.")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=Message("admin.the_list_must_include_each_registered_channel"))
     by_id = {channel.id: channel for channel in channels}
     for position, channel_id in enumerate(requested_ids, start=1):
         channel = by_id[channel_id]
@@ -1138,7 +1137,7 @@ async def admin_channel_now_playing(
     if not state:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"El canal '{channel.name}' no tiene una emisión activa.",
+            detail=Message("admin.channel_name_has_no_active_broadcast", name=channel.name),
         )
     data = state.model_dump()
     if include_viewers:
@@ -1156,24 +1155,19 @@ async def admin_skip_episode(
     channel_id: int,
     session: Session = Depends(get_session),
 ):
-    """
-    Avanza inmediatamente al siguiente episodio del canal indicado.
-
-    Ruta final:
-    POST /api/admin/channels/{channel_id}/skip
-    """
+    """Immediately advance this channel to its next episode."""
     channel = session.get(Channel, channel_id)
     if not channel:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Canal no encontrado.",
+            detail=Message("admin.channel_not_found"),
         )
 
     current_state = await channel_engine.get_current_state(session, channel_id)
     if not current_state:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"El canal '{channel.name}' no tiene una emisión activa para saltar.",
+            detail=Message("admin.channel_name_has_no_active_broadcast_to", name=channel.name),
         )
 
     await channel_engine.skip_episode(session, channel_id)
@@ -1182,7 +1176,7 @@ async def admin_skip_episode(
     if not new_state:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"No fue posible iniciar el siguiente episodio del canal '{channel.name}'.",
+            detail=Message("admin.could_not_start_the_next_episode_on", name=channel.name),
         )
 
     return {
@@ -1217,11 +1211,11 @@ async def save_portable_channel_configuration(
     channel_dir = _channel_config_dir_or_404(channel)
 
     if config.version != CONFIG_VERSION:
-        raise HTTPException(status_code=400, detail="Versión de configuración no compatible.")
+        raise HTTPException(status_code=400, detail=Message("admin.unsupported_configuration_version"))
 
     new_name = config.name.strip()
     if not new_name:
-        raise HTTPException(status_code=400, detail="El nombre del canal no puede estar vacío.")
+        raise HTTPException(status_code=400, detail=Message("admin.channel_name_is_required"))
     config.name = new_name
 
     name_conflict = next(
@@ -1234,7 +1228,7 @@ async def save_portable_channel_configuration(
         None,
     )
     if name_conflict:
-        raise HTTPException(status_code=409, detail="Ya existe otro canal con ese nombre.")
+        raise HTTPException(status_code=409, detail=Message("admin.another_channel_already_uses_that_name"))
 
     save_channel_config(channel_dir, config)
     if channel.name != new_name:
@@ -1262,13 +1256,13 @@ async def save_portable_series_configuration(
     channel = _get_admin_channel_or_404(session, channel_id)
     channel_dir = _channel_config_dir_or_404(channel)
     if payload.config.version != CONFIG_VERSION:
-        raise HTTPException(status_code=400, detail="Versión de configuración no compatible.")
+        raise HTTPException(status_code=400, detail=Message("admin.unsupported_configuration_version"))
 
     series_dir = _relative_config_target(channel_dir, payload.relative_dir, "series")
     series_name = payload.config.name.strip()
     if not series_name:
         if "name" in payload.config.model_fields_set:
-            raise HTTPException(status_code=400, detail="El nombre de la serie no puede estar vacío.")
+            raise HTTPException(status_code=400, detail=Message("admin.series_name_is_required"))
         current_config = load_series_config(series_dir)
         series_name = current_config.name.strip() or series_dir.name
     payload.config.name = series_name
@@ -1303,11 +1297,11 @@ async def save_portable_franchise_configuration(
     channel = _get_admin_channel_or_404(session, channel_id)
     channel_dir = _channel_config_dir_or_404(channel)
     if payload.config.version != CONFIG_VERSION:
-        raise HTTPException(status_code=400, detail="Versión de configuración no compatible.")
+        raise HTTPException(status_code=400, detail=Message("admin.unsupported_configuration_version"))
 
     franchise_name = payload.config.name.strip()
     if not franchise_name:
-        raise HTTPException(status_code=400, detail="El nombre de la franquicia no puede estar vacío.")
+        raise HTTPException(status_code=400, detail=Message("admin.franchise_name_is_required"))
     payload.config.name = franchise_name
 
     franchise_dir = _relative_config_target(channel_dir, payload.relative_dir, "franchise")
@@ -1349,17 +1343,12 @@ async def update_channel_settings(
     settings: ChannelSettingsUpdate,
     session: Session = Depends(get_session),
 ) -> ChannelRead:
-    """
-    Actualiza la configuración de programación de un canal.
-
-    Ruta final:
-    PATCH /api/admin/channels/{channel_id}/settings
-    """
+    """Update the channel broadcast schedule."""
     channel = session.get(Channel, channel_id)
     if not channel:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Canal no encontrado.",
+            detail=Message("admin.channel_not_found"),
         )
 
     channel_dir = get_channel_dir(channel.folder_name, channel.name)
@@ -1367,9 +1356,7 @@ async def update_channel_settings(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "Este canal usa configuración portable. Adminístralo desde la "
-                "configuración del canal en el panel; los ajustes heredados de "
-                "SQLite no se aplican a canales portables."
+                Message("admin.this_channel_uses_portable_configuration_update_it")
             ),
         )
 

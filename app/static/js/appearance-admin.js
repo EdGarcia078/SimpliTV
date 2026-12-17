@@ -1,4 +1,6 @@
 (() => {
+  const language = window.SimpliTVLanguage;
+  const { t } = language;
   const form = document.getElementById('appearance-form');
   const fields = document.getElementById('appearance-fields');
   const status = document.getElementById('appearance-status');
@@ -49,7 +51,7 @@
       return;
     }
 
-    previewStatus.textContent = 'Actualizando vista previa…';
+    language.text(previewStatus, "appearance.updating_preview");
     const controller = new AbortController();
     previewRequest = controller;
     previewTimer = setTimeout(async () => {
@@ -63,7 +65,7 @@
         if (!controller.signal.aborted) showPreviewColors(result.css);
       } catch {
         if (!controller.signal.aborted) {
-          previewStatus.textContent = 'No se pudo actualizar la vista previa. Vuelve a cambiar un color para reintentar.';
+          language.text(previewStatus, "appearance.could_not_update_the_preview_change_a");
         }
       }
     }, 120);
@@ -95,19 +97,19 @@
   async function request(options, path = '') {
     const response = await fetch(url + path, { cache: 'no-store', ...options });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || 'No se pudo actualizar la apariencia.');
+    if (!response.ok) throw new Error(result.detail || t("appearance.could_not_update_appearance"));
     return result;
   }
 
   async function loadAppearance() {
     if (published) return;
-    status.textContent = 'Cargando apariencia…';
+    language.text(status, "appearance.loading_appearance");
     try {
       fillAppearance(await request());
       fields.disabled = false;
       status.textContent = '';
     } catch {
-      status.textContent = 'No se pudo cargar la apariencia. Vuelve a abrir Configuraciones para reintentar.';
+      language.text(status, "appearance.could_not_load_appearance_reopen_preferences_to");
     }
   }
 
@@ -160,7 +162,7 @@
     return new Promise((resolve, reject) => {
       canvas.toBlob(blob => {
         if (blob) resolve(blob);
-        else reject(new Error('No se pudo preparar el logo.'));
+        else reject(new Error(t("appearance.could_not_prepare_the_logo")));
       }, 'image/webp', quality);
     });
   }
@@ -190,7 +192,7 @@
           output = await encodeLogo(canvas, 0.75);
           if (output.size <= maxLogoBytes) return output;
         }
-        if (targetSide === 1) throw new Error('No se pudo reducir el logo.');
+        if (targetSide === 1) throw new Error(t("appearance.could_not_resize_the_logo"));
         targetSide = Math.max(1, Math.floor(targetSide * 0.75));
       }
     } finally {
@@ -204,21 +206,21 @@
     const isJpeg = file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name);
     if (!isJpeg && !['image/png', 'image/webp'].includes(file.type)) {
       photo.value = '';
-      status.textContent = 'Selecciona un logo PNG, WebP o JPG.';
+      language.text(status, "appearance.select_a_png_webp_or_jpg_logo");
       return;
     }
 
     fields.disabled = true;
-    status.textContent = 'Preparando logo…';
+    language.text(status, "appearance.preparing_logo");
     try {
       const prepared = await prepareLogo(file);
       draftLogo = await readLogoData(prepared);
       logoAction = 'replace';
       updatePreviewIdentity();
-      status.textContent = prepared === file ? '' : 'Logo ajustado. Guarda para aplicarlo.';
+      language.show(status, prepared === file ? '' : { key: "appearance.logo_resized_save_to_apply_it" });
     } catch {
       photo.value = '';
-      status.textContent = 'No se pudo preparar el logo. Selecciona otro archivo.';
+      language.text(status, "appearance.could_not_prepare_the_logo_select_another");
     } finally {
       fields.disabled = false;
     }
@@ -241,7 +243,7 @@
     if (key === 'all') {
       setTextMode(published.defaults.auto_text_colors);
     }
-    status.textContent = 'Guarda para aplicar los valores restaurados.';
+    language.text(status, "appearance.save_to_apply_the_reset_values");
     updatePreviewIdentity();
     updatePreviewColors();
   });
@@ -252,7 +254,7 @@
     const appearance = { ...draftColors(), name: form.elements.name.value };
     const focusedControl = document.activeElement;
     fields.disabled = true;
-    status.textContent = 'Guardando apariencia…';
+    language.text(status, "appearance.saving_appearance");
     try {
       const result = await request({
         method: 'PUT',
@@ -261,9 +263,9 @@
       });
       fillAppearance(result);
       window.SimpliTVAppearance.apply(result);
-      status.textContent = 'Apariencia guardada.';
+      language.text(status, "appearance.appearance_saved");
     } catch (error) {
-      status.textContent = error.message || 'No se pudo guardar la apariencia.';
+      status.textContent = error.message || t("appearance.could_not_save_appearance");
     } finally {
       fields.disabled = false;
       if (fields.contains(focusedControl) && document.activeElement === document.body) {

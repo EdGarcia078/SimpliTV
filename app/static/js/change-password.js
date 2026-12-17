@@ -1,6 +1,8 @@
 (() => {
   'use strict';
 
+  const language = window.SimpliTVLanguage;
+
   const form = document.getElementById('password-change-form');
   if (!form) return;
   const error = document.getElementById('password-change-error');
@@ -19,12 +21,12 @@
     error.textContent = '';
     clear(form);
     if (newPassword.value !== confirmation.value) {
-      field(confirmation, 'Las nuevas contraseñas no coinciden.');
+      field(confirmation, { key: 'setup.the_new_passwords_do_not_match' });
       confirmation.focus();
       return;
     }
     const submitFocus = document.activeElement;
-    pending(button, progress, 'Guardando contraseña…');
+    pending(button, progress, { key: 'setup.saving_password' });
     try {
       const response = await fetch('/api/auth/change-default-password', {
         method: 'POST',
@@ -37,7 +39,7 @@
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        const message = typeof data.detail === 'string' ? data.detail : 'No se pudo cambiar la contraseña.';
+        const message = language.reply(data, 'setup.could_not_change_the_password');
         const invalidField = response.status === 400 ? newPassword
           : response.status === 401 ? setupCode
           : null;
@@ -45,13 +47,13 @@
           field(invalidField, message);
           if (document.activeElement === submitFocus) invalidField.focus();
         } else {
-          error.textContent = message;
+          language.show(error, message);
         }
         return;
       }
       window.location.href = data.role === 'admin' ? '/admin' : '/';
     } catch {
-      error.textContent = 'Error de conexión con el servidor.';
+      language.text(error, "setup.could_not_connect_to_the_server");
     } finally {
       pending(button, progress);
     }

@@ -3603,7 +3603,7 @@ a {
 
 
 /* =========================================================
-   BIBLIOTECA MULTIMEDIA — EXPLORADOR JERÁRQUICO
+   MEDIA LIBRARY — FOLDER TREE
    ========================================================= */
 .library-browser {
   display: flex;
@@ -4408,6 +4408,24 @@ a {
   border: 0;
   min-width: 0;
   margin-top: 1rem;
+}
+
+.language-panel fieldset {
+  display: grid;
+  justify-items: start;
+  gap: .5rem;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin-top: 1rem;
+}
+
+.language-panel select {
+  width: min(100%, 20rem);
+}
+
+.language-panel [role="status"]:not(:empty) {
+  margin-top: .75rem;
 }
 
 .appearance-layout {

@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import load_only
 from sqlmodel import Session, select
 
+from app.services.languages import Message
 from app.api.auth import _request_session_token
 from app.api.deps import _find_valid_user_session, get_current_user_for_streaming, session_is_expired
 from app.core.security import SESSION_COOKIE_NAME
@@ -128,7 +129,7 @@ async def audience_events(
     session: Session = Depends(get_session, scope="function"),
 ):
     if user.role != "admin":
-        raise HTTPException(status_code=403, detail="Acceso restringido: Se requieren privilegios de administrador.")
+        raise HTTPException(status_code=403, detail=Message("admin_audience.access_restricted_administrator_privileges_are_required"))
 
     bind = session.get_bind()
     token = _request_session_token(session_cookie, authorization)

@@ -141,8 +141,8 @@ content = content.replace(
                   <td>${ch.id}</td>
                   <td><strong>${escapeHtml(ch.name)}</strong></td>
                   <td>${ch.batch_size}</td>
-                  <td>${ch.start_from_even ? 'Sí' : 'No'}</td>
-                  <td>${ch.loop ? 'Sí' : 'No'}</td>
+                  <td>${ch.start_from_even ? 'Yes' : 'No'}</td>
+                  <td>${ch.loop ? 'Yes' : 'No'}</td>
                   <td>
                     <button class="btn-sm btn-outline btn-config-channel" data-id="${ch.id}" data-name="${escapeHtml(ch.name)}">Configurar</button>
                   </td>

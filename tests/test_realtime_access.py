@@ -27,6 +27,7 @@ from app.services.access_realtime import (
 )
 from app.services import appearance
 from app.services.appearance import Appearance, AppearanceUpdate, save_appearance
+from app.services.languages import save_language
 from app.services.media_config import ensure_channel_config
 from app.services.scanner import bump_library_revision, get_library_revision
 
@@ -244,6 +245,9 @@ async def test_catalog_sse_shares_revision_and_checks_each_session(test_db, monk
         initial = await anext(stream)
         assert initial.startswith("event: appearance-update\n")
         assert json.loads(initial.splitlines()[1][6:])["appearance"]["name"] == "SimpliTV"
+        language = await anext(stream)
+        assert language.startswith("event: language-update\n")
+        assert json.loads(language.splitlines()[1][6:])["code"] == "en"
 
     revision_read.reset_mock()
     bump_library_revision(test_db)
@@ -267,6 +271,11 @@ async def test_catalog_sse_shares_revision_and_checks_each_session(test_db, monk
         event = await asyncio.wait_for(anext(streams[0]), timeout=3)
         assert event == initial
 
+        save_language(test_db, "es")
+        language = await asyncio.wait_for(anext(streams[0]), timeout=3)
+        assert language.startswith("event: language-update\n")
+        assert json.loads(language.splitlines()[1][6:])["code"] == "es"
+
         request = Request({"type": "http", "headers": []}, receive=receive)
         response = await catalog_events(request, tokens[0], None, viewer, test_db)
         reconnected = response.body_iterator
@@ -274,5 +283,6 @@ async def test_catalog_sse_shares_revision_and_checks_each_session(test_db, monk
         await anext(reconnected)
         assert await anext(reconnected) == "event: catalog-update\ndata: 1\n\n"
         assert await anext(reconnected) == initial
+        assert await anext(reconnected) == language
     finally:
         await asyncio.gather(*(stream.aclose() for stream in streams))

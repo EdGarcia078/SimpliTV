@@ -132,7 +132,7 @@ async def test_scan_and_live_additions_use_defaults_and_preserve_existing_yaml(t
 
     imported_yaml = imported / "series.yaml"
     original = (
-        "# Configuración importada\nversion: 1\nname: Importada\n"
+        "# Imported configuration\nversion: 1\nname: Importada\n"
         "episodes_per_airing: 2\nstart_episode: {mode: odd}\n"
         "playback: {mode: random}\nselection_weight: 3\n"
     )

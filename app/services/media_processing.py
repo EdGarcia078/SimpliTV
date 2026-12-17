@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
+from app.services.languages import Message
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -35,7 +36,7 @@ class ProcessingPriorityProfile:
             return "idle"
         if self.ionice_class == 2:
             return f"best-effort {self.ionice_priority}"
-        return f"clase {self.ionice_class}"
+        return Message("media_processing.class_ionice_class", ionice_class=self.ionice_class)
 
 
 @dataclass
@@ -80,10 +81,9 @@ class ProcessingFileState:
 PROCESSING_PROFILES: dict[str, ProcessingPriorityProfile] = {
     "low": ProcessingPriorityProfile(
         key="low",
-        label="Baja",
+        label=Message("ui.low"),
         description=(
-            "Recomendada mientras se utiliza SimpliTV. FFmpeg cede CPU y disco "
-            "y se restringe a 1 CPU lógica."
+            Message("media_processing.recommended_while_simplitv_is_in_use_ffmpeg")
         ),
         nice=15,
         ionice_class=3,
@@ -94,8 +94,7 @@ PROCESSING_PROFILES: dict[str, ProcessingPriorityProfile] = {
         key="normal",
         label="Normal",
         description=(
-            "Equilibrio entre velocidad y capacidad de respuesta. FFmpeg usa hasta "
-            "2 CPU lógicas con prioridad inferior a la aplicación."
+            Message("media_processing.balances_speed_and_responsiveness_ffmpeg_uses_up")
         ),
         nice=5,
         ionice_class=2,
@@ -104,10 +103,9 @@ PROCESSING_PROFILES: dict[str, ProcessingPriorityProfile] = {
     ),
     "high": ProcessingPriorityProfile(
         key="high",
-        label="Alta",
+        label=Message("ui.high"),
         description=(
-            "Máximo rendimiento. FFmpeg puede utilizar todas las CPU lógicas; "
-            "recomendada cuando nadie está viendo SimpliTV."
+            Message("media_processing.maximum_throughput_ffmpeg_can_use_all_logical")
         ),
         nice=0,
         ionice_class=2,
@@ -186,7 +184,7 @@ class MediaProcessingPriorityManager:
     def update_priority(self, priority: str) -> ProcessingPriorityProfile:
         normalized = str(priority).lower().strip()
         if normalized not in PROCESSING_PROFILES:
-            raise ValueError(f"Prioridad de procesamiento desconocida: {priority}")
+            raise ValueError(Message("media_processing.unknown_processing_priority_priority", priority=priority))
         with self._lock:
             self._save_priority(normalized)
             self._priority = normalized

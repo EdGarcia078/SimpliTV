@@ -12,6 +12,7 @@ from typing import Any, Optional
 
 from sqlmodel import Session
 
+from app.services.languages import Message
 from app.core.config import settings
 from app.db.session import engine
 from app.services.channel import channel_engine
@@ -313,7 +314,7 @@ def classify_probe(
             path=probe.path,
             relative_path=probe.relative_path,
             status="protected",
-            reason="En reproducción o programado inmediatamente después; se omite por seguridad.",
+            reason=Message("normalization.skipped_because_this_file_is_currently_airing"),
             size=probe.size,
             duration=probe.duration,
             video_codec=probe.video_codec,
@@ -329,7 +330,7 @@ def classify_probe(
             path=probe.path,
             relative_path=probe.relative_path,
             status="not_worth",
-            reason=f"El contenedor {probe.container or 'desconocido'} no se optimiza a HEVC sin cambiar la ruta del archivo.",
+            reason=Message("optimization.optimizing_the_value1_container_to_hevc_would", value1=probe.container or Message("normalization.unknown")),
             size=probe.size,
             duration=probe.duration,
             video_codec=probe.video_codec,
@@ -354,20 +355,20 @@ def classify_probe(
 
     if is_hevc and not oversized_resolution and not bitrate_excessive:
         status = "ok"
-        reason = "Ya cumple el perfil HEVC, resolución máxima y bitrate razonable."
+        reason = Message("optimization.already_meets_the_hevc_profile_resolution_and")
     elif not oversized_resolution and savings_ratio < profile.min_savings_ratio:
         status = "not_worth"
-        reason = "El ahorro estimado es demasiado pequeño para justificar otra codificación con pérdida."
+        reason = Message("optimization.estimated_savings_are_too_small_to_justify")
     else:
         status = "optimize"
         reasons = []
         if oversized_resolution:
-            reasons.append(f"resolución superior a {profile.max_height}p")
+            reasons.append(Message("optimization.resolution_above_max_height_p", max_height=profile.max_height))
         if not is_hevc:
-            reasons.append(f"codec {probe.video_codec or 'desconocido'}")
+            reasons.append(f"codec {probe.video_codec or Message("normalization.unknown")}")
         if bitrate_excessive:
-            reasons.append("bitrate elevado")
-        reason = "Candidato: " + ", ".join(reasons or ["no cumple el perfil"]) + "."
+            reasons.append(Message("optimization.high_bitrate"))
+        reason = Message("optimization.summary", reasons=reasons or [Message("optimization.does_not_meet_the_profile")])
 
     return AnalysisItem(
         path=probe.path,
@@ -392,29 +393,29 @@ async def validate_output(
     profile: OptimizationProfile = PROFILE,
 ) -> tuple[bool, str, Optional[ProbeResult]]:
     if not output_path.is_file() or output_path.stat().st_size <= 0:
-        return False, "FFmpeg no produjo un archivo válido.", None
+        return False, Message("normalization.ffmpeg_did_not_produce_a_valid_file"), None
     output_size = output_path.stat().st_size
     if output_size >= original.size:
-        return False, "El resultado no es menor que el original.", None
+        return False, Message("optimization.the_output_is_not_smaller_than_the"), None
     actual_savings_ratio = (original.size - output_size) / original.size if original.size else 0.0
     if actual_savings_ratio < profile.min_savings_ratio:
-        return False, "El ahorro real es demasiado pequeño para justificar reemplazar el original.", None
+        return False, Message("optimization.actual_savings_are_too_small_to_justify"), None
 
     try:
         result = await probe_media(output_path, output_path.parent)
     except Exception as exc:
-        return False, f"FFprobe no pudo validar el resultado: {exc}", None
+        return False, Message("normalization.ffprobe_could_not_validate_the_result_exc", exc=exc), None
 
     if (result.video_codec or "").lower() not in HEVC_CODECS:
-        return False, "El resultado no usa HEVC.", result
+        return False, Message("optimization.the_output_does_not_use_hevc"), result
     if result.width > profile.max_width or result.height > profile.max_height:
-        return False, "El resultado excede la resolución máxima.", result
+        return False, Message("optimization.the_output_exceeds_the_maximum_resolution"), result
 
     duration_tolerance = max(1.0, original.duration * 0.01)
     if abs(result.duration - original.duration) > duration_tolerance:
-        return False, "La duración del resultado difiere demasiado del original.", result
+        return False, Message("normalization.the_output_duration_differs_too_much_from"), result
     if result.streams <= 0:
-        return False, "El resultado no contiene streams válidos.", result
+        return False, Message("optimization.the_output_contains_no_valid_streams"), result
 
     return True, "ok", result
 
@@ -448,7 +449,7 @@ class OptimizationManager:
 
     def update_profile(self, profile: OptimizationProfile) -> OptimizationProfile:
         if self.get_active_job() is not None:
-            raise RuntimeError("No se puede cambiar el perfil mientras hay una optimización en ejecución.")
+            raise RuntimeError(Message("optimization.the_profile_cannot_be_changed_while_optimization"))
         _save_profile(profile)
         self._profile = profile
         # A previous analysis was made with different rules and is no longer valid.
@@ -521,14 +522,14 @@ class OptimizationManager:
         async with self._lock:
             # Never allow two FFmpeg library jobs to compete for disk/CPU.
             if any(j.status in {"queued", "running"} for j in self._jobs.values()):
-                raise RuntimeError("Ya hay una optimización en ejecución.")
+                raise RuntimeError(Message("optimization.an_optimization_is_already_running"))
 
             self._prune_finished_jobs()
 
             analysis = self._latest_analysis or await self.analyze()
             candidates = [item for item in analysis.items if item.status == "optimize"]
             if candidates and shutil.which("ffmpeg") is None:
-                raise RuntimeError("FFmpeg no está instalado o no está disponible en PATH.")
+                raise RuntimeError(Message("normalization.ffmpeg_is_not_installed_or_is_unavailable"))
             job = OptimizationJob(
                 id=self._next_job_id,
                 total=len(candidates),
@@ -639,14 +640,14 @@ class OptimizationManager:
                         job.optimized += 1
                         job.bytes_saved += saved
                         file_state.status = "completed"
-                        file_state.result = "Optimización completada"
+                        file_state.result = Message("admin.optimization_complete")
                     else:
                         job.skipped += 1
                         file_state.status = "skipped"
-                        file_state.result = "Omitido al volver a comprobar el archivo"
+                        file_state.result = Message("normalization.skipped_after_checking_the_file_again")
                 except asyncio.CancelledError:
                     file_state.status = "cancelled"
-                    file_state.result = "Procesamiento cancelado"
+                    file_state.result = Message("normalization.processing_canceled")
                     raise
                 except Exception as exc:
                     job.errors += 1
