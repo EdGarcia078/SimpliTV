@@ -299,6 +299,11 @@
             <button id="library-retry" class="btn-secondary" type="button" hidden><!--i18n:ui.retry-->{{t:ui.retry}}<!--/i18n--></button>
           </div>
           <div id="library-content" class="library-content" aria-busy="true"></div>
+          <nav id="library-pagination" class="library-pagination" aria-label="{{t:ui.library_file_pages}}" data-i18n-aria-label="ui.library_file_pages" hidden>
+            <button id="library-previous-page" class="btn-secondary" type="button" aria-controls="library-content" disabled><!--i18n:ui.previous_page-->{{t:ui.previous_page}}<!--/i18n--></button>
+            <span id="library-page-status" role="status" aria-atomic="true"></span>
+            <button id="library-next-page" class="btn-secondary" type="button" aria-controls="library-content" disabled><!--i18n:ui.next_page-->{{t:ui.next_page}}<!--/i18n--></button>
+          </nav>
         </section>
 
         <section class="library-processing" aria-labelledby="library-processing-title">

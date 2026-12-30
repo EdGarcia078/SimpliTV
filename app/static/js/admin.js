@@ -3997,6 +3997,13 @@
   const libraryFeedback = document.getElementById('library-feedback');
   const libraryStatus = document.getElementById('library-status');
   const libraryRetry = document.getElementById('library-retry');
+  const libraryPagination = document.getElementById('library-pagination');
+  const libraryPageStatus = document.getElementById('library-page-status');
+  const libraryPreviousPage = document.getElementById('library-previous-page');
+  const libraryNextPage = document.getElementById('library-next-page');
+  const libraryPageSize = 50;
+  let libraryPage = 1;
+  let libraryQuery = '';
   let libraryRequest;
   let libraryItemsCache = [];
   let libraryViewMode = 'tree';
@@ -4310,7 +4317,10 @@
     libraryRetry.hidden = state !== 'error';
     librarySummary.hidden = state === 'loading' || state === 'error';
     libraryContent.setAttribute('aria-busy', state === 'loading');
-    if (state !== 'ready') libraryContent.replaceChildren();
+    if (state !== 'ready') {
+      libraryContent.replaceChildren();
+      libraryPagination.hidden = true;
+    }
   }
 
   function renderLibrary() {
@@ -4318,8 +4328,27 @@
     document.getElementById('library-view-files').setAttribute('aria-pressed', libraryViewMode === 'files');
 
     if (libraryFeedback.dataset.state !== 'ready') return;
-    if (libraryViewMode === 'files') renderLibraryFiles(libraryItemsCache);
-    else renderLibraryTree(libraryItemsCache);
+    if (libraryViewMode === 'files') {
+      const totalPages = Math.ceil(libraryItemsCache.length / libraryPageSize);
+      const start = (libraryPage - 1) * libraryPageSize;
+      renderLibraryFiles(libraryItemsCache.slice(start, start + libraryPageSize));
+
+      libraryPagination.hidden = totalPages <= 1;
+      const focusedControl = document.activeElement;
+      libraryPreviousPage.disabled = libraryPage === 1;
+      libraryNextPage.disabled = libraryPage === totalPages;
+      if (libraryPagination.contains(focusedControl) && focusedControl.disabled) {
+        const availableControl = libraryNextPage.disabled ? libraryPreviousPage : libraryNextPage;
+        availableControl.focus();
+      }
+      language.show(libraryPageStatus, {
+        key: 'ui.library_page_status',
+        params: { page: libraryPage, total: totalPages },
+      });
+    } else {
+      libraryPagination.hidden = true;
+      renderLibraryTree(libraryItemsCache);
+    }
     renderIcons();
   }
 
@@ -4340,7 +4369,10 @@
       if (controller.signal.aborted) return;
       if (!Array.isArray(items)) throw new Error(t("admin.invalid_library_response"));
 
+      if (query !== libraryQuery) libraryPage = 1;
+      libraryQuery = query;
       libraryItemsCache = items;
+      libraryPage = Math.min(libraryPage, Math.max(1, Math.ceil(items.length / libraryPageSize)));
       renderLibrarySummary(items);
       if (!items.length) {
         const message = query
@@ -4358,6 +4390,16 @@
       setLibraryState('error', t("admin.could_not_load_the_library"));
     }
   }
+
+  libraryPreviousPage.addEventListener('click', () => {
+    libraryPage -= 1;
+    renderLibrary();
+  });
+
+  libraryNextPage.addEventListener('click', () => {
+    libraryPage += 1;
+    renderLibrary();
+  });
 
   document.getElementById('library-view-tree').addEventListener('click', () => {
     libraryViewMode = 'tree';

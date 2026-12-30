@@ -3932,6 +3932,25 @@ a {
   font-size: 0.72rem;
 }
 
+.library-pagination:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.75rem;
+  color: var(--text-muted);
+}
+
+.library-pagination button {
+  min-height: 44px;
+}
+
+.library-pagination button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
 .library-file-list {
   display: flex;
   flex-direction: column;
