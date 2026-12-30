@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from app.services.client_assets import with_asset_version
 from app.services.pwa import PWA_CACHE_PREFIX, pwa_precache_urls
 from app.services.runtime_version import runtime_version
 
@@ -23,7 +24,7 @@ def test_manifest_is_installable_and_versioned(unauth_client):
     assert any(icon['sizes'] == '192x192' for icon in icons)
     assert any(icon['sizes'] == '512x512' and icon['purpose'] == 'any' for icon in icons)
     assert any(icon['sizes'] == '512x512' and icon['purpose'] == 'maskable' for icon in icons)
-    assert all(f"v={runtime_version.asset_version}" in icon['src'] for icon in icons)
+    assert all(with_asset_version(icon["src"]) == icon["src"] for icon in icons)
 
 
 def test_service_worker_is_root_scoped_static_only_and_uncached(unauth_client):
@@ -35,13 +36,13 @@ def test_service_worker_is_root_scoped_static_only_and_uncached(unauth_client):
     assert response.headers['service-worker-allowed'] == '/'
 
     source = response.text
-    assert runtime_version.asset_version in source
+    assert all(url in source for url in pwa_precache_urls())
     assert runtime_version.deployment_id in source
     assert PWA_CACHE_PREFIX in source
     assert "request.method !== 'GET'" in source
     assert "request.headers.has('range')" in source
     assert "url.pathname.startsWith(CONFIG.staticPrefix)" in source
-    assert "url.searchParams.get('v') !== CONFIG.assetVersion" in source
+    assert "!PRECACHE_URLS.includes(url.pathname + url.search)" in source
     assert "STATIC_CACHE" in source
 
 
@@ -50,11 +51,11 @@ def test_pwa_precache_contains_only_versioned_non_html_static_assets():
 
     assert urls
     assert all(url.startswith('/static/') for url in urls)
-    assert all(f"?v={runtime_version.asset_version}" in url for url in urls)
+    assert all(url == with_asset_version(url) for url in urls)
     assert not any(url.split('?', 1)[0].endswith('.html') for url in urls)
     assert any('/static/js/pwa.js?' in url for url in urls)
     assert any('/static/icons/pwa-192.png?' in url for url in urls)
-    assert any('/static/icons/pwa-512.png?' in url for url in urls)
+    assert not any(any(name in url for name in ("admin", "lucide", "512.png", "favicon")) for url in urls)
 
 
 def test_pwa_icons_are_present():

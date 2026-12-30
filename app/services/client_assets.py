@@ -25,6 +25,21 @@ _STATIC_REFERENCE_RE = re.compile(
 _TRANSLATION = re.compile(r"\{\{t:([a-z][a-z0-9_.]*)\}\}")
 
 
+def _asset_versions(directory: Path) -> dict[str, str]:
+    versions = {}
+    for folder in ("js", "css", "icons"):
+        for path in (directory / folder).glob("*"):
+            if path.suffix not in {".js", ".css", ".png", ".svg", ".webp", ".woff2"}:
+                continue
+            if path.is_file() and path.resolve().is_relative_to(directory):
+                versions[f"/static/{folder}/{path.name}"] = sha256(path.read_bytes()).hexdigest()[:20]
+    return versions
+
+
+# Freeze the URL map with the HTML shells for the lifetime of this deployment.
+ASSET_VERSIONS = _asset_versions(STATIC_DIR)
+
+
 def with_asset_version(url: str) -> str:
     """Add or replace the cache-busting version on a local static URL."""
     parts = urlsplit(url)
@@ -33,7 +48,7 @@ def with_asset_version(url: str) -> str:
         for key, value in parse_qsl(parts.query, keep_blank_values=True)
         if key != "v"
     ]
-    query.append(("v", runtime_version.asset_version))
+    query.append(("v", ASSET_VERSIONS[parts.path]))
     return urlunsplit(
         (parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)
     )
@@ -141,8 +156,8 @@ def client_page(
     )
 
 
-def static_cache_control(requested_version: str | None) -> str:
+def static_cache_control(path: str, requested_version: str | None) -> str:
     """Return the safe cache policy for a static asset request."""
-    if requested_version == runtime_version.asset_version:
+    if requested_version and requested_version == ASSET_VERSIONS.get(path):
         return "public, max-age=31536000, immutable"
     return "no-cache, max-age=0, must-revalidate"

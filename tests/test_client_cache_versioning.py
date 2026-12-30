@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from app.services.client_assets import render_client_page, static_cache_control
+from app.services.client_assets import ASSET_VERSIONS, render_client_page, static_cache_control, with_asset_version
 from app.services.runtime_version import build_runtime_version, runtime_version
 
 
@@ -23,21 +23,21 @@ def test_client_pages_are_automatically_versioned(client, unauth_client):
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-cache, max-age=0, must-revalidate"
         assert f'name="simplitv-deployment" content="{runtime_version.deployment_id}"' in response.text
-        assert f'/static/js/version-watch.js?v={runtime_version.asset_version}' in response.text
-        assert f'/static/js/pwa.js?v={runtime_version.asset_version}' in response.text
+        assert with_asset_version("/static/js/version-watch.js") in response.text
+        assert with_asset_version("/static/js/pwa.js") in response.text
         assert 'rel="manifest" href="/manifest.webmanifest"' in response.text
-        assert f'/static/icons/apple-touch-icon.png?v={runtime_version.asset_version}' in response.text
+        assert with_asset_version("/static/icons/apple-touch-icon.png") in response.text
 
-    assert f'/static/css/style.css?v={runtime_version.asset_version}' in index.text
-    assert f'/static/js/player.js?v={runtime_version.asset_version}' in index.text
-    assert f'/static/css/style.css?v={runtime_version.asset_version}' in admin.text
-    assert f'/static/js/admin.js?v={runtime_version.asset_version}' in admin.text
-    assert f'/static/css/style.css?v={runtime_version.asset_version}' in login.text
+    assert with_asset_version("/static/css/style.css") in index.text
+    assert with_asset_version("/static/js/player.js") in index.text
+    assert with_asset_version("/static/css/style.css") in admin.text
+    assert with_asset_version("/static/js/admin.js") in admin.text
+    assert with_asset_version("/static/css/style.css") in login.text
 
 
 def test_static_cache_policy_distinguishes_current_and_legacy_urls(unauth_client):
     current = unauth_client.get(
-        f"/static/css/style.css?v={runtime_version.asset_version}"
+        with_asset_version("/static/css/style.css")
     )
     legacy = unauth_client.get("/static/css/style.css")
     stale = unauth_client.get("/static/css/style.css?v=old-deployment")
@@ -71,16 +71,16 @@ def test_renderer_versions_all_current_html_shells():
     for filename in ("index.html", "admin.html", "login.html"):
         rendered = render_client_page(filename)
         assert f'name="simplitv-deployment" content="{runtime_version.deployment_id}"' in rendered
-        assert f'/static/js/version-watch.js?v={runtime_version.asset_version}' in rendered
-        assert f'/static/js/pwa.js?v={runtime_version.asset_version}' in rendered
+        assert with_asset_version("/static/js/version-watch.js") in rendered
+        assert with_asset_version("/static/js/pwa.js") in rendered
         assert 'rel="manifest" href="/manifest.webmanifest"' in rendered
         assert '/static/css/style.css"' not in rendered
 
-    assert static_cache_control(runtime_version.asset_version) == (
+    assert static_cache_control("/static/css/style.css", ASSET_VERSIONS["/static/css/style.css"]) == (
         "public, max-age=31536000, immutable"
     )
-    assert static_cache_control(None) == "no-cache, max-age=0, must-revalidate"
-    assert static_cache_control("stale") == "no-cache, max-age=0, must-revalidate"
+    assert static_cache_control("/static/css/style.css", None) == "no-cache, max-age=0, must-revalidate"
+    assert static_cache_control("/static/css/style.css", "stale") == "no-cache, max-age=0, must-revalidate"
 
 
 def test_version_watcher_reloads_when_deployment_changes():

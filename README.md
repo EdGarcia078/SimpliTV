@@ -107,7 +107,9 @@ SimpliTV ships a Web App Manifest and service worker. Supported browsers can ins
 
 Installation is optional for viewers and administrators. Open **Account → App** in the player. The native prompt opens after choosing **Install SimpliTV** in browsers that expose it. Other browsers have manual instructions behind the information button.
 
-The service worker caches versioned static assets under `/static/`. Authenticated pages, API responses, streams and `Range` responses are excluded from Cache Storage. A changed asset version creates a new cache, and activation removes the old one.
+The service worker precaches only the player scripts, stylesheet and small default icon. Administration assets and installation artwork load on demand. Each static URL carries its own content fingerprint. Authenticated pages, API responses, streams and `Range` responses stay out of Cache Storage. Changes to the player assets create a new cache. Activation removes the previous one.
+
+For a portable release, optionally run `python scripts/prepare_static.py /path/to/new-static --esbuild /path/to/esbuild` (tested with esbuild 0.25.12). Use the resulting directory as `app/static` in the release copy before starting the server. The script leaves the source tree intact. Git installations work without a build step or Node.js. Restart the server after replacing any assets so fingerprints match the deployed files.
 
 The web player works over HTTP on a LAN. The installation controls display **HTTPS required** when accessed from an insecure context. Caddy, Nginx, Cloudflare or another reverse proxy can provide the HTTPS connection.
 

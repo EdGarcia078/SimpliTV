@@ -34,6 +34,7 @@ def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record) -> None:
         return
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.execute("PRAGMA busy_timeout=5000")
     cursor.close()
 
 
@@ -51,9 +52,28 @@ def create_db_and_tables() -> None:
     _migrate_episode_title_field()
     _migrate_media_file_mtime()
     _repair_orphan_channel_relations()
+    _ensure_query_indexes(engine)
     with Session(engine) as session:
         ensure_default_admin(session)
         _mark_default_password_for_change(session)
+
+
+def _ensure_query_indexes(bind) -> None:
+    """Upgrade existing SQLite libraries after legacy columns have been added."""
+    if bind.dialect.name != "sqlite":
+        return
+    # INTEGER PRIMARY KEY (id) is already the final ordering key in SQLite.
+    with bind.begin() as connection:
+        for statement in (
+            "CREATE INDEX IF NOT EXISTS ix_library_order ON media_items "
+            "(media_title, season_number, episode_number)",
+            "CREATE INDEX IF NOT EXISTS ix_library_folder ON media_items "
+            "(channel_id, media_title, season_number, episode_number)",
+            "CREATE INDEX IF NOT EXISTS ix_library_series ON media_items "
+            "(media_type, channel_id, media_title)",
+            "CREATE INDEX IF NOT EXISTS ix_group_members ON user_access_groups (group_id, user_id)",
+        ):
+            connection.exec_driver_sql(statement)
 
 
 def ensure_default_admin(session: Session) -> Optional[User]:

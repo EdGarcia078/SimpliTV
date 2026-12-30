@@ -28,6 +28,7 @@ from app.services.appearance import (
 from app.services.channel import channel_engine
 from app.services.client_assets import STATIC_DIR, appearance_wire, client_page, static_cache_control
 from app.services.languages import Message, current_language, exception_detail
+from app.services.http_compression import TextCompression
 from app.services.pwa import service_worker_script, web_app_manifest
 from app.services.runtime_version import runtime_version
 from app.services.scanner import scan_library
@@ -60,6 +61,8 @@ app = FastAPI(
     redoc_url="/redoc" if settings.ENABLE_API_DOCS else None,
     openapi_url="/openapi.json" if settings.ENABLE_API_DOCS else None,
 )
+
+app.add_middleware(TextCompression)
 
 
 def language_error(status_code: int, detail, headers=None):
@@ -208,7 +211,7 @@ async def security_policy(request: Request, call_next):
 
     if request_path.startswith("/static/") and response.status_code == 200:
         response.headers["Cache-Control"] = static_cache_control(
-            request.query_params.get("v")
+            request_path, request.query_params.get("v")
         )
 
     return _apply_security_headers(response)

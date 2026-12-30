@@ -17,7 +17,7 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Field, Session, SQLModel, select
 
 
-DEFAULT_LOGO = "/static/icons/favicon.png"
+DEFAULT_LOGO = "/static/icons/pwa-192.png"
 MAX_LOGO_BYTES = 512 * 1024
 MAX_APPEARANCE_BODY = 4 * ((MAX_LOGO_BYTES + 2) // 3) + 4096
 Color = Annotated[str, InputField(pattern=r"^#[0-9a-fA-F]{6}$")]
