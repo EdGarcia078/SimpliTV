@@ -10,6 +10,7 @@ import errno
 import logging
 import os
 from collections import OrderedDict
+from functools import lru_cache
 from threading import Lock
 from time import monotonic
 import shutil
@@ -534,6 +535,7 @@ def get_channel_dir(folder_name: Optional[str], channel_name: str, media_dir: Op
     return root / (folder_name or channel_name)
 
 
+@lru_cache(maxsize=8192)
 def get_series_relative_dir(relative_path: str, media_type: str = "episode") -> Optional[str]:
     if media_type != "episode":
         return None
@@ -548,6 +550,7 @@ def get_series_relative_dir(relative_path: str, media_type: str = "episode") -> 
     return Path(*parts[1:3]).as_posix()
 
 
+@lru_cache(maxsize=8192)
 def get_franchise_relative_dir(relative_path: str, media_type: str = "episode") -> Optional[str]:
     if media_type != "movie":
         return None
@@ -557,6 +560,7 @@ def get_franchise_relative_dir(relative_path: str, media_type: str = "episode") 
     return None
 
 
+@lru_cache(maxsize=8192)
 def get_loose_movie_relative_path(relative_path: str, media_type: str = "episode") -> Optional[str]:
     if media_type != "movie":
         return None

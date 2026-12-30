@@ -1,5 +1,6 @@
 import logging
 import random
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
@@ -174,13 +175,58 @@ def _effective_loop(channel: Channel) -> bool:
     return bool(channel.loop)
 
 
-def _channel_candidates(session: Session, channel: Channel) -> list[MediaItem]:
-    items = list(
-        session.exec(select(MediaItem).where(MediaItem.channel_id == channel.id)).all()
-    )
-    if items and not _effective_loop(channel):
-        return [item for item in items if item.play_count == 0]
-    return items
+@dataclass(slots=True)
+class _Candidate:
+    id: int
+    media_type: str
+    media_title: str
+    relative_path: str
+    season_number: int
+    episode_number: int
+    play_count: int
+    last_played_at: Optional[datetime]
+
+
+class SelectionIndex:
+    """A lightweight per-channel view scoped to one locked advancement, never a global cache."""
+
+    def __init__(self, channel_id: int):
+        self.channel_id = channel_id
+        self._items: dict[int, _Candidate] | None = None
+        self._rule: EffectiveSchedule | None = None
+        self._eligible: list[_Candidate] = []
+
+    def candidates(self, session: Session, channel: Channel):
+        if channel.id != self.channel_id:
+            raise ValueError("Selection index belongs to another channel")
+        if self._items is None:
+            rows = session.exec(select(
+                MediaItem.id, MediaItem.media_type, MediaItem.media_title, MediaItem.relative_path,
+                MediaItem.season_number, MediaItem.episode_number, MediaItem.play_count,
+                MediaItem.last_played_at,
+            ).where(MediaItem.channel_id == channel.id))
+            self._items = {row.id: _Candidate(*row) for row in rows}
+        items = self._items.values()
+        if not _effective_loop(channel):
+            return [item for item in items if item.play_count == 0]
+        return list(items)
+
+    def eligible(self, session: Session, channel: Channel, rule: EffectiveSchedule):
+        # Reuse membership only inside this advancement. Non-looping channels
+        # lose a candidate on each play, even when the slot remains unchanged.
+        loop = _effective_loop(channel)
+        if loop and self._rule == rule and channel.id == self.channel_id:
+            return self._eligible
+        items = self.candidates(session, channel)
+        self._eligible = _eligible_items(items, channel, rule)
+        self._rule = rule if loop else None
+        return self._eligible
+
+    def record_play(self, item: MediaItem) -> None:
+        if self._items is not None and item.id in self._items:
+            candidate = self._items[item.id]
+            candidate.play_count = item.play_count
+            candidate.last_played_at = item.last_played_at
 
 
 def _eligible_items(items: list[MediaItem], channel: Channel, rule: EffectiveSchedule) -> list[MediaItem]:
@@ -220,6 +266,7 @@ def is_item_eligible_for_selection(
     item: MediaItem,
     *,
     at_time: Optional[datetime] = None,
+    index: SelectionIndex | None = None,
 ) -> bool:
     """Return whether *item* belongs to the selector's effective candidate set.
 
@@ -228,11 +275,15 @@ def is_item_eligible_for_selection(
     """
     if item.channel_id != channel.id:
         return False
-    items = _channel_candidates(session, channel)
-    if not items:
-        return False
     rule = effective_schedule_for_channel(channel, at_time)
-    return any(candidate.id == item.id for candidate in _eligible_items(items, channel, rule))
+    # The caller already loaded the reservation. Only fallback rules need
+    # knowledge of the other eligible programs.
+    if schedule_rule_allows_item(rule, item) and (_effective_loop(channel) or item.play_count == 0):
+        return session.exec(select(MediaItem.id).where(
+            MediaItem.id == item.id, MediaItem.channel_id == channel.id,
+        )).first() is not None
+    items = (index or SelectionIndex(channel.id)).eligible(session, channel, rule)
+    return any(candidate.id == item.id for candidate in items)
 
 
 def _select_series_start(
@@ -394,6 +445,7 @@ def select_next_episode(
     consecutive_plays: int = 0,
     *,
     at_time: Optional[datetime] = None,
+    index: SelectionIndex | None = None,
 ) -> Optional[MediaItem]:
     """Select the next media item using the portable channel/series/movie rules.
 
@@ -410,12 +462,11 @@ def select_next_episode(
     if not channel:
         return None
 
-    items = _channel_candidates(session, channel)
-    if not items:
-        return None
     config = load_existing_channel_config(channel)
     rule = effective_schedule_for_config(config, at_time)
-    items = _eligible_items(items, channel, rule)
+    items = (index or SelectionIndex(channel_id)).eligible(session, channel, rule)
+    if not items:
+        return None
 
     current_item = (
         session.get(MediaItem, current_episode_id)
@@ -429,29 +480,27 @@ def select_next_episode(
     # start mode, but only while that same series remains valid for the next slot.
     if current_item is not None and _media_kind(current_item) == "series":
         if schedule_rule_allows_item(rule, current_item):
-            same_show = [
-                item for item in items
-                if _media_kind(item) == "series"
-                and _program_key(item) == _program_key(current_item)
-            ]
             series_config = load_series_config_for_episode(
                 current_item,
                 fallback_channel=channel,
             )
             batch_size = max(1, series_config.episodes_per_airing)
             if 0 < consecutive_plays < batch_size:
+                current_key = _program_key(current_item)
+                same_show = [item for item in items if _program_key(item) == current_key]
                 chronological = _next_chronological_episode(
                     same_show,
                     current_item,
                     loop=_effective_loop(channel),
                 )
                 if chronological is not None:
-                    return chronological
+                    return session.get(MediaItem, chronological.id)
 
-    return _select_new_program(
+    selected = _select_new_program(
         items,
         channel,
         current_item=current_item,
         rule=rule,
         loose_movie_weights=config.loose_movie_weights if config is not None else {},
     )
+    return session.get(MediaItem, selected.id) if selected is not None else None

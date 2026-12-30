@@ -19,6 +19,7 @@
   let searchDebounceTimer = null;
   let activeChannelConfiguration = null;
   let catalogEventSource = null;
+  let channelsRevision = null;
   let audienceEventSource = null;
   let audienceChannels = null;
   let catalogRefreshInFlight = false;
@@ -1378,6 +1379,7 @@
         await res.json();
       if (orderRevision !== channelOrderRevision) return channelsCache;
 
+      channelsRevision = res.headers.get('X-Catalog-Revision');
       channelsCache =
         Array.isArray(channels)
           ? channels
@@ -4629,7 +4631,14 @@
 
     catalogEventSource = new EventSource('/api/channels/catalog-events');
     window.dispatchEvent(new CustomEvent('simplitv:catalog-source', { detail: catalogEventSource }));
-    catalogEventSource.addEventListener('catalog-update', refreshAdminCatalog);
+    let first = true;
+    catalogEventSource.addEventListener('catalog-update', ({ data }) => {
+      if (first) {
+        first = false;
+        if (channelsRevision !== null && data === channelsRevision) return;
+      }
+      refreshAdminCatalog();
+    });
     catalogEventSource.onerror = () => {
       // EventSource reconnects automatically and receives the latest revision.
       console.warn(t("admin.catalog_feed_disconnected_waiting_to_reconnect"));

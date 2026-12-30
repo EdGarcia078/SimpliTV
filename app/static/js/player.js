@@ -164,7 +164,7 @@
           warmAttempts.delete(id);
           warmAttempts.set(id, performance.now());
           while (warmAttempts.size > 8) warmAttempts.delete(warmAttempts.keys().next().value);
-          const response = await fetch(`/api/channels/${id}/now-playing`, {
+          const response = await fetch(`/api/channels/${id}/now-playing?warm=false`, {
             cache: 'no-store', signal: controller.signal,
           });
           if (!response.ok) continue;
@@ -190,6 +190,7 @@
     programDisplay = null;
     currentBroadcastStartedAt = null;
     confirmedSourceChannelId = null;
+    channelRevision = null;
     delete video.dataset.playbackChannel;
     video.dispatchEvent(new Event('simplitv:playback-stopped'));
     lastDriftSeekAt = -Infinity;
@@ -252,6 +253,12 @@
 
   let syncRequestedWhileFetching = false;
   let channelEventSource = null;
+  let subscribedChannel = null;
+  let channelRevision = null;
+  let pendingInitialRevision = null;
+  let accessRevision = null;
+  let catalogRevision = null;
+  let channelListRequest = null;
   let accessEventSource = null;
   let catalogEventSource = null;
   let accessRefreshInFlight = false;
@@ -355,17 +362,20 @@
     };
   }
 
-  // Calculate current expected server position based on wall-clock time
+  // Calculate current expected server position using a monotonic clock
   function getExpectedServerOffset() {
-    if (!clientFetchTimestamp) return 0;
-    const elapsedSinceFetch = (Date.now() - clientFetchTimestamp) / 1000;
+    if (clientFetchTimestamp === null) return 0;
+    const elapsedSinceFetch = (performance.now() - clientFetchTimestamp) / 1000;
     const expected = initialServerOffset + elapsedSinceFetch;
     return Math.min(serverTotalDuration, Math.max(0, expected));
   }
 
   // OSD Inactivity auto-hide
   function showOSD() {
-    osdOverlay.classList.remove('hidden');
+    if (osdOverlay.classList.contains('hidden')) {
+      osdOverlay.classList.remove('hidden');
+      paintProgress();
+    }
     document.body.style.cursor = 'default';
     clearTimeout(osdTimer);
     osdTimer = setTimeout(() => {
@@ -422,7 +432,10 @@
   function openChannelSelect() {
     if (!channelSelect || !channelSelectButton || !channelSelectMenu || channelSelect.classList.contains('hidden')) return;
     clearTimeout(osdTimer);
-    osdOverlay.classList.remove('hidden');
+    if (osdOverlay.classList.contains('hidden')) {
+      osdOverlay.classList.remove('hidden');
+      paintProgress();
+    }
     document.body.style.cursor = 'default';
     channelSelect.classList.add('open');
     channelSelect.closest('.channel-badge')?.classList.add('channel-select-open');
@@ -643,11 +656,13 @@
 
   async function loadChannels() {
     const generation = pageGeneration;
+    channelListRequest?.abort();
     const controller = new AbortController();
+    channelListRequest = controller;
     const timeout = setTimeout(() => controller.abort(), CONTROL_REQUEST_TIMEOUT_MS);
     try {
       const res = await fetch('/api/channels', { cache: 'no-store', signal: controller.signal });
-      if (generation !== pageGeneration || pageInactive) return [];
+      if (generation !== pageGeneration || pageInactive || channelListRequest !== controller) return [];
       if (res.status === 401) {
         stopVideoSource();
         window.location.href = '/login';
@@ -659,8 +674,15 @@
       }
 
       const channels = await res.json();
-      if (generation !== pageGeneration || pageInactive) return [];
+      if (generation !== pageGeneration || pageInactive || channelListRequest !== controller) return [];
       if (!Array.isArray(channels)) return null;
+      catalogRevision = res.headers.get('X-Catalog-Revision');
+      accessRevision = res.headers.get('X-Access-Revision');
+      if (channels.length && currentChannelId && channelSelector.options.length === channels.length &&
+          channels.every((ch, i) => Number(channelSelector.options[i].value) === ch.id &&
+            channelSelector.options[i].textContent === ch.name)) {
+        return channels;
+      }
       if (isChannelSelectOpen()) closeChannelSelect();
       channelSelector.innerHTML = '';
 
@@ -696,6 +718,7 @@
       channelNameDisplay.style.display = 'none';
       return channels;
     } catch (err) {
+      if (channelListRequest !== controller) return [];
       console.error('Error loading channels', err);
       return null;
     } finally {
@@ -734,8 +757,10 @@
     cancelStateRequest();
     invalidateStateCache();
     const previousChannelId = currentChannelId == null ? null : Number(currentChannelId);
-    const channels = await loadChannels();
-    if (generation !== pageGeneration || pageInactive) return;
+    const loading = loadChannels();
+    const request = channelListRequest;
+    const channels = await loading;
+    if (generation !== pageGeneration || pageInactive || request !== channelListRequest) return;
     if (channels === null) {
       retryChannelList(showInterface, accessChanged || accessVerificationPending);
       return;
@@ -783,7 +808,7 @@
           currentBroadcastStartedAt = cached.started_at;
           serverTotalDuration = cached.duration;
           initialServerOffset = cached.current_time;
-          clientFetchTimestamp = Date.now();
+          clientFetchTimestamp = performance.now();
           programDisplay = cached;
           renderProgram();
           startVideoSource(cached.episode);
@@ -851,6 +876,7 @@
     stateRequest = null;
     isFetchingState = false;
     syncRequestedWhileFetching = false;
+    pendingInitialRevision = null;
   }
 
   // Fetch Channel State and Synchronize
@@ -869,7 +895,9 @@
     let transientFailure = true;
 
     try {
-      const response = await fetch(`/api/channels/${requestedChannelId}/now-playing`, { cache: 'no-store', signal: controller.signal });
+      const sent = performance.now();
+      const warm = confirmedSourceChannelId !== requestedChannelId;
+      const response = await fetch(`/api/channels/${requestedChannelId}/now-playing?warm=${warm}`, { cache: 'no-store', signal: controller.signal });
 
       // The selected channel may have changed while this request was in flight
       // (especially after a realtime access revocation). Never let a stale
@@ -926,6 +954,20 @@
           !Number.isFinite(state.duration) || !Number.isFinite(state.remaining_time)) {
         throw new Error('Incomplete channel state');
       }
+      channelRevision = response.headers.get('X-Channel-Revision');
+      if (pendingInitialRevision !== null && pendingInitialRevision !== channelRevision) {
+        syncRequestedWhileFetching = true;
+      }
+      pendingInitialRevision = null;
+      // Limit the correction on slow devices where decoding JSON or waiting for
+      // the server can account for most of the apparent round trip.
+      const elapsed = (performance.now() - sent) / 1000;
+      const [before, after] = (response.headers.get('X-State-Timing') || '0,0').split(',').map(Number);
+      const compensation = Number.isFinite(before + after) && before >= 0 && after >= 0
+        ? Math.min(elapsed, after + Math.min(0.25, Math.max(0, elapsed - before - after) / 2))
+        : 0;
+      state.current_time = Math.min(state.duration, state.current_time + compensation);
+      state.remaining_time = Math.max(0, state.remaining_time - compensation);
       transientFailure = false;
       clearTimeout(emptyStatePollTimer);
       clearTimeout(controlFailureTimer);
@@ -943,7 +985,7 @@
       currentBroadcastStartedAt = state.started_at;
       serverTotalDuration = state.duration;
       initialServerOffset = state.current_time;
-      clientFetchTimestamp = Date.now();
+      clientFetchTimestamp = performance.now();
 
       programDisplay = state;
       renderProgram();
@@ -995,6 +1037,8 @@
 
   // Listen for server-side channel transitions (including administrator skips).
   function connectChannelEvents() {
+    if (channelEventSource && subscribedChannel === currentChannelId &&
+        channelEventSource.readyState !== EventSource.CLOSED) return;
     if (channelEventSource) {
       channelEventSource.close();
       channelEventSource = null;
@@ -1007,9 +1051,21 @@
     const source = new EventSource(`/api/channels/${currentChannelId}/events`);
     channelEventSource = source;
 
-    source.addEventListener('channel-update', () => {
-      // Re-fetch canonical state even on reconnects and preview-only revisions.
-      if (channelEventSource === source) syncWithChannel();
+    subscribedChannel = currentChannelId;
+    let first = true;
+    source.addEventListener('channel-update', ({ data }) => {
+      if (channelEventSource !== source || pageInactive) return;
+      // Only coalesce the subscription handshake. A reconnect always verifies
+      // the broadcast, even after a server restart with a reused revision.
+      if (first) {
+        first = false;
+        if (data === channelRevision) return;
+        if (isFetchingState) {
+          pendingInitialRevision = data;
+          return;
+        }
+      }
+      syncWithChannel();
     });
 
     source.onerror = () => {
@@ -1084,7 +1140,16 @@
     const source = new EventSource('/api/auth/access-events');
     accessEventSource = source;
 
-    source.addEventListener('access-update', () => {
+    let first = true;
+    source.addEventListener('access-update', ({ data }) => {
+      if (accessEventSource !== source || pageInactive) return;
+      if (first) {
+        first = false;
+        try {
+          const notice = JSON.parse(data);
+          if (notice.initial && accessRevision && notice.revision === accessRevision) return;
+        } catch { /* Verify malformed notifications against the API. */ }
+      }
       handleRealtimeAccessUpdate(true);
     });
 
@@ -1110,7 +1175,14 @@
 
     catalogEventSource = new EventSource('/api/channels/catalog-events');
     window.dispatchEvent(new CustomEvent('simplitv:catalog-source', { detail: catalogEventSource }));
-    catalogEventSource.addEventListener('catalog-update', () => {
+    const source = catalogEventSource;
+    let first = true;
+    source.addEventListener('catalog-update', ({ data }) => {
+      if (source !== catalogEventSource || pageInactive) return;
+      if (first) {
+        first = false;
+        if (catalogRevision !== null && data === catalogRevision) return;
+      }
       handleRealtimeAccessUpdate();
     });
     catalogEventSource.onerror = () => {
@@ -1162,10 +1234,8 @@
     if (element.textContent !== text) element.textContent = text;
   }
 
-  // Timeupdate handler for progress bar and OSD display
-  video.addEventListener('timeupdate', () => {
-    if (userPaused) return;
-    const expected = getExpectedServerOffset();
+  function paintProgress() {
+    if (document.hidden || osdOverlay.classList.contains('hidden')) return;
     const current = video.currentTime;
     const duration = serverTotalDuration || video.duration || 1;
 
@@ -1176,8 +1246,12 @@
 
     const remaining = Math.max(0, duration - current);
     updateTimeLabel(timeRemaining, remaining);
+  }
 
-    applyDriftCorrection(expected);
+  video.addEventListener('timeupdate', () => {
+    if (userPaused) return;
+    paintProgress();
+    applyDriftCorrection(getExpectedServerOffset());
   });
 
   // When episode naturally ends
@@ -1947,6 +2021,7 @@ window.addEventListener('keydown', (e) => {
         break;
       }
       osdOverlay.classList.toggle('hidden');
+      paintProgress();
       break;
   }
 });
@@ -1963,6 +2038,8 @@ window.addEventListener('keydown', (e) => {
   function suspendPlayer() {
     pageInactive = true;
     pageGeneration++;
+    channelListRequest?.abort();
+    accessRevision = catalogRevision = null;
     cancelStateRequest();
     clearTimeout(nextMediaItemTimer);
     clearTimeout(emptyStatePollTimer);
@@ -1999,6 +2076,14 @@ window.addEventListener('keydown', (e) => {
     }
   }
 
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      warmRequest?.abort();
+      clearTimeout(warmTimer);
+    } else if (!pageInactive && !userPaused && currentChannelId) {
+      syncWithChannel();
+    }
+  });
   window.addEventListener('pagehide', suspendPlayer);
   window.addEventListener('pageshow', (event) => {
     if (!event.persisted) return;

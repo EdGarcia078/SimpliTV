@@ -4,7 +4,8 @@ import os
 import struct
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Optional
+from functools import lru_cache
 
 CACHE_MAX_SIZE = 256
 
@@ -22,9 +23,6 @@ class MP4HeaderInfo:
         return self.moov_offset is not None and self.moov_size is not None
 
 
-_INSPECTOR_CACHE: Dict[Tuple[str, int, float], MP4HeaderInfo] = {}
-
-
 def inspect_mp4(file_path: str | Path) -> MP4HeaderInfo:
     """
     Lightweight MP4 atom scanner.
@@ -38,28 +36,21 @@ def inspect_mp4(file_path: str | Path) -> MP4HeaderInfo:
 
     try:
         st = path_obj.stat()
-        cache_key = (str(path_obj), st.st_size, st.st_mtime)
     except OSError:
         return MP4HeaderInfo(is_mp4=False)
 
-    if cache_key in _INSPECTOR_CACHE:
-        return _INSPECTOR_CACHE[cache_key]
+    return _cached_header(path_obj, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
 
-    info = _parse_mp4_atoms(path_obj, st.st_size)
 
-    # Manage cache size
-    if len(_INSPECTOR_CACHE) >= CACHE_MAX_SIZE:
-        # Simple FIFO eviction of oldest entry
-        first_key = next(iter(_INSPECTOR_CACHE))
-        _INSPECTOR_CACHE.pop(first_key, None)
-
-    _INSPECTOR_CACHE[cache_key] = info
-    return info
+@lru_cache(maxsize=CACHE_MAX_SIZE)
+def _cached_header(path: Path, device: int, inode: int, size: int, modified: int, changed: int):
+    # The file identity is part of the key even for same-size atomic replacements.
+    return _parse_mp4_atoms(path, size)
 
 
 def clear_mp4_inspector_cache() -> None:
     """Clear the in-memory MP4 inspector cache."""
-    _INSPECTOR_CACHE.clear()
+    _cached_header.cache_clear()
 
 
 def _parse_mp4_atoms(path: Path, file_size: int) -> MP4HeaderInfo:

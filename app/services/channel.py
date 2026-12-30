@@ -13,10 +13,11 @@ from app.core.config import settings
 from app.models.channel import Channel, ChannelState, NowPlayingResponse
 from app.models.media import MediaItem
 from app.api.media import to_media_item_read
-from app.services.selector import is_item_eligible_for_selection, select_next_episode
+from app.services.selector import SelectionIndex, is_item_eligible_for_selection, select_next_episode
 from app.services.media_config import get_series_relative_dir, schedule_allows_item
 from app.services.mp4_inspector import inspect_mp4
 from app.services.cache_warmer import cache_warmer
+from app.services.viewer_presence import viewer_presence
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +101,10 @@ class ChannelEngine:
             self._channels[channel_id] = PlaybackState(channel_id)
         return self._channels[channel_id]
 
+    def revision(self, channel_id: int) -> int:
+        state = self._channels.get(channel_id)
+        return state._revision if state else 0
+
     def subscribe(self, channel_id: int) -> asyncio.Queue[int]:
         """Subscribe a client to broadcast changes for one channel."""
         queue: asyncio.Queue[int] = asyncio.Queue(maxsize=1)
@@ -123,6 +128,8 @@ class ChannelEngine:
     def _publish_channel_changed(self, pb: PlaybackState) -> None:
         """Notify all connected viewers that the live broadcast changed."""
         pb._revision += 1
+        with self._neighbor_cache_lock:
+            self._neighbor_cache.clear()
         for queue in tuple(self._subscribers.get(pb.channel_id, ())):
             # We only care about the newest state. If a slow client already has
             # a pending notification, replace it instead of growing a backlog.
@@ -266,6 +273,7 @@ class ChannelEngine:
         pb: PlaybackState,
         transition_at: datetime,
         *,
+        index: SelectionIndex | None = None,
         persist: bool = True,
         publish: bool = True,
     ) -> None:
@@ -281,6 +289,7 @@ class ChannelEngine:
             logger.warning(f"ChannelEngine: Cannot advance missing channel ID {pb.channel_id}.")
             return
 
+        index = index or SelectionIndex(pb.channel_id)
         # ``_next_episode_id`` is a reservation, not merely a decorative
         # preview. Re-running the random/weighted selector here used to make the
         # UI advertise one valid item and then transmit a different valid item.
@@ -300,7 +309,7 @@ class ChannelEngine:
                 session,
                 channel,
                 candidate,
-                at_time=transition_at,
+                at_time=transition_at, index=index,
             )
         )
         if not reservation_valid:
@@ -315,7 +324,7 @@ class ChannelEngine:
                 pb.channel_id,
                 pb._current_episode_id,
                 pb._consecutive_plays,
-                at_time=transition_at,
+                at_time=transition_at, index=index,
             )
 
         if not candidate:
@@ -348,13 +357,14 @@ class ChannelEngine:
         candidate.play_count += 1
         candidate.last_played_at = transition_at
         session.add(candidate)
+        index.record_play(candidate)
 
         future_ep = select_next_episode(
             session,
             pb.channel_id,
             candidate.id,
             pb._consecutive_plays,
-            at_time=transition_at + timedelta(seconds=pb._duration),
+            at_time=transition_at + timedelta(seconds=pb._duration), index=index,
         )
         pb._next_episode_id = future_ep.id if future_ep else None
 
@@ -403,6 +413,7 @@ class ChannelEngine:
         durations, then commits and publishes only the final visible state.
         """
         transitions = 0
+        index = SelectionIndex(pb.channel_id)
 
         while pb._current_episode_id and pb._started_at:
             started_at = pb._started_at
@@ -419,6 +430,7 @@ class ChannelEngine:
                 session,
                 pb,
                 transition_at,
+                index=index,
                 persist=False,
                 publish=False,
             )
@@ -823,6 +835,10 @@ class ChannelEngine:
             .where(Channel.id == ChannelState.channel_id)
         )
         batch_results = session.exec(states_stmt).all()
+        next_ids = {state.next_episode_id for state, _, _ in batch_results if state.next_episode_id}
+        previews = {ep.id: ep for ep in session.exec(
+            select(MediaItem).where(MediaItem.id.in_(next_ids))
+        )} if next_ids else {}
 
         neighbor_states: List[NowPlayingResponse] = []
         min_remaining = float("inf")
@@ -839,7 +855,7 @@ class ChannelEngine:
             if remaining < min_remaining:
                 min_remaining = remaining
 
-            next_ep = session.get(MediaItem, state_obj.next_episode_id) if state_obj.next_episode_id else None
+            next_ep = previews.get(state_obj.next_episode_id)
             npr = NowPlayingResponse(
                 channel_name=chan_obj.name,
                 episode=to_media_item_read(media_obj),
@@ -876,6 +892,8 @@ class ChannelEngine:
         def read_media() -> list[NeighborMedia]:
             # Session checkout and release both happen outside the event loop.
             # A warming job may run while requests still occupy the pool.
+            if cache_warmer.should_defer(len(viewer_presence(bind).snapshot()[1])):
+                return []
             with Session(bind) as session:
                 return self._read_neighbor_media(session, channel_id, allowed)
 
@@ -924,6 +942,17 @@ class ChannelEngine:
         2. Largest file size
         3. Longest video duration
         """
+        if not media:
+            return None
+        selected = await asyncio.to_thread(self._pick_neighbor, media)
+        if selected is None:
+            return None
+        file_path, estimated_offset_bytes = selected
+        await cache_warmer.warm_file_cache_async(file_path, estimated_offset_bytes)
+        return str(file_path)
+
+    @staticmethod
+    def _pick_neighbor(media: list[NeighborMedia]) -> tuple[Path, int] | None:
         candidates = []
         for state, path, relative_path, indexed_duration in media:
             file_path = Path(path)
@@ -969,9 +998,7 @@ class ChannelEngine:
         offset_ratio = min(1.0, max(0.0, selected["current_time"] / duration))
         estimated_offset_bytes = int(selected["file_size"] * offset_ratio)
 
-        await cache_warmer.warm_file_cache_async(file_path, estimated_offset_bytes)
-        return str(file_path)
+        return file_path, estimated_offset_bytes
 
 
 channel_engine = ChannelEngine()
-

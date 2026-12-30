@@ -15,6 +15,7 @@ except ImportError:
 
 
 from app.core.config import settings
+from app.core.telemetry import telemetry_tracker
 from app.services.mp4_inspector import MP4HeaderInfo, inspect_mp4
 from app.services.streaming import validate_file_safety
 
@@ -74,6 +75,22 @@ class CacheWarmer:
             self._current_task.cancel()
             self._current_task = None
 
+    def should_defer(self, viewers: int = 0) -> bool:
+        """Leave disk bandwidth to playback. Unknown disks use the conservative limit."""
+        if telemetry_tracker.slow_start_recently() or self._is_server_busy_or_memory_high():
+            return True
+        if viewers < 4:
+            return False
+        try:
+            device = settings.resolved_media_dir.stat().st_dev
+            block = Path(f"/sys/dev/block/{os.major(device)}:{os.minor(device)}").resolve()
+            if (block / "partition").exists():
+                block = block.parent
+            solid_state = (block / "queue/rotational").read_text().strip() == "0"
+        except (AttributeError, OSError):
+            solid_state = False
+        return viewers >= (8 if solid_state else 4)
+
     def _is_server_busy_or_memory_high(self) -> bool:
         # Check memory pressure
         if psutil is not None:
@@ -89,8 +106,10 @@ class CacheWarmer:
         # Check FFmpeg optimization activity
         try:
             from app.services.optimization import optimization_manager
-            if optimization_manager.get_active_job() is not None:
-                logger.info("Skipping cache warming: FFmpeg optimization job active")
+            from app.services.normalization import normalization_manager
+            if (optimization_manager.get_active_job() is not None
+                    or normalization_manager.get_active_job() is not None):
+                logger.info("Skipping cache warming during media processing")
                 return True
         except Exception:
             pass
@@ -174,7 +193,7 @@ class CacheWarmer:
 
         # 1. Validate file safety and containment
         try:
-            safe_path = validate_file_safety(path_obj)
+            safe_path = await asyncio.to_thread(validate_file_safety, path_obj)
         except Exception as exc:
             logger.warning("Cache warmer security check failed for %s: %s", file_path, exc)
             return False
@@ -185,7 +204,7 @@ class CacheWarmer:
             return False
 
         # 3. Check execution conditions
-        if self._is_server_busy_or_memory_high():
+        if await asyncio.to_thread(self.should_defer):
             return False
 
         # Cancel any previous warming job to ensure strict single-worker queue
@@ -200,9 +219,8 @@ class CacheWarmer:
     async def _execute_warming_job(self, file_path: Path, estimated_offset_bytes: int) -> None:
         async with self._lock:
             try:
-                st = file_path.stat()
-                file_size = st.st_size
-                header_info = inspect_mp4(file_path)
+                file_size = (await asyncio.to_thread(file_path.stat)).st_size
+                header_info = await asyncio.to_thread(inspect_mp4, file_path)
 
                 ranges = self.calculate_warming_ranges(
                     file_path=file_path,

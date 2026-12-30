@@ -37,6 +37,11 @@ class TelemetryTracker:
         if len(self._metrics) > self.max_history:
             self._metrics = self._metrics[-self.max_history :]
 
+    def slow_start_recently(self) -> bool:
+        """Back off speculative reads when recent video starts are slow."""
+        cutoff = time.time() - 10
+        return sum(m.timestamp >= cutoff and m.ttfb_ms >= 250 for m in self._metrics[-5:]) >= 2
+
     def get_summary(self) -> dict:
         if not self._metrics:
             return {

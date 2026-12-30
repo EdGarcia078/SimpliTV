@@ -41,6 +41,7 @@ from app.models.user import AdminSetupCode, LoginRequest, User, UserRead, UserSe
 from app.services.account_policy import AccountPolicy, POLICY_ID, validate_account_password
 from app.services.admin_setup import MAX_SETUP_ATTEMPTS, pending_admin
 from app.services.access_realtime import build_user_access_fingerprint
+from app.api.live_checks import commit_access_change, live_check, wait_for_access_change
 from app.services.access import (
     channel_is_sensitive,
     get_group_channel_ids_expanded,
@@ -248,7 +249,7 @@ def logout(
         active_session = _find_valid_user_session(session, token)
         if active_session:
             session.delete(active_session)
-            session.commit()
+            commit_access_change(session)
 
     _delete_session_cookie(response)
     return {"message": Message("auth.signed_out").render(current_language(session))}
@@ -432,23 +433,16 @@ async def access_events(
     """Push an SSE event whenever this account's channel authorization changes."""
     bind = session.get_bind()
     user_id = current_user.id
+    # Validate the cookie used for all future ticks, including legacy token migration.
+    if session_cookie:
+        active = await run_in_threadpool(_find_valid_user_session, session, session_cookie)
+        if not active or active.user_id != user_id:
+            raise HTTPException(status_code=401, detail=Message("auth.authentication_required"))
     last_fingerprint = await run_in_threadpool(build_user_access_fingerprint, session, current_user)
-
-    def check_access() -> Optional[str]:
-        if not session_cookie:
-            return None
-        with Session(bind) as live_session:
-            active_session = _find_valid_user_session(live_session, session_cookie)
-            if active_session is None or active_session.user_id != user_id:
-                return None
-            live_user = live_session.get(User, user_id)
-            if live_user is None or not live_user.is_active or live_user.must_change_password:
-                return None
-            return build_user_access_fingerprint(live_session, live_user)
 
     async def event_stream():
         nonlocal last_fingerprint
-        keep_alive_elapsed = 0.0
+        last_sent = asyncio.get_running_loop().time()
         yield "retry: 1000\n\n"
         initial_payload = json.dumps({"revision": last_fingerprint[:16], "initial": True})
         yield f"event: access-update\ndata: {initial_payload}\n\n"
@@ -457,10 +451,11 @@ async def access_events(
             if await request.is_disconnected():
                 break
 
-            await asyncio.sleep(0.5)
-            keep_alive_elapsed += 0.5
+            await wait_for_access_change(bind)
 
-            fingerprint = await run_in_threadpool(check_access)
+            fingerprint = await live_check(
+                bind, session_cookie, user_id, fingerprint=build_user_access_fingerprint,
+            )
             if fingerprint is None:
                 yield "event: session-invalid\ndata: {}\n\n"
                 break
@@ -469,10 +464,10 @@ async def access_events(
                 last_fingerprint = fingerprint
                 payload = json.dumps({"revision": fingerprint[:16]})
                 yield f"event: access-update\ndata: {payload}\n\n"
-                keep_alive_elapsed = 0.0
-            elif keep_alive_elapsed >= 15.0:
+                last_sent = asyncio.get_running_loop().time()
+            elif asyncio.get_running_loop().time() - last_sent >= 15.0:
                 yield ": keep-alive\n\n"
-                keep_alive_elapsed = 0.0
+                last_sent = asyncio.get_running_loop().time()
 
     return StreamingResponse(
         event_stream(),
@@ -535,7 +530,7 @@ def update_me(
 
     if changed:
         session.add(current_user)
-        session.commit()
+        commit_access_change(session)
         session.refresh(current_user)
 
     return _user_read(current_user)
@@ -568,5 +563,5 @@ def update_viewer_preferences(
         preference.sensitive_content_enabled = payload.sensitive_content_enabled
         session.add(preference)
 
-    session.commit()
+    commit_access_change(session)
     return _viewer_preferences_payload(session, current_user)

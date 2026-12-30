@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import case, delete
 from starlette.concurrency import run_in_threadpool
@@ -12,6 +12,7 @@ from sqlmodel import Session, func, select
 
 from app.services.languages import Message, current_language, exception_detail, translate
 from app.api.admin_audience import read_audience
+from app.api.live_checks import commit_access_change
 from app.api.deps import get_current_admin, session_is_expired
 from app.api.media import to_media_item_read
 from app.core.config import settings
@@ -506,7 +507,7 @@ def update_user(
                 session.delete(active_session)
 
     session.add(target_user)
-    session.commit()
+    commit_access_change(session)
     session.refresh(target_user)
 
     return UserRead(
@@ -554,7 +555,7 @@ def save_account_policy(payload: AccountPolicyUpdate, session: Session = Depends
     policy.idle_minutes = payload.idle_minutes
     policy.min_password_length = payload.min_password_length
     session.add(policy)
-    session.commit()
+    commit_access_change(session)
     return read_account_policy(session)
 
 
@@ -592,7 +593,7 @@ def list_user_sessions(user_id: int, request: Request, session: Session = Depend
 @router.delete("/users/{user_id}/sessions", status_code=204)
 def revoke_all_user_sessions(user_id: int, session: Session = Depends(get_session)):
     session.execute(delete(UserSession).where(UserSession.user_id == user_id))
-    session.commit()
+    commit_access_change(session)
 
 
 @router.delete("/users/{user_id}/sessions/{session_id}", status_code=204)
@@ -600,7 +601,7 @@ def revoke_user_session(user_id: int, session_id: str, session: Session = Depend
     session.execute(delete(UserSession).where(
         UserSession.user_id == user_id, UserSession.public_id == session_id
     ))
-    session.commit()
+    commit_access_change(session)
 
 
 @router.post("/users/{user_id}/reset-password", summary="Reset User Password")
@@ -628,7 +629,7 @@ def reset_password(
     for active_session in active_sessions:
         session.delete(active_session)
 
-    session.commit()
+    commit_access_change(session)
     return translate({
         "message": Message("admin.password_reset_for_username", username=target_user.username)
     }, current_language(session))
@@ -676,7 +677,7 @@ def delete_user(
         session.delete(preference)
 
     session.delete(target_user)
-    session.commit()
+    commit_access_change(session)
 
     return translate({
         "message": Message("admin.user_username_deleted", username=target_user.username)
@@ -722,7 +723,7 @@ def create_access_group(
     session.flush()
     replace_group_memberships(session, group.id, group_in.user_ids)
     replace_group_channels(session, group.id, group_in.channel_ids)
-    session.commit()
+    commit_access_change(session)
     session.refresh(group)
     return group_to_read(session, group)
 
@@ -754,7 +755,7 @@ def update_access_group(
     if group_in.channel_ids is not None:
         replace_group_channels(session, group_id, group_in.channel_ids)
 
-    session.commit()
+    commit_access_change(session)
     session.refresh(group)
     return group_to_read(session, group)
 
@@ -776,7 +777,7 @@ def delete_access_group(group_id: int, session: Session = Depends(get_session)):
     for grant in session.exec(select(GroupChannelAccess).where(GroupChannelAccess.group_id == group_id)).all():
         session.delete(grant)
     session.delete(group)
-    session.commit()
+    commit_access_change(session)
     return translate({"message": Message("admin.group_name_deleted", name=group.name)}, current_language(session))
 
 
@@ -1114,8 +1115,9 @@ async def stop_library_optimization_job(job_id: int, session: Session = Depends(
 # ==========================================================
 
 @router.get("/channels", response_model=List[ChannelRead], summary="List All Channels for Admin")
-def list_admin_channels(session: Session = Depends(get_session)) -> List[ChannelRead]:
+def list_admin_channels(response: Response, session: Session = Depends(get_session)) -> List[ChannelRead]:
     """Return every channel for administration, independent of viewer filters."""
+    response.headers["X-Catalog-Revision"] = str(get_library_revision(session))
     channels = session.exec(select(Channel).order_by(Channel.display_order, Channel.id)).all()
     result: list[ChannelRead] = []
     for channel in channels:

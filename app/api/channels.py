@@ -1,24 +1,26 @@
 import asyncio
 import logging
 from typing import List, Optional
+from time import monotonic
 from weakref import WeakValueDictionary
-from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 from sqlmodel import Session, select
 from app.api.deps import (
-    _find_valid_user_session,
     get_current_user,
     get_current_user_for_streaming,
 )
+from app.api.live_checks import live_check
 from app.core.security import SESSION_COOKIE_NAME
 from app.db.session import get_session
 from app.models.channel import Channel, ChannelRead, NowPlayingResponse
 from app.models.user import User
 from app.services.appearance import load_appearance
 from app.services.client_assets import appearance_wire
-from app.services.languages import current_language, json_bytes
+from app.services.languages import Message, current_language, json_bytes
 from app.services.channel import channel_engine
-from app.services.access import get_player_channel_ids, require_channel_access, user_can_access_channel
+from app.services.access import get_player_channel_ids, require_channel_access
+from app.services.access_realtime import build_user_access_snapshot, access_snapshot_fingerprint
 from app.services.media_config import get_channel_dir, load_channel_config
 from app.services.scanner import get_library_revision
 
@@ -72,23 +74,6 @@ def _request_session_token(session_cookie, authorization):
     return None
 
 
-def _live_user_is_valid(bind, token, user_id, channel_id=None):
-    if not token:
-        return False
-    with Session(bind) as live_session:
-        active_session = _find_valid_user_session(live_session, token)
-        if active_session is None or active_session.user_id != user_id:
-            return False
-        live_user = live_session.get(User, user_id)
-        if live_user is None or not live_user.is_active or live_user.must_change_password:
-            return False
-        if channel_id is not None:
-            channel = live_session.get(Channel, channel_id)
-            if channel is None or not user_can_access_channel(live_session, live_user, channel_id):
-                return False
-        return True
-
-
 def to_channel_read(channel: Channel) -> ChannelRead:
     channel_dir = get_channel_dir(channel.folder_name, channel.name)
     if channel_dir.exists():
@@ -113,13 +98,17 @@ def to_channel_read(channel: Channel) -> ChannelRead:
     response_model=List[ChannelRead],
     summary="List all available channels",
 )
-async def list_channels(
+def list_channels(
+    response: Response,
     user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> List[ChannelRead]:
     """Returns a list of all broadcasting channels, ordered by display order."""
     stmt = select(Channel).order_by(Channel.display_order, Channel.id)
-    allowed = get_player_channel_ids(session, user)
+    response.headers["X-Catalog-Revision"] = str(get_library_revision(session))
+    snapshot = build_user_access_snapshot(session, user)
+    response.headers["X-Access-Revision"] = access_snapshot_fingerprint(snapshot)[:16]
+    allowed = snapshot["visible_channel_ids"]
     if not allowed:
         return []
     stmt = stmt.where(Channel.id.in_(allowed))
@@ -162,7 +151,7 @@ async def catalog_events(
             now = loop.time()
             tick = int(now / CATALOG_POLL_INTERVAL) + 1
             await asyncio.sleep(tick * CATALOG_POLL_INTERVAL - now)
-            valid = await asyncio.to_thread(_live_user_is_valid, bind, token, user_id)
+            valid = await live_check(bind, token, user_id)
             if not valid:
                 break
             state = await reader.read(tick)
@@ -192,6 +181,23 @@ async def catalog_events(
     )
 
 
+_broadcasts = {}
+
+
+async def _broadcast(session: Session, channel_id: int):
+    """Share the DTO only within the same loop turn, after individual authorization."""
+    loop = asyncio.get_running_loop()
+    key = (loop, session.get_bind(), channel_id, channel_engine.revision(channel_id))
+    if key in _broadcasts:
+        return _broadcasts[key]
+    state = await channel_engine.get_current_state(session, channel_id)
+    revision = channel_engine.revision(channel_id)
+    if state and state.remaining_time > 1 and revision == key[-1]:
+        _broadcasts[key] = (state, revision)
+        loop.call_soon(_broadcasts.pop, key, None)
+    return state, revision
+
+
 @router.get(
     "/{channel_id}/now-playing",
     response_model=NowPlayingResponse,
@@ -199,6 +205,8 @@ async def catalog_events(
 )
 async def get_now_playing(
     channel_id: int,
+    response: Response,
+    warm: bool = True,
     user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> NowPlayingResponse:
@@ -206,18 +214,23 @@ async def get_now_playing(
     Returns the live broadcast state for a specific channel.
     All authenticated viewers on this channel receive the exact same episode and synchronized playback position.
     """
+    started = monotonic()
     await asyncio.to_thread(require_channel_access, session, user, channel_id)
-    state = await channel_engine.get_current_state(session, channel_id)
+    state, revision = await _broadcast(session, channel_id)
     if not state:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No active broadcast found for this channel.",
         )
 
-    # Trigger background warming of best neighbor candidate
-    allowed = get_player_channel_ids(session, user)
-    channel_engine.queue_neighbor_warming(session.get_bind(), channel_id, allowed)
+    response.headers["X-Channel-Revision"] = str(revision)
+    sampled = monotonic()
+    # Speculative JSON fetches and routine clock checks must not fan out into disk reads.
+    if warm:
+        allowed = await asyncio.to_thread(get_player_channel_ids, session, user)
+        channel_engine.queue_neighbor_warming(session.get_bind(), channel_id, allowed)
 
+    response.headers["X-State-Timing"] = f"{sampled - started:.6f},{monotonic() - sampled:.6f}"
     return state
 
 @router.get(
@@ -259,14 +272,16 @@ async def channel_events(
             while True:
                 if await request.is_disconnected():
                     break
-                valid = await asyncio.to_thread(_live_user_is_valid, bind, token, user_id, channel_id)
-                if not valid:
-                    break
                 try:
                     revision = await asyncio.wait_for(queue.get(), timeout=1.0)
+                except asyncio.TimeoutError:
+                    revision = None
+                if not await live_check(bind, token, user_id, channel_id):
+                    break
+                if revision is not None:
                     yield f"event: channel-update\ndata: {revision}\n\n"
                     keep_alive = 0.0
-                except asyncio.TimeoutError:
+                else:
                     keep_alive += 1.0
                     if keep_alive >= 15.0:
                         yield ": keep-alive\n\n"
