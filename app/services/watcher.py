@@ -10,6 +10,7 @@ from sqlmodel import Session
 
 from app.core.config import settings
 from app.db.session import engine
+from app.services.media_config import invalidate_config
 from app.services.scanner import (
     bump_library_revision,
     move_indexed_path,
@@ -136,6 +137,8 @@ class MediaWatcher:
     ) -> None:
         """Queue a file path event with the current timestamp."""
         path = file_path.resolve()
+        if path.suffix.lower() == ".yaml":
+            invalidate_config(path)
         with self._lock:
             self._pending_changes[path] = time.time()
             if is_deletion:
@@ -149,6 +152,9 @@ class MediaWatcher:
     def queue_move(self, source: Path, destination: Path, *, is_directory: bool) -> None:
         source_path = source.absolute()
         destination_path = destination.absolute()
+        for path in (source_path, destination_path):
+            if path.suffix.lower() == ".yaml":
+                invalidate_config(path)
         with self._lock:
             self._pending_moves[(source_path, destination_path, is_directory)] = time.time()
 
@@ -218,8 +224,7 @@ class MediaWatcher:
                                 )
                                 library_updated = library_updated or deleted
                             elif await asyncio.to_thread(is_file_stable, path):
-                                ep = await upsert_episode_file(session, path, self.media_dir)
-                                if ep:
+                                if await upsert_episode_file(session, path, self.media_dir):
                                     library_updated = True
                             else:
                                 # Re-queue if file is still unstable / copying

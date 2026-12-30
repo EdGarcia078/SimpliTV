@@ -314,18 +314,8 @@
 
       await Promise.all([
         loadDashboardStats(),
-        loadUsers(),
-        loadLibrary(),
-        loadOptimizationProfile(),
-        loadProcessingPriority(),
         loadSystemUpdateStatus(),
       ]);
-      await loadGroups();
-
-      // If an optimization survived a page reload/navigation, reconnect the
-      // panel to the in-memory job and resume its progress polling.
-      await restoreActiveNormalizationJob();
-      await restoreActiveOptimizationJob();
 
       await loadSelectedChannelState();
       connectCatalogEvents();
@@ -556,7 +546,22 @@
       }
 
       if (targetId === 'tab-library') {
+        if (!processingInitialized) {
+          processingInitialized = true;
+          loadProcessingPriority();
+          loadOptimizationProfile();
+          // A job observed on the dashboard may have finished before this first visit.
+          restoreActiveNormalizationJob().then((active) => {
+            if (!active && dashboardJobs.has('normalization')) pollNormalizationJob(dashboardJobs.get('normalization'));
+          });
+          restoreActiveOptimizationJob().then((active) => {
+            if (!active && dashboardJobs.has('optimization')) pollOptimizationJob(dashboardJobs.get('optimization'));
+          });
+        }
         await loadLibrary();
+      } else {
+        libraryRequest?.abort();
+        clearTimeout(searchDebounceTimer);
       }
 
       if (targetId === 'tab-configuration') {
@@ -887,6 +892,7 @@
   let skipInProgress = false;
   let processingTimer;
   let processingLoading = false;
+  const dashboardJobs = new Map();
 
   function dashboardVisible() {
     return !document.hidden && document.getElementById('tab-dashboard').classList.contains('active');
@@ -978,7 +984,10 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const { job } = await res.json();
       button.hidden = !job;
-      if (job) language.text(button, "admin.job_in_progress_percent_view_library", { job: job.kind, percent: job.progress });
+      if (job) {
+        dashboardJobs.set(job.operation, job.id);
+        language.text(button, "admin.job_in_progress_percent_view_library", { job: job.kind, percent: job.progress });
+      }
     } catch (err) {
       button.hidden = true;
       console.error(t("admin.could_not_check_media_processing"), err);
@@ -1595,7 +1604,7 @@
         }
         channelsCache = await res.json();
         populateDashboardChannelSelector(channelsCache, currentDashboardChannelId);
-        renderLibrary();
+        loadLibrary();
         language.text(status, "admin.channel_order_saved");
       } catch (err) {
         console.error('Error saving channel order:', err);
@@ -3405,6 +3414,8 @@
     }[status] || { icon: '•', label: status || t("admin.unknown") };
   }
 
+  const processingRows = new WeakMap();
+
   function renderProcessingDetails(job, kind) {
     if (!processingDetailsModal || !processingDetailsList) return;
     const files = Array.isArray(job.files) ? job.files : [];
@@ -3438,24 +3449,40 @@
       return;
     }
 
-    processingDetailsList.innerHTML = files.map((file) => {
+    // A job typically changes only its active row between progress reports.
+    const existing = Array.from(processingDetailsList.children);
+    const additions = document.createDocumentFragment();
+    files.forEach((file, index) => {
+      const row = existing[index];
+      const isCurrent = file.status === 'processing' || file.relative_path === job.current_file;
+      const previous = row && processingRows.get(row);
+      if (previous && previous.language === language.snapshot && previous.current === isCurrent &&
+          previous.file.relative_path === file.relative_path && previous.file.status === file.status &&
+          previous.file.action === file.action && previous.file.priority === file.priority &&
+          previous.file.started_at === file.started_at && previous.file.elapsed_seconds === file.elapsed_seconds &&
+          previous.file.result === file.result && previous.file.error === file.error) return;
+
       const visual = processingFileVisual(file.status);
       const meta = [processingActionLabel(file.action), visual.label];
       if (file.priority) meta.push(t("admin.priority_value1", { value1: processingPriorityLabel(file.priority) }));
       if (file.started_at) meta.push(formatTime(file.elapsed_seconds ?? 0));
       if (file.result && file.result !== visual.label) meta.push(file.result);
       if (file.error) meta.push(file.error);
-      const isCurrent = file.status === 'processing' || file.relative_path === job.current_file;
-      return `
-        <div class="processing-file-item status-${escapeHtml(file.status || 'pending')}${isCurrent ? ' is-current' : ''}" role="listitem">
+      const node = row || document.createElement('div');
+      node.className = `processing-file-item status-${file.status || 'pending'}${isCurrent ? ' is-current' : ''}`;
+      node.setAttribute('role', 'listitem');
+      node.innerHTML = `
           <span class="processing-file-icon" aria-hidden="true">${escapeHtml(visual.icon)}</span>
           <div class="processing-file-main">
             <div class="processing-file-path">${escapeHtml(file.relative_path || '—')}</div>
             <div class="processing-file-meta">${meta.map(escapeHtml).join(' · ')}</div>
           </div>
-        </div>
       `;
-    }).join('');
+      processingRows.set(node, { file, current: isCurrent, language: language.snapshot });
+      if (!row) additions.append(node);
+    });
+    existing.slice(files.length).forEach((row) => row.remove());
+    processingDetailsList.append(additions);
   }
 
   async function refreshProcessingDetails() {
@@ -4001,11 +4028,11 @@
   const libraryPageStatus = document.getElementById('library-page-status');
   const libraryPreviousPage = document.getElementById('library-previous-page');
   const libraryNextPage = document.getElementById('library-next-page');
-  const libraryPageSize = 50;
+  let processingInitialized = false;
   let libraryPage = 1;
   let libraryQuery = '';
   let libraryRequest;
-  let libraryItemsCache = [];
+
   let libraryViewMode = 'tree';
 
   librarySearch.addEventListener('input', () => {
@@ -4051,27 +4078,8 @@
   }
 
   function groupLibrary(items) {
-    const channels = new Map();
-
+    const channel = { series: new Map(), franchises: new Map(), standaloneMovies: [] };
     items.forEach((item) => {
-      const channelName = libraryChannelName(item);
-      if (!channels.has(channelName)) {
-        channels.set(channelName, {
-          name: channelName,
-          series: new Map(),
-          franchises: new Map(),
-          standaloneMovies: [],
-          count: 0,
-          duration: 0,
-          size: 0,
-        });
-      }
-
-      const channel = channels.get(channelName);
-      channel.count += 1;
-      channel.duration += Number(item.duration) || 0;
-      channel.size += Number(item.file_size) || 0;
-
       if (item.media_type === 'movie') {
         if (item.franchise) {
           if (!channel.franchises.has(item.franchise)) {
@@ -4095,16 +4103,7 @@
       channel.series.get(seriesName).get(season).push(item);
     });
 
-    const channelOrder = new Map(
-      channelsCache.map((channel, index) => [channel.name, index])
-    );
-
-    return Array.from(channels.values()).sort((a, b) => {
-      const orderA = channelOrder.get(a.name) ?? Number.MAX_SAFE_INTEGER;
-      const orderB = channelOrder.get(b.name) ?? Number.MAX_SAFE_INTEGER;
-
-      return orderA - orderB;
-    });
+    return channel;
   }
 
   function libraryLeaf(item) {
@@ -4131,101 +4130,115 @@
     `;
   }
 
-  function renderLibraryTree(items) {
-    const container = document.getElementById('library-content');
-    if (!container) return;
+  function libraryFolderBody(items) {
+    const channel = groupLibrary(items);
+    const seriesBlocks = Array.from(channel.series.entries())
+      .sort(([a], [b]) => a.localeCompare(b, language.locale(), { numeric: true, sensitivity: 'base' }))
+      .map(([seriesName, seasons]) => {
+        const episodeCount = Array.from(seasons.values()).reduce((sum, eps) => sum + eps.length, 0);
+        const seasonCount = Array.from(seasons.keys()).filter((season) => season > 0).length;
+        const seasonBlocks = Array.from(seasons.entries())
+          .sort(([a], [b]) => a - b)
+          .map(([season, episodes]) => {
+            const leaves = episodes
+              .slice()
+              .sort((a, b) => Number(a.episode_number) - Number(b.episode_number))
+              .map(libraryLeaf)
+              .join('');
+            if (season === 0) {
+              return `<div class="library-node-body">${leaves}</div>`;
+            }
+            return `
+              <details class="library-node library-season-node">
+                <summary>
+                  <span class="library-node-title"><span class="library-node-icon"><span class="ui-icon" data-lucide="folder" aria-hidden="true"></span></span>${language.fragment("admin.season_season", { season: season })}</span>
+                  <span class="library-node-count">${language.fragment("admin.count_episodes", { count: episodes.length })}</span>
+                </summary>
+                <div class="library-node-body">${leaves}</div>
+              </details>
+            `;
+          }).join('');
 
-    const channels = groupLibrary(items);
-    container.innerHTML = channels.map((channel, channelIndex) => {
-      const seriesBlocks = Array.from(channel.series.entries())
-        .sort(([a], [b]) => a.localeCompare(b, language.locale(), { numeric: true, sensitivity: 'base' }))
-        .map(([seriesName, seasons]) => {
-          const episodeCount = Array.from(seasons.values()).reduce((sum, eps) => sum + eps.length, 0);
-          const seasonCount = Array.from(seasons.keys()).filter((season) => season > 0).length;
-          const seasonBlocks = Array.from(seasons.entries())
-            .sort(([a], [b]) => a - b)
-            .map(([season, episodes]) => {
-              const leaves = episodes
-                .slice()
-                .sort((a, b) => Number(a.episode_number) - Number(b.episode_number))
-                .map(libraryLeaf)
-                .join('');
-              if (season === 0) {
-                return `<div class="library-node-body">${leaves}</div>`;
-              }
-              return `
-                <details class="library-node library-season-node">
-                  <summary>
-                    <span class="library-node-title"><span class="library-node-icon"><span class="ui-icon" data-lucide="folder" aria-hidden="true"></span></span>${language.fragment("admin.season_season", { season: season })}</span>
-                    <span class="library-node-count">${language.fragment("admin.count_episodes", { count: episodes.length })}</span>
-                  </summary>
-                  <div class="library-node-body">${leaves}</div>
-                </details>
-              `;
-            }).join('');
+        const seriesMeta = seasonCount > 0
+          ? language.fragment("admin.value1_seasons_value2_episodes", { value1: seasonCount, value2: episodeCount })
+          : language.fragment("admin.count_episodes", { count: episodeCount });
 
-          const seriesMeta = seasonCount > 0
-            ? language.fragment("admin.value1_seasons_value2_episodes", { value1: seasonCount, value2: episodeCount })
-            : language.fragment("admin.count_episodes", { count: episodeCount });
-
-          return `
-            <details class="library-node library-series-node">
-              <summary>
-                <span class="library-node-title"><span class="library-node-icon"><span class="ui-icon" data-lucide="tv" aria-hidden="true"></span></span>${escapeHtml(seriesName)}</span>
-                <span class="library-node-count">${seriesMeta}</span>
-              </summary>
-              <div class="library-node-body">${seasonBlocks}</div>
-            </details>
-          `;
-        }).join('');
-
-      const franchiseBlocks = Array.from(channel.franchises.entries())
-        .sort(([a], [b]) => a.localeCompare(b, language.locale(), { numeric: true, sensitivity: 'base' }))
-        .map(([franchise, movies]) => `
-          <details class="library-node library-franchise-node">
+        return `
+          <details class="library-node library-series-node">
             <summary>
-              <span class="library-node-title"><span class="library-node-icon"><span class="ui-icon" data-lucide="film" aria-hidden="true"></span></span>${escapeHtml(franchise)}</span>
-              <span class="library-node-count">${language.fragment("admin.count_movies", { count: movies.length })}</span>
+              <span class="library-node-title"><span class="library-node-icon"><span class="ui-icon" data-lucide="tv" aria-hidden="true"></span></span>${escapeHtml(seriesName)}</span>
+              <span class="library-node-count">${seriesMeta}</span>
             </summary>
-            <div class="library-node-body">
-              ${movies
-                .slice()
-                .sort((a, b) => String(a.media_title || '').localeCompare(String(b.media_title || ''), language.locale(), { numeric: true, sensitivity: 'base' }))
-                .map(libraryLeaf)
-                .join('')}
-            </div>
+            <div class="library-node-body">${seasonBlocks}</div>
           </details>
-        `).join('');
+        `;
+      }).join('');
 
-      const standaloneMovies = channel.standaloneMovies.length
-        ? `
-          <details class="library-node library-franchise-node">
-            <summary>
-              <span class="library-node-title">${language.fragment("ui.standalone_movies")}</span>
-              <span class="library-node-count">${channel.standaloneMovies.length}</span>
-            </summary>
-            <div class="library-node-body">
-              ${channel.standaloneMovies
-                .slice()
-                .sort((a, b) => String(a.media_title || '').localeCompare(String(b.media_title || ''), language.locale(), { numeric: true, sensitivity: 'base' }))
-                .map(libraryLeaf)
-                .join('')}
-            </div>
-          </details>
-        `
-        : '';
+    const franchiseBlocks = Array.from(channel.franchises.entries())
+      .sort(([a], [b]) => a.localeCompare(b, language.locale(), { numeric: true, sensitivity: 'base' }))
+      .map(([franchise, movies]) => `
+        <details class="library-node library-franchise-node">
+          <summary>
+            <span class="library-node-title"><span class="library-node-icon"><span class="ui-icon" data-lucide="film" aria-hidden="true"></span></span>${escapeHtml(franchise)}</span>
+            <span class="library-node-count">${language.fragment("admin.count_movies", { count: movies.length })}</span>
+          </summary>
+          <div class="library-node-body">
+            ${movies
+              .slice()
+              .sort((a, b) => String(a.media_title || '').localeCompare(String(b.media_title || ''), language.locale(), { numeric: true, sensitivity: 'base' }))
+              .map(libraryLeaf)
+              .join('')}
+          </div>
+        </details>
+      `).join('');
 
-      const seriesCount = channel.series.size;
-      const movieCount = Array.from(channel.franchises.values()).reduce((sum, movies) => sum + movies.length, 0) + channel.standaloneMovies.length;
+    const standaloneMovies = channel.standaloneMovies.length
+      ? `
+        <details class="library-node library-franchise-node">
+          <summary>
+            <span class="library-node-title">${language.fragment("ui.standalone_movies")}</span>
+            <span class="library-node-count">${channel.standaloneMovies.length}</span>
+          </summary>
+          <div class="library-node-body">
+            ${channel.standaloneMovies
+              .slice()
+              .sort((a, b) => String(a.media_title || '').localeCompare(String(b.media_title || ''), language.locale(), { numeric: true, sensitivity: 'base' }))
+              .map(libraryLeaf)
+              .join('')}
+          </div>
+        </details>
+      `
+      : '';
 
+    const seriesCount = channel.series.size;
+    const movieCount = Array.from(channel.franchises.values()).reduce((sum, movies) => sum + movies.length, 0) + channel.standaloneMovies.length;
+
+    return `
+      ${seriesBlocks ? `
+        <section class="library-type-section">
+          <div class="library-type-heading"><span>${language.fragment("ui.series")}</span><span>${seriesCount}</span></div>
+          ${seriesBlocks}
+        </section>
+      ` : ''}
+      ${(franchiseBlocks || standaloneMovies) ? `
+        <section class="library-type-section">
+          <div class="library-type-heading"><span>${language.fragment("ui.movies")}</span><span>${movieCount}</span></div>
+          ${franchiseBlocks}${standaloneMovies}
+        </section>
+      ` : ''}
+    `;
+  }
+
+  function renderLibraryTree(data, controller, expanded) {
+    libraryContent.innerHTML = data.channels.map((channel) => {
       return `
         <details class="library-channel">
           <summary class="library-channel-summary">
             <div class="library-channel-heading">
               <span class="library-channel-icon"><span class="ui-icon" data-lucide="radio" aria-hidden="true"></span></span>
               <div>
-                <strong>${escapeHtml(channel.name)}</strong>
-                <span>${language.fragment("admin.series_series_movies_movies_files_files", { series: seriesCount, movies: movieCount, files: channel.count })}</span>
+                <strong>${escapeHtml(channel.name || libraryChannelName(channel))}</strong>
+                <span>${language.fragment("admin.series_series_movies_movies_files_files", { series: channel.series, movies: channel.movies, files: channel.files })}</span>
               </div>
             </div>
             <div class="library-channel-meta">
@@ -4233,23 +4246,42 @@
               <span>${formatBytes(channel.size)}</span>
             </div>
           </summary>
-          <div class="library-channel-body">
-            ${seriesBlocks ? `
-              <section class="library-type-section">
-                <div class="library-type-heading"><span>${language.fragment("ui.series")}</span><span>${seriesCount}</span></div>
-                ${seriesBlocks}
-              </section>
-            ` : ''}
-            ${(franchiseBlocks || standaloneMovies) ? `
-              <section class="library-type-section">
-                <div class="library-type-heading"><span>${language.fragment("ui.movies")}</span><span>${movieCount}</span></div>
-                ${franchiseBlocks}${standaloneMovies}
-              </section>
-            ` : ''}
-          </div>
+          <div class="library-channel-body"></div>
         </details>
       `;
     }).join('');
+
+    libraryContent.querySelectorAll('.library-channel').forEach((folder, index) => {
+      const id = data.channels[index].channel_id;
+      folder.dataset.channel = String(id);
+      const body = folder.querySelector('.library-channel-body');
+      let requested = false;
+      folder.addEventListener('toggle', async () => {
+        if (!folder.open || requested || controller.signal.aborted) return;
+        requested = true;
+        body.innerHTML = language.fragment('ui.loading_library');
+        const params = new URLSearchParams({ q: libraryQuery });
+        if (id != null) params.set('channel_id', id);
+        try {
+          const res = await fetch('/api/admin/library/folder?' + params, { signal: controller.signal });
+          if (controller.signal.aborted || handleAuthFailure(res)) return;
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const contents = await res.json();
+          if (controller.signal.aborted) return;
+          if (contents.revision !== data.revision) {
+            loadLibrary();
+            return;
+          }
+          body.innerHTML = libraryFolderBody(contents.items);
+          renderIcons();
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          requested = false;
+          setLibraryState('error', t('admin.could_not_load_the_library'));
+        }
+      });
+      if (expanded.has(String(id))) folder.open = true;
+    });
   }
 
   function renderLibraryFiles(items) {
@@ -4277,35 +4309,14 @@
     `;
   }
 
-  function renderLibrarySummary(items) {
-    const summary = document.getElementById('library-summary');
-    if (!summary) return;
-
-    const series = new Set();
-    const franchises = new Set();
-    let movies = 0;
-    let episodes = 0;
-    let duration = 0;
-    let size = 0;
-
-    items.forEach((item) => {
-      duration += Number(item.duration) || 0;
-      size += Number(item.file_size) || 0;
-      if (item.media_type === 'movie') {
-        movies += 1;
-        if (item.franchise) franchises.add(`${libraryChannelName(item)}::${item.franchise}`);
-      } else {
-        episodes += 1;
-        series.add(`${libraryChannelName(item)}::${item.media_title}`);
-      }
-    });
-
+  function renderLibrarySummary({ files, series, franchises, movies, episodes, duration, size }) {
+    const summary = librarySummary;
     summary.innerHTML = `
-      <div class="library-summary-card"><strong>${items.length}</strong><span>${language.fragment("ui.files")}</span></div>
-      <div class="library-summary-card"><strong>${series.size}</strong><span>${language.fragment("ui.series")}</span></div>
+      <div class="library-summary-card"><strong>${files}</strong><span>${language.fragment("ui.files")}</span></div>
+      <div class="library-summary-card"><strong>${series}</strong><span>${language.fragment("ui.series")}</span></div>
       <div class="library-summary-card"><strong>${episodes}</strong><span>${language.fragment("ui.episodes")}</span></div>
       <div class="library-summary-card"><strong>${movies}</strong><span>${language.fragment("ui.movies")}</span></div>
-      <div class="library-summary-card"><strong>${franchises.size}</strong><span>${language.fragment("admin.franchises")}</span></div>
+      <div class="library-summary-card"><strong>${franchises}</strong><span>${language.fragment("admin.franchises")}</span></div>
       <div class="library-summary-card library-summary-wide"><strong>${formatTime(duration)}</strong><span>${language.fragment("admin.total_duration")}</span></div>
       <div class="library-summary-card library-summary-wide"><strong>${formatBytes(size)}</strong><span>${language.fragment("admin.storage")}</span></div>
     `;
@@ -4323,16 +4334,10 @@
     }
   }
 
-  function renderLibrary() {
-    document.getElementById('library-view-tree').setAttribute('aria-pressed', libraryViewMode === 'tree');
-    document.getElementById('library-view-files').setAttribute('aria-pressed', libraryViewMode === 'files');
-
-    if (libraryFeedback.dataset.state !== 'ready') return;
+  function renderLibrary(data, controller, expanded) {
     if (libraryViewMode === 'files') {
-      const totalPages = Math.ceil(libraryItemsCache.length / libraryPageSize);
-      const start = (libraryPage - 1) * libraryPageSize;
-      renderLibraryFiles(libraryItemsCache.slice(start, start + libraryPageSize));
-
+      const totalPages = Math.ceil(data.summary.files / data.page_size);
+      renderLibraryFiles(data.items);
       libraryPagination.hidden = totalPages <= 1;
       const focusedControl = document.activeElement;
       libraryPreviousPage.disabled = libraryPage === 1;
@@ -4347,34 +4352,40 @@
       });
     } else {
       libraryPagination.hidden = true;
-      renderLibraryTree(libraryItemsCache);
+      renderLibraryTree(data, controller, expanded);
     }
     renderIcons();
   }
 
-  async function loadLibrary() {
+  async function loadLibrary(page = libraryPage) {
+    if (!document.getElementById('tab-library').classList.contains('active')) return;
     clearTimeout(searchDebounceTimer);
     libraryRequest?.abort();
     const controller = new AbortController();
     libraryRequest = controller;
     const query = librarySearch.value.trim();
-    const url = query ? `/api/admin/library?q=${encodeURIComponent(query)}` : '/api/admin/library';
-    setLibraryState('loading', query ? t("admin.searching_the_library") : t("ui.loading_library"));
+    const expanded = new Set();
+    if (query !== libraryQuery) page = 1;
+    else libraryContent.querySelectorAll('.library-channel[open]').forEach((el) => expanded.add(el.dataset.channel));
+    const params = new URLSearchParams({ q: query, view: libraryViewMode, page });
+    document.getElementById('library-view-tree').setAttribute('aria-pressed', libraryViewMode === 'tree');
+    document.getElementById('library-view-files').setAttribute('aria-pressed', libraryViewMode === 'files');
+    if (libraryViewMode === 'files' && page !== libraryPage && libraryFeedback.dataset.state === 'ready') {
+      libraryContent.setAttribute('aria-busy', 'true');
+    } else {
+      setLibraryState('loading', query ? t("admin.searching_the_library") : t("ui.loading_library"));
+    }
 
     try {
-      const res = await fetch(url, { credentials: 'same-origin', signal: controller.signal });
+      const res = await fetch('/api/admin/library/browse?' + params, { signal: controller.signal });
       if (controller.signal.aborted || handleAuthFailure(res)) return;
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const items = await res.json();
+      const data = await res.json();
       if (controller.signal.aborted) return;
-      if (!Array.isArray(items)) throw new Error(t("admin.invalid_library_response"));
-
-      if (query !== libraryQuery) libraryPage = 1;
       libraryQuery = query;
-      libraryItemsCache = items;
-      libraryPage = Math.min(libraryPage, Math.max(1, Math.ceil(items.length / libraryPageSize)));
-      renderLibrarySummary(items);
-      if (!items.length) {
+      libraryPage = data.page;
+      renderLibrarySummary(data.summary);
+      if (!data.summary.files) {
         const message = query
           ? t("admin.no_matching_results")
           : t("admin.the_library_is_empty_add_media_files");
@@ -4382,8 +4393,8 @@
         return;
       }
 
-      setLibraryState('ready', { key: "admin.count_files_found", params: { count: items.length } });
-      renderLibrary();
+      setLibraryState('ready', { key: "admin.count_files_found", params: { count: data.summary.files } });
+      renderLibrary(data, controller, expanded);
     } catch (err) {
       if (controller.signal.aborted) return;
       console.error('Error loading library:', err);
@@ -4392,23 +4403,21 @@
   }
 
   libraryPreviousPage.addEventListener('click', () => {
-    libraryPage -= 1;
-    renderLibrary();
+    loadLibrary(libraryPage - 1);
   });
 
   libraryNextPage.addEventListener('click', () => {
-    libraryPage += 1;
-    renderLibrary();
+    loadLibrary(libraryPage + 1);
   });
 
   document.getElementById('library-view-tree').addEventListener('click', () => {
     libraryViewMode = 'tree';
-    renderLibrary();
+    loadLibrary();
   });
 
   document.getElementById('library-view-files').addEventListener('click', () => {
     libraryViewMode = 'files';
-    renderLibrary();
+    loadLibrary();
   });
 
   // =========================================================
@@ -4601,12 +4610,13 @@
             .forEach((id) => closeAdminDialog(document.getElementById(id)));
         }
 
-        await Promise.all([
-          loadDashboardStats(),
-          loadLibrary(),
-          loadGroups(),
-        ]);
-        await loadSelectedChannelState();
+        if (document.getElementById('tab-dashboard').classList.contains('active')) {
+          await Promise.all([loadDashboardStats(), loadSelectedChannelState()]);
+        } else if (document.getElementById('tab-groups').classList.contains('active')) {
+          await loadGroups();
+        } else {
+          await loadLibrary();
+        }
       } while (catalogRefreshQueued);
     } finally {
       catalogRefreshInFlight = false;

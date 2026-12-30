@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Tuple
 
+from sqlalchemy.engine import Engine
 from sqlmodel import Session, func, select
 
 from app.core.config import settings
@@ -945,7 +946,15 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
         channels_deleted += 1
     session.flush()
 
-    unmatched_media = {item.relative_path: item for item in session.exec(select(MediaItem)).all()}
+    # Avoid hydrating ORM objects for every unchanged file on each audit.
+    indexed = select(
+        MediaItem.id, MediaItem.relative_path, MediaItem.file_size, MediaItem.file_mtime_ns,
+        MediaItem.channel_id, MediaItem.media_title, MediaItem.season_number,
+        MediaItem.episode_number, MediaItem.episode_title, MediaItem.media_type,
+        MediaItem.franchise, MediaItem.file_path,
+    )
+    unmatched_media = {row.relative_path: row for row in session.exec(indexed)}
+    sibling_numbers: dict[Path, dict[Path, int]] = {}
     active_channels: dict[str, Channel] = {}
     for file_path, rel_path, parsed in parsed_files:
         scanned_count += 1
@@ -962,7 +971,10 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
                 channels_added += 1
         ep_num = parsed.episode_number
         if parsed.media_type == "episode" and ep_num == 0:
-            ep_num = _sequential_episode_number(file_path)
+            if file_path.parent not in sibling_numbers:
+                siblings = sorted(p for p in file_path.parent.iterdir() if _valid_media_file(p))
+                sibling_numbers[file_path.parent] = {p: n for n, p in enumerate(siblings, 1)}
+            ep_num = sibling_numbers[file_path.parent].get(file_path, 1)
 
         if existing is None:
             meta = await extract_metadata(file_path)
@@ -992,17 +1004,6 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
             added_count += 1
             continue
 
-        changed = False
-        if existing.file_size != file_size or existing.file_mtime_ns != file_mtime_ns:
-            meta = await extract_metadata(file_path)
-            existing.file_size = file_size
-            existing.file_mtime_ns = file_mtime_ns
-            existing.duration = meta["duration"]
-            existing.mime_type = meta["mime_type"]
-            existing.video_codec = meta["video_codec"]
-            existing.audio_codec = meta["audio_codec"]
-            changed = True
-
         desired = {
             "channel_id": channel.id,
             "media_title": parsed.title,
@@ -1013,17 +1014,24 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
             "franchise": parsed.franchise,
             "file_path": str(file_path.resolve()),
         }
-        for field, value in desired.items():
-            if getattr(existing, field) != value:
-                setattr(existing, field, value)
-                changed = True
-
-        if changed:
-            existing.updated_at = datetime.now(timezone.utc)
-            session.add(existing)
+        if existing.file_size != file_size or existing.file_mtime_ns != file_mtime_ns:
+            meta = await extract_metadata(file_path)
+            desired.update(file_size=file_size, file_mtime_ns=file_mtime_ns,
+                           duration=meta["duration"], mime_type=meta["mime_type"],
+                           video_codec=meta["video_codec"], audio_codec=meta["audio_codec"])
+        if any(getattr(existing, key, None) != value for key, value in desired.items()):
+            item = session.get_one(MediaItem, existing.id)
+            for field, value in desired.items():
+                setattr(item, field, value)
+            item.updated_at = datetime.now(timezone.utc)
             updated_count += 1
 
-    remaining_stale = list(unmatched_media.values())
+    remaining_stale = []
+    stale_ids = [row.id for row in unmatched_media.values()]
+    for start in range(0, len(stale_ids), 500):
+        remaining_stale.extend(session.exec(
+            select(MediaItem).where(MediaItem.id.in_(stale_ids[start:start + 500]))
+        ).all())
     _prepare_removed_media(session, remaining_stale)
     for db_item in remaining_stale:
         session.delete(db_item)
@@ -1089,9 +1097,37 @@ async def _scan_library_unlocked(session: Session, media_dir: Optional[Path] = N
     )
 
 
+def _scan_in_worker(bind: Engine, media_dir: Optional[Path]) -> ScanResult:
+    with Session(bind) as worker:
+        return asyncio.run(_scan_library_unlocked(worker, media_dir))
+
+
 async def scan_library(session: Session, media_dir: Optional[Path] = None) -> ScanResult:
-    """Serialize all complete reconciliations in this application process."""
+    """Keep the reconciliation lock on the application loop, including during cancellation."""
+    bind = session.get_bind()
+    # Preserve caller-owned transactions and ORM deletion semantics for callers
+    # holding live catalog objects. A private SQLite database is thread-local.
+    standalone = (
+        isinstance(bind, Engine) and bind.url.database not in (None, "", ":memory:")
+        and not (session.new or session.dirty or session.deleted)
+        and not any(isinstance(item, (Channel, MediaItem, ChannelState)) for item in session.identity_map.values())
+        and not session.in_nested_transaction()
+        and (not session.in_transaction() or (
+            bind.dialect.name == "sqlite"
+            and not session.connection().connection.driver_connection.in_transaction
+        ))
+    )
+    if standalone:
+        session.rollback()  # release any read checkout before waiting for the lock
     async with library_sync_lock:
+        if standalone:
+            task = asyncio.create_task(asyncio.to_thread(_scan_in_worker, bind, media_dir))
+            try:
+                return await asyncio.shield(task)
+            except asyncio.CancelledError:
+                # A thread cannot be stopped by cancelling its awaiter.
+                await task
+                raise
         try:
             return await _scan_library_unlocked(session, media_dir)
         except Exception:

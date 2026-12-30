@@ -65,7 +65,8 @@ from app.services.media_config import (
 )
 from app.services.media_defaults import MediaConfigKind, media_defaults_for_admin, save_media_defaults
 from app.services.client_assets import appearance_assets, with_asset_version
-from app.services.scanner import bump_library_revision
+from app.services.scanner import bump_library_revision, get_library_revision
+from app.services.library_browser import library_items, library_totals
 from app.services.viewer_presence import viewer_presence
 
 
@@ -689,7 +690,19 @@ def delete_user(
 @router.get("/groups", response_model=List[AccessGroupRead], summary="List Access Groups")
 def list_access_groups(session: Session = Depends(get_session)) -> List[AccessGroupRead]:
     groups = session.exec(select(AccessGroup).order_by(AccessGroup.name)).all()
-    return [group_to_read(session, group) for group in groups]
+    members = {group.id: [] for group in groups}
+    grants = {group.id: [] for group in groups}
+    for group_id, user_id in session.exec(select(UserAccessGroup.group_id, UserAccessGroup.user_id)):
+        if group_id in members:
+            members[group_id].append(user_id)
+    for group_id, channel_id in session.exec(select(GroupChannelAccess.group_id, GroupChannelAccess.channel_id)):
+        if group_id in grants:
+            grants[group_id].append(channel_id)
+    return [
+        AccessGroupRead(id=group.id, name=group.name, created_at=group.created_at,
+                        user_ids=sorted(members[group.id]), channel_ids=sorted(grants[group.id]))
+        for group in groups
+    ]
 
 
 @router.post("/groups", response_model=AccessGroupRead, status_code=status.HTTP_201_CREATED, summary="Create Access Group")
@@ -821,11 +834,16 @@ def get_admin_stats(session: Session = Depends(get_session)):
 @router.get("/dashboard/processing")
 def dashboard_processing(session: Session = Depends(get_session)):
     job = normalization_manager.get_active_job()
-    kind = Message("admin.normalization")
+    operation = "normalization"
     if job is None:
         job = optimization_manager.get_active_job()
-        kind = Message("admin.optimization")
-    return translate({"job": {"kind": kind, "progress": job.progress} if job else None}, current_language(session))
+        operation = "optimization"
+    if job is None:
+        return {"job": None}
+    return translate({"job": {
+        "id": job.id, "operation": operation,
+        "kind": Message(f"admin.{operation}"), "progress": job.progress,
+    }}, current_language(session))
 
 
 @router.get(
@@ -838,27 +856,45 @@ def browse_library(
     session: Session = Depends(get_session),
 ) -> List[MediaItemRead]:
     """Inspect all indexed media in the library with search capability."""
-    stmt = select(MediaItem).order_by(
-        MediaItem.media_title,
-        MediaItem.season_number,
-        MediaItem.episode_number,
-    )
-    episodes = session.exec(stmt).all()
+    return [to_media_item_read(ep) for ep in session.exec(library_items(session, q or ""))]
 
-    if q:
-        query_lower = q.lower().strip()
-        episodes = [
-            ep
-            for ep in episodes
-            if query_lower in ep.media_title.lower()
-            or (ep.franchise and query_lower in ep.franchise.lower())
-            or (
-                ep.episode_title
-                and query_lower in ep.episode_title.lower()
-            )
-        ]
 
-    return [to_media_item_read(ep) for ep in episodes]
+@router.get("/library/browse")
+def library_page(
+    view: Literal["tree", "files"] = "tree",
+    q: str = "",
+    page: int = Query(1, ge=1),
+    session: Session = Depends(get_session),
+):
+    # SQLite SAVEPOINT keeps the revision and results consistent and releases
+    # the read lock before streaming the HTTP response.
+    with session.begin_nested():
+        revision = get_library_revision(session)
+        totals, channels = library_totals(session, q)
+        size = 50
+        page = min(page, max(1, (totals["files"] + size - 1) // size))
+        items = []
+        if view == "files":
+            stmt = library_items(session, q).offset((page - 1) * size).limit(size)
+            items = [to_media_item_read(ep) for ep in session.exec(stmt)]
+        return {
+            "revision": revision, "summary": totals, "page": page, "page_size": size,
+            "channels": channels if view == "tree" else [], "items": items,
+        }
+
+
+@router.get("/library/folder")
+def library_folder(
+    channel_id: Optional[int] = None,
+    q: str = "",
+    session: Session = Depends(get_session),
+):
+    # SQLite SAVEPOINT keeps the revision and results consistent and releases
+    # the read lock before streaming the HTTP response.
+    with session.begin_nested():
+        revision = get_library_revision(session)
+        stmt = library_items(session, q).where(MediaItem.channel_id == channel_id)
+        return {"revision": revision, "items": [to_media_item_read(ep) for ep in session.exec(stmt)]}
 
 
 # ==========================================================

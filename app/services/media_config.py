@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import errno
 import logging
+import os
+from collections import OrderedDict
+from threading import Lock
+from time import monotonic
 import shutil
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
@@ -307,6 +311,21 @@ def _yaml_dict(model: BaseModel) -> dict:
     return model.model_dump(mode="json")
 
 
+# Never expose the cached Pydantic object: callers edit nested schedules in place.
+# A short lifetime also bounds reuse on filesystems with coarse timestamps.
+_config_cache: OrderedDict[Path, tuple[tuple, float, BaseModel]] = OrderedDict()
+_cache_lock = Lock()
+
+
+def invalidate_config(path: Path) -> None:
+    with _cache_lock:
+        _config_cache.pop(path.absolute(), None)
+
+
+def _identity(info: os.stat_result) -> tuple:
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
 def _write_yaml(path: Path, model: BaseModel, *, create_only: bool = False) -> Path:
     """Atomically persist a validated portable configuration file."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -337,6 +356,7 @@ def _write_yaml(path: Path, model: BaseModel, *, create_only: bool = False) -> P
                         raise
         else:
             tmp_path.replace(path)
+        invalidate_config(path)
         logger.info("Saved portable media config: %s", path)
         return path
     finally:
@@ -418,12 +438,22 @@ def _needs_defaults_rewrite(raw: object, model: BaseModel) -> bool:
 
 
 def _load_yaml_model(path: Path, model_type, fallback: BaseModel, *, rewrite_defaults: bool = False):
-    if not path.exists():
-        return fallback.model_copy(deep=True)
-
+    path = path.absolute()
     try:
+        identity = _identity(path.stat())
+        with _cache_lock:
+            entry = _config_cache.get(path)
+            if entry and entry[0] == identity and entry[1] > monotonic():
+                _config_cache.move_to_end(path)
+            else:
+                entry = None
+        if entry:
+            return entry[2].model_copy(deep=True)
+
         with path.open("r", encoding="utf-8") as handle:
+            before = _identity(os.fstat(handle.fileno()))
             raw = yaml.safe_load(handle) or {}
+            after = _identity(os.fstat(handle.fileno()))
         model = model_type.model_validate(raw)
         if getattr(model, "version", CONFIG_VERSION) != CONFIG_VERSION:
             logger.warning(
@@ -435,6 +465,13 @@ def _load_yaml_model(path: Path, model_type, fallback: BaseModel, *, rewrite_def
             return fallback.model_copy(deep=True)
         if rewrite_defaults and _needs_defaults_rewrite(raw, model):
             _write_yaml(path, model)
+        elif before == after == _identity(path.stat()) and after[2] <= 65536:
+            cached = model.model_copy(deep=True)
+            with _cache_lock:
+                _config_cache[path] = (after, monotonic() + 2, cached)
+                _config_cache.move_to_end(path)
+                if len(_config_cache) > 512:
+                    _config_cache.popitem(last=False)
         return model
     except (OSError, yaml.YAMLError, ValidationError, ValueError, TypeError) as exc:
         logger.warning("Invalid config %s: %s. Using defaults.", path, exc)
